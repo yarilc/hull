@@ -1,5 +1,61 @@
 # Validation record
 
+## Windows x86_64 bbrelay-toolchain operator validation (2026-12-26)
+
+The operator validated `bbrelay-toolchain` `main`
+`2eedaa5318d155a2e0fd19d55e909e20478a86f7` on Windows 11 `x86_64` with WSL2
+(`Linux 6.6.87.2-microsoft-standard-WSL2 x86_64`) and Podman Machine (WSL
+provider):
+
+- From PowerShell, `.\build.ps1` installed the `bbrelay 0.1.0` recipe to
+  `%LOCALAPPDATA%\bbrelay-toolchain\bbrelay.json` and printed the registration
+  hint naming all seven Hull products (`hull-core`, `hull-amber`,
+  `hull-cobalt`, `hull-jade`, `hull-opal`, `hull-quartz`, `hull-slate`) and
+  the note not to run `add` from the home directory.
+- `hull-core --hull-toolchain add` downloaded
+  `https://github.com/yarilc/bbrelay/releases/download/v0.1.0/bbrelay-0.1.0.tar`,
+  verified its SHA-256, and installed `bbrelay` into
+  `~/.local/share/hull-toolchains` inside the WSL Podman Machine.
+- Inside a new `hull-core` (`x86_64`) session, `bbrelay init` created
+  `.bbrelay/` (format 1) and installed 30 role skill files across
+  `.agents/skills/`, `.claude/skills/`, `.rovodev/skills/` (`bbrelay skills
+  status`: `30 current`); `bbrelay --version` resolved
+  `/toolchains/bbrelay/bin/bbrelay` (`bbrelay 0.1.0`) and `openspec --version`
+  reported `2.4.1`.
+- Real-session guard checks confirmed:
+  - Invoking `/bbrelay-verifier` in Claude Code while
+    `openspec-verify-change` was missing from `.claude/skills/` caused
+    `bbrelay join verifier` to refuse with exit code 2, naming the missing
+    skill and `openspec init` without registering the role; after installing
+    the OpenSpec skills, `/bbrelay-verifier` joined cleanly.
+  - Invoking `/bbrelay-coordinator` while a prior `antigravity-cli` session
+    still held the role refused with exit code 2, naming the holder, token
+    prefix, heartbeat age, and `bbrelay release coordinator`; after the
+    operator released the role, joining succeeded.
+- Offline `bash tests/smoke-bbrelay.sh` ran in the `x86_64` session against
+  `/toolchains/bbrelay/bin/bbrelay` (`bbrelay 0.1.0`) and printed
+  `bbrelay smoke test passed (bbrelay 0.1.0).` (exit 0).
+- A live 5-role multi-harness smoke test (`antigravity-cli` coordinator,
+  `claude-code` planner, `opencode` runner, `claude-code` verifier, `pi`
+  archiver) completed a disposable scratch OpenSpec unit (`smoke-ping`)
+  end-to-end (`planner` -> `runner` -> `verifier` -> `archiver` -> `archived`,
+  `--no-ff` merge onto `main` with branch preserved).
+- The same live group then ran planned unit `record-x86-64-smoke-v010` on
+  `bbrelay-toolchain` (commit `ff7885a`, `--no-ff` merge `79632f1` on `main`),
+  updating only `bbrelay-toolchain/release-smoke.json` so
+  `python3 -I -B .github/scripts/package_kit.py --check-smoke v0.1.0` passes
+  for both `x86_64` (`2eedaa5318d1`) and `aarch64` (`fe3afb797dc1`). This
+  Windows record lives in `hull-core/docs/validation.md` until `v0.1.0` is
+  tagged so `bbrelay-toolchain/docs/validation.md` does not invalidate the
+  `aarch64` smoke entry beforehand.
+- Remaining host follow-ups: push `bbrelay-toolchain` `main`, tag `v0.1.0` and
+  verify published GitHub release assets (optionally mirroring this Windows
+  validation note into `bbrelay-toolchain/docs/validation.md` after tagging);
+  macOS `--hull-toolchain restore` after recreating the Podman Machine;
+  Windows PowerShell 5.1 / 7 `tests/build_ps1_tests.ps1` (including the
+  Windows-only UNC case) and `--hull-toolchain restore` after recreating the
+  Podman Machine.
+
 ## Change: `admit-bbrelay-toolchain` (2026-12-26)
 
 ### Selector
