@@ -63,12 +63,20 @@ record.
 ## bbrelay and its kit
 
 - **Publish `bbrelay-toolchain` `v0.1.0`:** follow `toolchain-releases`.
-  macOS `aarch64` build/add, live 5-role test and `tests/smoke-bbrelay.sh`
-  passed (`bbrelay-toolchain/docs/validation.md`). Still pending: native
-  `x86_64` (Windows/WSL) smoke, `release-smoke.json` confirmation for both
-  architectures, tagging `v0.1.0` and verifying the published assets, plus
-  macOS `--hull-toolchain restore` and Windows `build.ps1` verification
-  tracked in `bbrelay-toolchain/docs/validation.md`.
+  macOS `aarch64` and Windows 11 `x86_64` (WSL Podman Machine) build/add, live
+  5-role tests and offline `tests/smoke-bbrelay.sh` passed
+  (`bbrelay-toolchain/docs/validation.md`; Windows record in `hull-core`
+  `docs/validation.md`, "Windows x86_64 bbrelay-toolchain operator validation
+  (2026-12-26)"). Both smoke runs are recorded and confirmed in
+  `bbrelay-toolchain/release-smoke.json` (`79632f1`);
+  `python3 -I -B .github/scripts/package_kit.py --check-smoke v0.1.0` is
+  green. Still pending: push `bbrelay-toolchain` `main`, tag `v0.1.0` and
+  verify the published assets (optionally mirroring the Windows validation
+  note into `bbrelay-toolchain/docs/validation.md` after tagging), macOS
+  `--hull-toolchain restore` after recreating the Podman Machine, and Windows
+  PowerShell 5.1 / 7 `tests/build_ps1_tests.ps1` (including the Windows-only
+  UNC case) and `--hull-toolchain restore` after recreating the Podman
+  Machine.
 - **Pending `actionlint`:** check
   `toolchain-kit/.github/workflows/{ci,release}.yml` in a session with the
   pinned `docker.io/rhysd/actionlint:1.7.7` image (from "Add bbrelay and
