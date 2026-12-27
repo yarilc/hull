@@ -18,13 +18,16 @@ Updated: 2026-12-27
   user's request. `bbrelay-toolchain` `v0.1.0` was published on GitHub at
   `2026-12-27T00:01:44Z`; its `aarch64` and Windows 11 `x86_64` (WSL Podman
   Machine) installation, live 5-role `bbrelay` smoke, and offline
-  `tests/smoke-bbrelay.sh` passed. `bbrelay-toolchain` `v0.2.0` is prepared
-  (`85547d3`), with the `aarch64` (`85547d3`) and `x86_64` (`051b565`) smoke
-  runs confirmed in `release-smoke.json` at `d5a7b45`
-  (`bbrelay-toolchain/docs/validation.md`; Windows record in `hull-core`
-  `docs/validation.md`, "Windows x86_64 bbrelay-toolchain v0.2.0 operator
-  validation (2026-12-27)"). Records: `hull-core` `docs/validation.md`,
-  "Change: `admit-bbrelay-toolchain` (2026-12-26)", and
+  `tests/smoke-bbrelay.sh` passed. `bbrelay-toolchain` `v0.2.0` was
+  published on GitHub at `2026-12-27T01:17:17Z` (annotated tag `e9e34e27`
+  -> `d5a7b45`; CI run `52036427703` and Release run `52036843153` both
+  `success`; published assets and SLSA v1 attestations verified), with the
+  `aarch64` (`85547d3`) and `x86_64` (`051b565`) smoke runs confirmed in
+  `release-smoke.json` at `d5a7b45` and `hull-core` CI run `52036447866` on
+  `daa78b9` `success` (`bbrelay-toolchain/docs/validation.md`; Windows record
+  in `hull-core` `docs/validation.md`, "Windows x86_64 bbrelay-toolchain
+  v0.2.0 operator validation (2026-12-27)"). Records: `hull-core`
+  `docs/validation.md`, "Change: `admit-bbrelay-toolchain` (2026-12-26)", and
   `bbrelay-toolchain` `docs/validation.md`.
 
 - **Two-cycle process:** `define-two-cycle-process` is merged and archived
