@@ -73,7 +73,7 @@ hull-core
 | Add or list host toolchains | `hull-core --hull-toolchain add <recipe.json>` / `list` |
 | Add or list dependency mirror profiles | `hull-core --hull-mirror add <profile.json>` / `list` |
 | Grant this project read-only web access or a tunnel grant | `hull-core --hull-acl add <rule>` / `add --tunnel <host>` / `list` / `remove <id>` |
-| Show the session traffic log | `hull-core --hull-netlog [--follow | --denied] [--session <n>] [--json]` |
+| Show the session traffic log | `hull-core --hull-netlog [--follow \| --denied] [--session <n>] [--json]` |
 | Inspect or prune guest cache and scratch | `hull-core --hull-cache list` / `prune <targets...>` |
 | Run basic setup or refresh after an update | `hull-core --hull-setup` (Windows: `.\hull-core.ps1 --hull-install`) |
 | Choose networking, paths and other setup options | `hull-core --hull-advanced-setup` |

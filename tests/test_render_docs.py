@@ -51,6 +51,23 @@ def file_slugs(path):
     return slugs
 
 
+def table_rows_with_unescaped_code_pipe(text):
+    """Return (line number, row) for table rows whose code span has an unescaped '|'."""
+    rows = []
+    in_fence = False
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith(('```', '~~~')):
+            in_fence = not in_fence
+            continue
+        if in_fence or not line.startswith('|'):
+            continue
+        for match in re.finditer(r'(`+)(.*?)\1', line):
+            if re.search(r'(?<!\\)\|', match.group(2)):
+                rows.append((number, line))
+                break
+    return rows
+
+
 class RenderDocsTests(unittest.TestCase):
     def setUp(self):
         self.tool = load_tool()
@@ -325,6 +342,27 @@ class RenderDocsTests(unittest.TestCase):
         self.assertNotIn('not affiliated', readme)
         self.assertNotIn('\n\n\n', readme)
 
+    def test_rendered_table_code_spans_escape_pipes(self):
+        self.assertEqual(
+            [(1, '| row | `a | b` |')],
+            table_rows_with_unescaped_code_pipe('| row | `a | b` |\n'),
+        )
+        _, profile, notes = self.tool.load_target_inputs(ROOT)
+        outputs = [('hull-core', self.tool.render_all(
+            self.templates, profile, notes=notes, is_reference=True
+        ))]
+        for name in ('agent', 'shell-agent'):
+            fixture = ROOT / 'tests/fixtures' / name
+            profile = self.ap.load(fixture / 'profile.json')
+            outputs.append((name, self.tool.render_all(self.templates, profile, is_reference=False)))
+        for target, rendered in outputs:
+            for rel, text in rendered.items():
+                with self.subTest(target=target, file=rel):
+                    self.assertEqual(
+                        [], table_rows_with_unescaped_code_pipe(text),
+                        f'{target}/{rel}: unescaped | in a table code span',
+                    )
+
     def test_render_preview_against_sibling_wrappers(self):
         siblings = [p.parent.parent for p in sorted(ROOT.parent.glob('*/' + self.ap.PROFILE))
                     if p.parent.parent.resolve() != ROOT.resolve()]
@@ -344,6 +382,10 @@ class RenderDocsTests(unittest.TestCase):
                 for rel, text in rendered.items():
                     self.assertNotIn('\r', text, rel)
                     self.assertIsNone(self.tool.PLACEHOLDER_RE.search(text), rel)
+                    self.assertEqual(
+                        [], table_rows_with_unescaped_code_pipe(text),
+                        f'{repo.name}/{rel}: unescaped | in a table code span',
+                    )
                 for item in profile.auth.values():
                     for host in item['hosts']:
                         self.assertIn(f'`{host}`', rendered['README.md'])
