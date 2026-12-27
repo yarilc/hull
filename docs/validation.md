@@ -56,7 +56,7 @@ before the gate passed. See the stop gate and verification sections below.
 
 ### Update check tables
 
-### Agent CLIs
+#### Agent CLIs
 
 | Input | Current pin | Releases after the pin (publication time, source) | Excluded (condition, source read) | Decision | Pending (candidate at) |
 | --- | --- | --- | --- | --- | --- |
@@ -67,7 +67,7 @@ before the gate passed. See the stop gate and verification sections below.
 | Pi coding agent (`hull-quartz`) | `1.10.0` | 1.11.0 (2026-12-21T22:24Z, GitHub; 2026-12-21T22:22Z, npm), 1.12.0 (2026-12-25T18:51Z, GitHub; 2026-12-25T18:49Z, npm) | `1.11.0`: superseded by `1.12.0`; notes of `1.11.0` and `1.12.0` read | admit `1.12.0` | none |
 | OpenCode (`hull-slate`) | `2.6.5` | 2.6.6 (2026-12-20T07:28Z, GitHub), 2.6.7 (2026-12-22T10:06Z, GitHub) | none | hold, candidate `2.6.7` | none |
 
-### Base and reference images
+#### Base and reference images
 
 | Input | Current pin | Releases after the pin (publication time, source) | Excluded (condition, source read) | Decision | Pending (candidate at) |
 | --- | --- | --- | --- | --- | --- |
@@ -83,15 +83,15 @@ before the gate passed. See the stop gate and verification sections below.
 | Node.js 24 recipe of `tools/windows-validate.ps1` (`hull-core`) | `24.24.0` | none | none | keep | none |
 | Amazon Linux 2023 repository of `tools/mirror-validate` (`hull-core`) | `ef51fd8bd6ba` | 1440aede5294 (2026-12-19T19:15Z, mirror.list Last-Modified; 2026-12-19T06:09Z, repomd.xml Last-Modified) | none | admit `1440aede5294…` | none |
 
-### GitHub Actions (products)
+#### GitHub Actions (products)
 
 | Input | Current pin | Releases after the pin (publication time, source) | Excluded (condition, source read) | Decision | Pending (candidate at) |
 | --- | --- | --- | --- | --- | --- |
-| `actions/checkout` (products) (`hull-core`) | commit `3d3c42e5aac5`, version `7.0.1` | not known | not known: HTTP 403 from api.github.com (rate limit) | keep | none |
-| `actions/setup-python` (products) (`hull-core`) | commit `6d4fd22b2046`, version `7.1.0` | not known | not known: HTTP 403 from api.github.com (rate limit) | keep | none |
-| `actions/attest-build-provenance` (products) (`hull-core`) | commit `4d101475d8b2`, version `4.2.2` | not known | not known: HTTP 403 from api.github.com (rate limit) | keep | none |
+| `actions/checkout` (products) (`hull-core`) | commit `3d3c42e5aac5`, version `7.0.1` | none | none | keep | none |
+| `actions/setup-python` (products) (`hull-core`) | commit `6d4fd22b2046`, version `7.1.0` | none | none | keep | none |
+| `actions/attest-build-provenance` (products) (`hull-core`) | commit `4d101475d8b2`, version `4.2.2` | none | none | keep | none |
 
-### Kit components and base images
+#### Kit components and base images
 
 | Input | Current pin | Releases after the pin (publication time, source) | Excluded (condition, source read) | Decision | Pending (candidate at) |
 | --- | --- | --- | --- | --- | --- |
@@ -113,15 +113,15 @@ before the gate passed. See the stop gate and verification sections below.
 | `uv` image (`docgen-toolchain/tools/lock.sh`) (`docgen-toolchain`) | version `0.14.0`, index `fd279291e8bc` | none | none | keep | none |
 | bbrelay (`bbrelay-toolchain`) | `0.2.0` | none | none | keep | none |
 
-### GitHub Actions (kits)
+#### GitHub Actions (kits)
 
 | Input | Current pin | Releases after the pin (publication time, source) | Excluded (condition, source read) | Decision | Pending (candidate at) |
 | --- | --- | --- | --- | --- | --- |
-| `actions/checkout` (kits, through `toolchain-kit`) (`hull-core`) | commit `3d3c42e5aac5`, version `7.0.1` | not known | not known: HTTP 403 from api.github.com (rate limit) | keep | none |
-| `actions/setup-python` (kits, through `toolchain-kit`) (`hull-core`) | commit `6d4fd22b2046`, version `7.1.0` | not known | not known: HTTP 403 from api.github.com (rate limit) | keep | none |
-| `actions/attest-build-provenance` (kits, through `toolchain-kit`) (`hull-core`) | commit `4d101475d8b2`, version `4.2.2` | not known | not known: HTTP 403 from api.github.com (rate limit) | keep | none |
+| `actions/checkout` (kits, through `toolchain-kit`) (`hull-core`) | commit `3d3c42e5aac5`, version `7.0.1` | none | none | keep | none |
+| `actions/setup-python` (kits, through `toolchain-kit`) (`hull-core`) | commit `6d4fd22b2046`, version `7.1.0` | none | none | keep | none |
+| `actions/attest-build-provenance` (kits, through `toolchain-kit`) (`hull-core`) | commit `4d101475d8b2`, version `4.2.2` | none | none | keep | none |
 
-### Locked packages
+#### Locked packages
 
 | Input | Current pin | Releases after the pin (publication time, source) | Excluded (condition, source read) | Decision | Pending (candidate at) |
 | --- | --- | --- | --- | --- | --- |
@@ -215,7 +215,7 @@ emergency.
 | `hull-cobalt` | `update-verified-pins-2026-12-27` | `5043d01912c0e7937ca6e7193f223ede60a0eab8` | `16c53ef0297c314cc0effe694e9d009991ce4186`; `docs/validation.md` "Antigravity CLI update (2026-12-27)" |
 | `hull-quartz` (change) | `update-verified-pins-2026-12-27` | `318cc0ceced14c3bd42312ae24a2a66b6bd04bf5` (propose), `6eb5309efd9aacc0004eb3a86ee6203f3068473a` (pin Pi 1.12.0), `f54fdc3d47465871c8080fb8a974833a98d254a7` (drop PI_TELEMETRY) | `ed13d9ed6ed1ff4e5a6cede542709bba027cc5e3`; `hull-quartz/docs/validation.md` "Change: `update-verified-pins-2026-12-27` (2026-12-27)" |
 | `rust-toolchain` | `update-verified-pins-2026-12-27` | `890cdba72a463df30a0e80349557588a7c8bc363` | `246fafc138c9907c50e991a2d0e2da333ae5b650`; `docs/validation.md` "Rust stable update (2026-12-27)" |
-| `hull-core` | `update-verified-pins-2026-12-27` | `3f2c151a247a18f3a4942c1dc66997e64c3f7360` (propose), `c7c40659ca65d3f66016c4f31adf5e34d59ac5d1` (revise), `217a5858ac81619ca8e36682a4e35744e39ee9c2` (mirror-validate GUID), `c3cbd528c073bb9e760bff7147cea17fad6d95aa` (drop PI_TELEMETRY) | this record commit, "Record the 2026-12-27 family update check"; `docs/validation.md` "Family update check (2026-12-27)" |
+| `hull-core` | `update-verified-pins-2026-12-27` | `3f2c151a247a18f3a4942c1dc66997e64c3f7360` (propose), `c7c40659ca65d3f66016c4f31adf5e34d59ac5d1` (revise), `217a5858ac81619ca8e36682a4e35744e39ee9c2` (mirror-validate GUID), `c3cbd528c073bb9e760bff7147cea17fad6d95aa` (drop PI_TELEMETRY) | record commits `ebeae47fb892ba3ce2d91fcf0340a996fd24c967` and this correction commit ("Fix GitHub Actions rows and 8.2 note in 2026-12-27 update check record"); `docs/validation.md` "Family update check (2026-12-27)" |
 
 ### Verification results
 
@@ -226,7 +226,7 @@ emergency.
 | `hull-cobalt` (`cobalt-host-checks.log`, `cobalt-container-checks.log`, `cobalt-package-check.log`) | Checklist passed; host modules 84 + 60 tests OK; container tests 32 tests OK; `bash -n agent/launcher.sh`, legacy, diff check passed; `openspec validate agent-authentication --type spec --strict` valid; `openspec validate --specs` 24 passed; packaging at edit commit verified 91 files; privacy check passed. |
 | `hull-quartz` (`quartz-baseline.log`, `quartz-host-checks.log`, `quartz-container-checks.log`, `quartz-package-check.log`, `quartz-test-wrapper-31.log`, `quartz-test-wrapper-32.log`) | Baseline render/change/container-session/specs (23 passed)/parity/legacy/bash-n passed; before edits `test_wrapper` failed only the help and restricted-settings tests; after edits `test_wrapper` 16 tests OK; host modules 84 + 60 tests OK, 23 specs passed; container tests 32 tests OK; packaging at edit commit verified 91 files; privacy check passed. |
 | `rust-toolchain` (`rust-unit-checks.log`, `rust-powershell-check.log`) | Unit suite 30 tests OK, 0 skips (`SandboxCrossValidationTests` included); `build_ps1_tests.ps1` 11 passed/0 failed; PSScriptAnalyzer exit 0; `build.sh --recipe-dir` byte-identical for both architectures; `package_kit.py` checks and dry run packaged 9 files with both SHA-256 OK; `openspec validate --all --strict` 1 passed with no warning; legacy and diff check passed; privacy check passed. |
-| `hull-core` 8.2 (`select.log`, `hull-core-checks.log`) | Selector: 7 changed paths, map SHA-256 `cb047a9eefdcef2cdc775d60e9a3c0f0b225b730ad78e720bc8b85a438baa66b`; it printed `test_alignment`, `test_mirror_validate`, `test_update_check`, `test_windows_bootstrap`, `test_windows_enter` (all run; the latter three plus the first two beyond the D10 row's named pair were run anyway). Unit run 139 tests OK; `bash -n tools/mirror-validate.sh`, `bash tools/powershell.sh .` (78 cases, 0 failed), `render_docs.py --check`, `legacy-names.py`, `parity.py check` and `openspec validate update-verified-pins-2026-12-27 --strict` passed; `git diff --check main HEAD` passed. ShellCheck unavailable (pinned image absent; D10 records it directly). |
+| `hull-core` 8.2 (`select.log`, `hull-core-checks.log`) | Selector: 7 changed paths, map SHA-256 `cb047a9eefdcef2cdc775d60e9a3c0f0b225b730ad78e720bc8b85a438baa66b`; it printed `test_alignment`, `test_mirror_validate`, `test_update_check`, `test_windows_bootstrap`, `test_windows_enter`. `test_alignment`, `test_windows_bootstrap` and `test_windows_enter` ran in addition to D10's named pair (`test_mirror_validate` and `test_update_check`) because `tools/select-tests.py` printed them for the changed files on the branch. Unit run 139 tests OK; `bash -n tools/mirror-validate.sh`, `bash tools/powershell.sh .` (78 cases, 0 failed), `render_docs.py --check`, `legacy-names.py`, `parity.py check` and `openspec validate update-verified-pins-2026-12-27 --strict` passed; `git diff --check main HEAD` passed. ShellCheck unavailable (pinned image absent; D10 records it directly). |
 | Family checks 8.3 (`family.log`) | `update-check.py inventory` exit 0 with no gaps and no differing copies (updated pins shown for codex, antigravity-cli, pi, rust-stable and mirror-validate-al2023); `parity.py check` aligned on table, block, section, specs and claude; change validation valid. |
 | Branch privacy | `python3 -I .github/scripts/privacy.py check --ref refs/heads/update-verified-pins-2026-12-27` passed in all five repositories on the final branch commits. |
 
