@@ -384,13 +384,13 @@ options of design D3.
   - `python3 -I tools/render_docs.py --check` and `git diff --check main
     HEAD` still pass;
   - `git status --short` is empty.
-- [ ] 8.5 Check the contents of `<scratch>` and `<native>`: every result that
+- [x] 8.5 Check the contents of `<scratch>` and `<native>`: every result that
   a record cites must be in that record. Then remove any `git worktree` of
   this change, and both directories. Leave `<drafts>` in place.
 
   Verify that neither directory exists, and that `git worktree list` shows
   only the main checkout in the five repositories.
-- [ ] 8.6 Check the boxes of 8.5 and 8.6 in `tasks.md`, and commit it alone
+- [x] 8.6 Check the boxes of 8.5 and 8.6 in `tasks.md`, and commit it alone
   as "Check off update-verified-pins-2026-12-27 tasks". Then run the branch
   privacy check in the five repositories.
 
