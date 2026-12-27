@@ -1,29 +1,31 @@
 # Status
 
-Updated: 2026-12-26
+Updated: 2026-12-27
 
 - **`kit-ref-8` and `bbrelay-toolchain`:** the user pushed `hull-core` `main`
   and annotated tag `kit-ref-8` (hosted CI passed), and on 2026-12-26 pushed
   all 18 family `main` branches; hosted CI passed (`success`) at every
   published commit (18/18). Independent `bbrelay` `v0.1.0` was published on
-  GitHub at `2026-12-26T18:24:20Z` (`yarilc/bbrelay`). `bbrelay-toolchain`
-  completed, verified, archived and merged `add-bbrelay-toolchain` locally;
+  GitHub at `2026-12-26T18:24:20Z` and `v0.2.0` at `2026-12-26T23:54:52Z`.
+  `bbrelay-toolchain` completed, verified, archived and merged
+  `add-bbrelay-toolchain` locally;
   `admit-bbrelay-toolchain` was verified (`PASS`), merged `--no-ff` across
   all 18 family repositories (the ten existing kits adopted `kit-ref-8`, and
   all 18 repositories and the workspace root synced the 11-kit family block),
   and archived in `hull-core`, syncing `family-alignment`,
   `family-workspace`, `upstream-update-admission` and
   `upstream-update-check`. The merged local branches were deleted at the
-  user's request. Apple Silicon macOS (`aarch64`) installation, live 5-role
-  `bbrelay` smoke, and offline `tests/smoke-bbrelay.sh` passed
-  (`bbrelay-toolchain/docs/validation.md`); Windows 11 `x86_64` (WSL Podman
-  Machine) `build.ps1`, `--hull-toolchain add`, live 5-role `bbrelay` smoke,
-  and offline `tests/smoke-bbrelay.sh` passed, and
-  `bbrelay-toolchain/release-smoke.json` (`79632f1`) now confirms `v0.1.0` on
-  both `aarch64` and `x86_64` (`hull-core` `docs/validation.md`, "Windows
-  x86_64 bbrelay-toolchain operator validation (2026-12-26)"). Records:
-  `hull-core` `docs/validation.md`, "Change: `admit-bbrelay-toolchain`
-  (2026-12-26)", and `bbrelay-toolchain` `docs/validation.md`.
+  user's request. `bbrelay-toolchain` `v0.1.0` was published on GitHub at
+  `2026-12-27T00:01:44Z`; its `aarch64` and Windows 11 `x86_64` (WSL Podman
+  Machine) installation, live 5-role `bbrelay` smoke, and offline
+  `tests/smoke-bbrelay.sh` passed. `bbrelay-toolchain` `v0.2.0` is prepared
+  (`85547d3`) with both `aarch64` (`051b565`) and `x86_64` (`d5a7b45`) smoke
+  runs confirmed in `release-smoke.json`
+  (`bbrelay-toolchain/docs/validation.md`; Windows record in `hull-core`
+  `docs/validation.md`, "Windows x86_64 bbrelay-toolchain v0.2.0 operator
+  validation (2026-12-27)"). Records: `hull-core` `docs/validation.md`,
+  "Change: `admit-bbrelay-toolchain` (2026-12-26)", and
+  `bbrelay-toolchain` `docs/validation.md`.
 
 - **Two-cycle process:** `define-two-cycle-process` is merged and archived
   locally; its spec is `release-cycles`.

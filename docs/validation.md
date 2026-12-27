@@ -1,5 +1,57 @@
 # Validation record
 
+## Windows x86_64 bbrelay-toolchain v0.2.0 operator validation (2026-12-27)
+
+The operator validated `bbrelay-toolchain` `main`
+`051b56554227af767154008e1681f037d762ac17` (`Merge record-aarch64-smoke-v020`)
+on Windows 11 `x86_64` with WSL2
+(`Linux 6.6.87.2-microsoft-standard-WSL2 x86_64`) and Podman Machine (WSL
+provider):
+
+- Inside the `x86_64` session with `bbrelay 0.2.0` installed,
+  `command -v bbrelay` resolved `/toolchains/bbrelay/bin/bbrelay`,
+  `bbrelay --version` printed `bbrelay 0.2.0`, `bbrelay skills status` reported
+  `30 current.`, and `openspec --version` reported `2.4.1`.
+- Offline `bash bbrelay-toolchain/tests/smoke-bbrelay.sh` passed
+  (`bbrelay smoke test passed (bbrelay 0.2.0).`, exit 0).
+- The `bbrelay-toolchain` full host unit suite (`TMPDIR`,
+  `BBRELAY_TOOLCHAIN_TEST_TMPDIR`, and `HULL_TEST_TMPDIR` under private `0700`
+  directories in `/hull-scratch/`, `HULL_REFERENCE_DIR` pointing at
+  `hull-core`, `BBRELAY_TOOLCHAIN_REQUIRE_REFERENCE=1`) passed: `Ran 42 tests`,
+  `OK`, 0 skips (exit 0).
+- A live multi-harness `bbrelay 0.2.0` group (`antigravity-cli` coordinator,
+  `claude-code` planner, `opencode` runner, `claude-code` verifier, `pi`
+  archiver) completed planned unit `record-x86-64-smoke-v020` on
+  `bbrelay-toolchain` (commit `b3dc3bc7d314`, `--no-ff` merge `d5a7b45ddf44` on
+  `main`, branch retained), updating only
+  `bbrelay-toolchain/release-smoke.json`, so
+  `python3 -I -B .github/scripts/package_kit.py --check-smoke v0.2.0` confirms
+  both `x86_64` (`051b56554227`) and `aarch64` (`85547d376584`) and
+  `--report-smoke` prints `release-smoke.json confirms v0.2.0`. This Windows
+  record lives in `hull-core/docs/validation.md` until `v0.2.0` is tagged so
+  `bbrelay-toolchain/docs/validation.md` does not invalidate the recorded smoke
+  entries beforehand.
+- New `bbrelay 0.2.0` `log` and `log --follow` checks on `x86_64`:
+  - Live `bbrelay log --unit record-x86-64-smoke-v020 --follow` streamed the
+    unit's messages including the archiver's `done` report (`000006`) and
+    exited 0 immediately upon archive.
+  - Live `bbrelay log` (board log without `--unit`) printed the board header,
+    the archived unit line, and all 6 messages with their unit column.
+  - `bbrelay` `tests.test_log` (27 tests on Linux `x86_64` with inotify): 26/27
+    passed; 1 failure in
+    `FollowEndTest.test_removed_board_exits_2_with_one_bbrelay_line` (during
+    `shutil.rmtree`, `bbrelay` exited 2 with
+    `bbrelay: cannot read .../board.json: [Errno 2] No such file or directory`
+    instead of `"removed"` when `board.json` was unlinked before `.bbrelay/`).
+- Remaining host follow-ups: push `bbrelay-toolchain` `main`, tag `v0.2.0` and
+  verify published GitHub release assets (optionally mirroring this Windows
+  validation note into `bbrelay-toolchain/docs/validation.md` after tagging);
+  macOS `--hull-toolchain restore` after recreating the Podman Machine;
+  Windows PowerShell 5.1 / 7 `tests/build_ps1_tests.ps1` (including the
+  Windows-only UNC case) and `--hull-toolchain restore` after recreating the
+  Podman Machine; follow up on the `bbrelay`
+  `test_removed_board_exits_2_with_one_bbrelay_line` removal-order race.
+
 ## Windows x86_64 bbrelay-toolchain operator validation (2026-12-26)
 
 The operator validated `bbrelay-toolchain` `main`

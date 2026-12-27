@@ -1,6 +1,6 @@
 # Open items
 
-Updated: 2026-12-26
+Updated: 2026-12-27
 
 Open follow-ups and backlog. Each item names the record or change it comes
 from. When an item closes, record the result there, then remove the item here.
@@ -62,21 +62,17 @@ record.
 
 ## bbrelay and its kit
 
-- **Publish `bbrelay-toolchain` `v0.1.0`:** follow `toolchain-releases`.
-  macOS `aarch64` and Windows 11 `x86_64` (WSL Podman Machine) build/add, live
-  5-role tests and offline `tests/smoke-bbrelay.sh` passed
-  (`bbrelay-toolchain/docs/validation.md`; Windows record in `hull-core`
-  `docs/validation.md`, "Windows x86_64 bbrelay-toolchain operator validation
-  (2026-12-26)"). Both smoke runs are recorded and confirmed in
-  `bbrelay-toolchain/release-smoke.json` (`79632f1`);
-  `python3 -I -B .github/scripts/package_kit.py --check-smoke v0.1.0` is
-  green. Still pending: push `bbrelay-toolchain` `main`, tag `v0.1.0` and
-  verify the published assets (optionally mirroring the Windows validation
-  note into `bbrelay-toolchain/docs/validation.md` after tagging), macOS
-  `--hull-toolchain restore` after recreating the Podman Machine, and Windows
-  PowerShell 5.1 / 7 `tests/build_ps1_tests.ps1` (including the Windows-only
-  UNC case) and `--hull-toolchain restore` after recreating the Podman
-  Machine.
+- **Publish `bbrelay-toolchain` `v0.2.0`:** follow `toolchain-releases`.
+  Both `aarch64` and `x86_64` smoke runs are confirmed in
+  `release-smoke.json` at `d5a7b45` (`--check-smoke v0.2.0` is green;
+  `bbrelay-toolchain/docs/validation.md`, and `hull-core`
+  `docs/validation.md`, "Windows x86_64 bbrelay-toolchain v0.2.0 operator
+  validation (2026-12-27)"). Pending: push `bbrelay-toolchain` `main`, tag
+  `v0.2.0`, verify the published assets, macOS/Windows
+  `--hull-toolchain restore`, Windows PowerShell 5.1 / 7
+  `tests/build_ps1_tests.ps1` (including the Windows-only UNC case), and
+  investigating the `bbrelay`
+  `test_removed_board_exits_2_with_one_bbrelay_line` race.
 - **Pending `actionlint`:** check
   `toolchain-kit/.github/workflows/{ci,release}.yml` in a session with the
   pinned `docker.io/rhysd/actionlint:1.7.7` image (from "Add bbrelay and
