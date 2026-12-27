@@ -5,7 +5,8 @@
 Branch `align-core-specs-and-docs` from `main`
 `af15a2438a2f54ef771b7da888ee1479ef7a2af3`. No launcher, setup, proxy or guard
 behavior changed; the only code edits are `tools/render_docs.py` (the usage
-line and two rendered strings) and two tests. This is shared work waiting for
+line and two rendered strings) and three tests: `tests/test_areas.py`,
+`tests/test_propagate.py` and `tests/test_render_docs.py`. This is shared work waiting for
 the session's `hull-ref-*` tag (design D7); the tag creator adds the tag to
 this record after the pre-tag modes of
 `python3 -I tools/select-tests.py --tag hull-ref-23`.
@@ -15,7 +16,7 @@ this record after the pre-tag modes of
 `python3 -I tools/select-tests.py main` printed:
 
 ```text
-36 changed paths since main (working tree), tier default
+38 changed paths since main (working tree), tier default
 Images:
   localhost/hull-core:latest
   localhost/hull-core-guard-toolchain:development
@@ -26,7 +27,7 @@ Unit tests:
 Lint:
   bash tools/powershell.sh .
   bash tools/shellcheck.sh .
-  compile with Python 3.9 (Rocky 9 image): tests/test_areas.py tests/test_propagate.py tools/render_docs.py
+  compile with Python 3.9 (Rocky 9 image): tests/test_areas.py tests/test_propagate.py tests/test_render_docs.py tools/render_docs.py
 Checks:
   git diff --check
   python3 -I tools/parity.py check block section
@@ -88,6 +89,54 @@ container checks serially. Every report was checked against its log.
 | Link checker of task 1.2 on the 11 hand-written documents | `checked 63 links in 11 files; broken 0`; exit 0. |
 | `python3 -I .github/scripts/privacy.py check --ref align-core-specs-and-docs` | Exit 0, no output. |
 | Commit hygiene and scope | `git status --short` empty; `git diff --name-only main` lists only the files of proposal.md "Impact" and the change directory. |
+
+### Revision 1
+
+Two verifier findings at `27fa685` were addressed in revision 1:
+
+1. The rendered everyday usage table's traffic log row held an unescaped `|`
+   inside its code span (`--hull-netlog [--follow | --denied] ...`), so GitHub
+   Flavored Markdown ended the cell there and the row gained a third cell.
+   `tests/test_render_docs.py` now checks every rendered Markdown table row's
+   code spans for a pipe not preceded by `\`, and `tools/render_docs.py` emits
+   `\|`; `README.md` was re-rendered. The new test failed before the fix,
+   naming `README.md:76` and the traffic log row, and passed after it.
+2. The task 4.2 verification command that grepped every changed table row
+   against `main` was bound to fail because the required N01 map-row edit is
+   itself a table row outside the parity table. Revision 1 instead checks that
+   the parity table is identical to `main` and that the N01 map row is the only
+   changed table row.
+
+`python3 -I tools/select-tests.py 27fa685` printed:
+
+```text
+6 changed paths since 27fa685 (working tree), tier default
+Unit tests:
+  python3 -B tools/parallel_tests.py test_propagate test_render_docs
+Lint:
+  compile with Python 3.9 (Rocky 9 image): tests/test_render_docs.py tools/render_docs.py
+Checks:
+  git diff --check
+  python3 -I tools/render_docs.py --check
+  python3 -I tools/legacy-names.py
+  openspec validate align-core-specs-and-docs --strict
+map sha256 cb047a9eefdcef2cdc775d60e9a3c0f0b225b730ad78e720bc8b85a438baa66b
+```
+
+| Check | Result |
+| --- | --- |
+| New regression test before the escape | Failed as expected, `FAILED (failures=3)`, naming `README.md:76` for `hull-core` and the fixture READMEs with the unescaped traffic log row; exit 1. |
+| Escaped and unescaped README row greps | Escaped row present at line 76; unescaped-row grep printed nothing (exit 1). |
+| `python3 -B tools/parallel_tests.py test_propagate test_render_docs` | `Ran 83 tests in 39.916s with 4 workers`, `OK`, exit 0. |
+| Python 3.9 compile (Rocky 9 image `459155a169a0`, `--network=none --read-only`) | `COMPILE_OK 2` for `tests/test_render_docs.py` and `tools/render_docs.py`; exit 0. |
+| `git diff --check` | Exit 0, no output. |
+| `python3 -I tools/render_docs.py --check` | Exit 0. |
+| `python3 -I tools/legacy-names.py` | Exit 0, no output. |
+| `openspec validate align-core-specs-and-docs --strict` | `Change 'align-core-specs-and-docs' is valid`; exit 0, no warnings. |
+| Task 4.2: `python3 -I tools/parity.py check table` | `table: aligned`; exit 0. |
+| Task 4.2: parity table diff against `main` | Empty diff, exit 0; `range_lines:10`. |
+| Task 4.2: N01 map-row diff counts | `N01_diff_count:2`; other table-row diff count `0`. |
+| Task 4.2: stale-text grep | No matches (exit 1). |
 
 ### Baseline comparison
 
