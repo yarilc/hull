@@ -1,7 +1,8 @@
 # Launcher test map
 
-Every `tests/test_wrapper.py` case of the six repositories on `hull-ref-21`,
-mapped to a phase of `docs/launcher-contract.md` and to its destination when
+Every `tests/test_wrapper.py` case of the six repositories as they stood on
+2026-11-16, before the family rename, mapped to a phase of
+`docs/launcher-contract.md` and to its destination when
 the wrapper adopts the shared core:
 
 - **shared** - becomes a shared launcher test (first occurrence, reference order S, C, X, A, O, P);
@@ -631,8 +632,9 @@ difference and the shared module carries the folded-in behavior:
 
 ## Network runtime cases
 
-Every case of the five wrappers' `tests/test_network_runtime.py` at their adopted
-tag (`hull-ref-38`), and where it is covered since `cover-provider-lifecycle-in-reference`.
+Every case of the five wrappers' `tests/test_network_runtime.py` at the tag they
+had adopted, the one that carried `fix-go-mirror-and-toolchain-catalog`, and
+where it is covered since `cover-provider-lifecycle-in-reference`.
 "reference" names the case of the reference's `tests/test_network_runtime.py`
 that runs the same behavior with the fixture profile: provider sessions through
 the fixture agent's own launcher and gate, offline sessions through the
@@ -656,7 +658,7 @@ until then they keep running every case.
 | `test_codex_native_sandbox_fails_closed_under_the_guard` | X | agent-specific: the agent's native sandbox under the guard |
 | `test_concurrent_policies_and_signal_cleanup_are_owned` | CXAOP | reference: `test_concurrent_policies_and_signal_cleanup_are_owned` |
 | `test_documentation_mcp_host_only_with_account_and_api_docs` | X | agent-specific: the agent's real policy profiles and hosts |
-| `test_documented_toolchain_examples_in_an_offline_session` | C | obsolete from `hull-ref-49`: the bundled toolchain catalog it adds by name was removed |
+| `test_documented_toolchain_examples_in_an_offline_session` | C | obsolete since `remove-bundled-catalogs`: the bundled toolchain catalog it adds by name was removed |
 | `test_guarded_arguments_stdin_status_and_tty_both_state_modes` | CXAOP | stays: an agent-mode launch through the agent's entry program; the reference case of the same name covers shell mode |
 | `test_image_recipe_check_runs_without_network` | CXAOP | reference: `test_image_recipe_check_runs_without_network` |
 | `test_interrupted_and_failed_creation_recovers_both_roles` | CXAOP | reference: `test_interrupted_and_failed_creation_recovers_both_roles` |

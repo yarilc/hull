@@ -187,7 +187,7 @@ launch name it, and setup continues without asking. Without `pids`, the process
 budget falls back to a per-session process rlimit at the saved value, set by
 the session's first process, when the engine kernel
 (`podman info --format '{{.Host.Kernel}}'`) is Linux 5.14 or later. The plan then prints
-`agent process budget enforced through the process rlimit (512 tasks of the session user, threads included)`,
+`agent process budget enforced through the process rlimit (1024 tasks of the session user, threads included)`,
 and the smoke compares the effective `Max processes` with the saved budget. On
 older or unrecognized kernels the plan line names the reason the fallback was
 not applied. Enforced budgets are still verified exactly, unenforced ones must
@@ -287,9 +287,12 @@ a toolchain image.
 Manage profiles from the host with `--hull-mirror list`,
 `--hull-mirror add <profile.json>`, `--hull-mirror remove <name>`
 and `--hull-mirror verify [<name>]`. Verification uses the trusted HTTPS
-and address checks and reports the result for each upstream. The private library is shared across
-wrappers at `${XDG_DATA_HOME:-$HOME/.local/share}/hull-mirrors`. On Windows
-the managed launcher uses that directory inside Podman Machine. Ready-to-use
+and address checks and reports the result for each upstream. The private
+library is shared across wrappers at
+`${XDG_DATA_HOME:-$HOME/.local/share}/hull-mirrors` on native Linux and
+standalone WSL, and at `~/.config/hull/shared/mirrors/`
+(`%USERPROFILE%\.config\hull\shared\mirrors\` on Windows) through the macOS
+and Windows entries. Ready-to-use
 public RPM and language mirror profile files are distributed with the standalone
 toolchain kit repositories (`rocky9-systemd-toolchain`,
 `al2023-systemd-toolchain`, `jvm-toolchain`, `python-toolchain`,
@@ -305,11 +308,12 @@ split repository can also list `artifact_bases`. Each
 entry names one HTTPS `base_url` and can declare its own LAN `addresses`.
 On native Linux and standalone WSL, keep these files in native protected
 storage outside the workspace and state mounts, including the parent workspace
-when worktree scope is selected. Through the Windows entry, operator profile
+when worktree scope is selected. Through the macOS and Windows entries the
+library lives on the host at `~/.config/hull/shared/mirrors/`
+(`%USERPROFILE%\.config\hull\shared\mirrors\` on Windows), and operator profile
 files may also live on a local Windows drive outside the workspace, widened
-worktree, state and Windows entry directories; the installed library itself
-always stays in protected native storage inside the Podman machine. A profile
-contains only routing information.
+worktree, state and Windows entry directories. A profile contains only routing
+information.
 
 In a mirror-enabled session, installed profiles marked as defaults are
 selected in name order. A project can select other installed profiles in
@@ -762,9 +766,10 @@ deleted.
 
 Setup then works as on Linux:
 
-- the checkout on drvfs is only the source; the installation, the command and
-  the state go to the distribution's native storage, at the default paths
-  above;
+- the checkout on drvfs is only the source; the installation and the command
+  stay in the distribution's native storage, at the default paths above, while
+  configuration and state live on the Windows host under
+  `%USERPROFILE%\.config\hull\` (see [Windows guide](windows.md));
 - setup finds the machine's own service at
   `/run/user/<uid>/podman/podman.sock`. Basic setup selects the network mode
   from the profile. Advanced setup offers every mode the profile allows
@@ -791,10 +796,14 @@ launch asks to rerun setup.
 ## Apple Silicon Podman Machine
 
 Follow the [macOS guide](macos.md)
-from a Mac terminal. The selected `libkrun` machine must already be running
-and expose the same absolute writable project path in its Linux guest. Verify
-the parent share as well when worktree mode is enabled. Keep the Mac launcher
-checkout and machine control files outside the effective workspace.
+from a Mac terminal. Setup creates the shared dedicated `hull` machine when it
+is missing and launches start and stop it automatically; the machine must
+expose the same absolute writable project path in its Linux guest. Verify the
+parent share as well when worktree mode is enabled. Keep the Mac launcher
+checkout and machine control files outside the effective workspace. Settings,
+credentials, state, mirror profiles and recipe snapshots persist on the Mac
+under `~/.config/hull/`; the installation, the toolchain library and caches
+stay on guest storage (see [macOS guide](macos.md#host-persistence-confighull-vs-guest-storage)).
 
 Setup from the macOS entry also installs the managed command on the Mac
 (`install-macos-managed-command`):

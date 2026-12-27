@@ -71,6 +71,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   grants.
 - **README command table.** The table shows `--hull-acl add --tunnel <host>`
   and the `--denied` option of `--hull-netlog`.
+- **Setup guide corrections.** `docs/setup.md` gives the 1024-task rlimit
+  example, the host-backed mirror library locations, and the host/guest
+  storage split for the Windows and Apple Silicon Podman Machine entries.
 - **Session engine in the setup guide.** `docs/setup.md` states that every
   session runs the container engine unless `HULL_CORE_ENGINE=0`, and that
   sessions on an image store not yet rebuilt start their engine without the

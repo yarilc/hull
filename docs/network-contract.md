@@ -28,7 +28,7 @@ A nested container or build step uses `--network=host` to join the session
 engine's network namespace and reach the confined listener. The private
 profile library and upstream trust inputs stay in the operator's installation.
 
-This contract is shared by the reference shell and the five agent wrappers.
+This contract is shared by the reference shell and the six agent wrappers.
 `hull-core` took over the reference role from `hull-amber`; the
 status, evidence and maps below were recorded while Claude held it. The
 reference shell profile declares no authentication method, so this repository
@@ -326,7 +326,7 @@ Every session gets a private container engine unless the operator starts it with
 boundary:
 
 - **Network:** the engine owns the session's network namespace, created with the
-  session's own network options (`--network=none` in offline and provider mode),
+  session's own network options (`--network=none` in offline, mirror and provider mode),
   and the session joins it. Nested containers, with their own namespace or with
   `--network=host`, have no route, DNS or connection that the session lacks; the
   engine pulls nothing in restricted modes.
@@ -405,10 +405,8 @@ wrapper keeps the following per-agent items:
 - its own `agent/profile.json` (variable prefix, images, labels, native home,
   command, configuration variable, authentication methods and their required
   hosts, and optional `install.files`: extra agent files, such as a version
-  pin, that setup installs next to the wrapper and that qualification binds,
-  and optional `install.runtime_build`: `wrapper` makes setup build the runtime
-  image with the installed wrapper's build-only `--hull-build`; an
-  account method's `login_args` may be empty when the agent has no login
+  pin, that setup installs next to the wrapper and that qualification binds;
+  an account method's `login_args` may be empty when the agent has no login
   command, and setup then offers sign-in inside the interactive agent; and
   optional `native.protected_env`: the variables and `_`-terminated prefixes
   the agent itself reads, which toolchains cannot set; the reference shell
@@ -482,7 +480,7 @@ own change. Provider tunnels continue to forward TLS end to end.
 
 | Source task | Implementation (recorded in the Claude wrapper) | Acceptance / remaining scope |
 | --- | --- | --- |
-| N01 | Operator modes, protected profiles and separate maintenance authority | Wrapper/policy tests; sibling rollout pending |
+| N01 | Operator modes, protected profiles and separate maintenance authority | Wrapper/policy tests; adopted by the six wrappers |
 | N02 | Private network/PID/IPC plus ABI-3 Landlock and additive seccomp | Real guard IP/IPC/alternate-family tests and wrapper gate |
 | N03 | Outside session-owned versioned multiplex proxy, exact CONNECT authority policy | Codec/parser/address/TLS/streaming/WebSocket tests |
 | N04 | Protected installation, static guard digest, policy snapshot/session manifest | Path/alias/ancestor/ELF/digest/mount/readiness rejection tests |
@@ -508,4 +506,4 @@ own change. Provider tunnels continue to forward TLS end to end.
 Current measured status belongs to `docs/validation.md`. Parser and upstream-stub
 checks do not establish production guard acceptance. Historical real login and
 refresh results do not certify the revised proxy; real authenticated rechecks
-need separate authorization. N01 sibling rollout remains pending.
+need separate authorization. N01 is adopted by the six wrappers.

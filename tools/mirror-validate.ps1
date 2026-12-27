@@ -1,4 +1,4 @@
-# End-to-end validation of the hull-ref-37 dependency mirror delta on a
+# End-to-end validation of the dependency mirror of add-read-only-dependency-mirror on a
 # Windows host with Podman Machine, on Windows PowerShell 5.1 or PowerShell 7.
 # Reference-only: lives in hull-core and is never copied to wrappers.
 #
@@ -6,7 +6,7 @@
 #   .\tools\mirror-validate.ps1 [-Checkout <wrapper checkout>] [-RequireNested] [-NoLive] [-LogDir <dir>]
 #
 # Reads <Checkout>\agent\profile.json so the same script validates both
-# hull-core and the five sibling agent wrappers through their real
+# hull-core and the six sibling agent wrappers through their real
 # <name>.ps1 Windows entry. Snapshots existing installed mirror profiles before
 # adding test profiles and removes only the profiles and temporary folders it
 # created in finally. ASCII only: Windows PowerShell 5.1 reads BOM-less files

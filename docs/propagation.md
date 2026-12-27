@@ -595,8 +595,9 @@ shared set, for example `setup/` before its guided-setup change. They are left
 alone; the wrapper's own change that adopts them copies them later.
 
 A review line asks one question: is this line part of a hand-written list of
-that directory, which the added or removed file makes stale? For example, at
-`hull-ref-36` Claude's `tests/test_network_runtime.py` copied the engine's
+that directory, which the added or removed file makes stale? For example, in
+Claude's adoption of `support-nested-systemd-containers`, its
+`tests/test_network_runtime.py` copied the engine's
 build inputs from its own list, which lacked the two added files. Fix such a
 list on the adoption branch, preferably by reading the shared list (here
 `engine.INPUTS`); a line that only mentions a file, such as a comment, needs
@@ -693,7 +694,9 @@ the rendered help files (`help/main.txt` and one file per management command)
 under `rendered docs:`, and `--apply` writes them from the target's profile and
 its static `agent/help.txt`. Every launcher entry prints these files
 unchanged, so the wrapper commits them; `python3 -I tools/render_docs.py
---check --target <wrapper>` reports a stale one.
+--check --target <wrapper> --tag <tag>` reports a stale one. Run it with the
+templates of that tag (`--templates <tag-checkout>`): `--tag` sets only the
+footer, and the templates come from the running checkout by default.
 
 Adoption step for the help (first adoption of the tag that removes
 `agent_help`): move the text that the wrapper's `agent_help` hook printed,
@@ -772,18 +775,19 @@ already ran:
   [the launcher test map](launcher-test-map.md#network-runtime-cases) assigns
   to `reference:` go, and the installation copies every path of the qualified
   shared code (`SHARED_CODE`) instead of a hand-written list, as the
-  reference's runtime tests do since `hull-ref-53`. A hand-written list
-  misses files such as `launcher/macos/guest.py`.
+  reference's runtime tests do since `cover-provider-lifecycle-in-reference`.
+  A hand-written list misses files such as `launcher/macos/guest.py`.
 - `AGENTS.md` "Testing Guidelines": no rule that reruns the shared launcher
   tests on every change.
 - `tests/test_runtime.py` and `tests/test_network_runtime.py`: each run names
   its workspace with a random suffix, and the checks of remaining containers
   and engines match only that run's names, as the reference's suites do since
-  `hull-ref-54`. Runner modes can then run at the same time on one engine.
+  `retry-released-container-names`. Runner modes can then run at the same time
+  on one engine.
 - `tests/test_runtime.py`: every class that starts unrestricted sessions sets
   `TMPDIR` to its identical-path native volume, as the reference's do since
   `fix-runtime-ca-staging-path`. The launcher's session directory, with the
-  staged CA bundle since `hull-ref-48`, must exist at the same path for the
+  staged CA bundle since `support-selinux-toolchains-and-ca`, must exist at the same path for the
   engine; under the runner's private `/tmp` it does not, and
   `test_ca_mount_and_environment` fails with `statfs …/ca-bundle.pem`.
 
@@ -793,7 +797,7 @@ exercise them (step 3).
 Two files belong to the shared set but lie outside the copied directories.
 When a tag introduces or changes them, copy them by hand on the same branch:
 
-- `hull-core.ps1` becomes `<wrapper>-container.ps1`, byte for byte.
+- `hull-core.ps1` becomes `<name>.ps1`, byte for byte.
   The thin Windows entry has the same text in every wrapper, and
   `tests/test_alignment.py` checks it.
 - `.gitattributes` is copied as is. In a clean wrapper checkout, rewrite the
@@ -864,8 +868,9 @@ sibling whose profile names its directory but which the table omits, so a new
 wrapper cannot escape conflict detection by never being listed.
 
 The table lists all six wrappers. `hull-opal` (Rovo Dev) contributes its
-`.rovodev` configuration directory, its `.config/acli` and `.local/share/acli`
-shared directories and its optional `.agents` mount. Once listed, a schema 3
+`.rovodev` configuration directory, its shared directory `.config/acli` and
+its guest cache directory `.local/share/acli`. `.agents` is reserved for every
+product by the centralized read-only skills opt-in. Once listed, a schema 3
 recipe from any wrapper that declares one of those paths is refused as a
 conflict naming Rovo Dev as the owner.
 
@@ -1048,12 +1053,12 @@ or on the macOS Podman Machine; the checklist itself names `-k SessionEngineTest
 or the full default mode, and runs the shared cases against the wrapper's own
 image.
 
-After each wrapper's `hull-ref-23` adoption merges, a `hull-core` commit moves
-that wrapper's Alpine sample locations in `tools/update-inputs.json` from
-`tests/test_runtime.py` to `tests/engine_runtime_cases.py`, and adds the
-wrapper's copies of the two systemd recipe locations. For `hull-opal`, which
-has neither today, the commit adds both kinds of locations. Then
-`python3 -I tools/update-check.py inventory` passes again for that wrapper.
+After each wrapper's `hull-ref-23` adoption merged, a `hull-core` commit
+(`c3f7a3c`) moved that wrapper's Alpine sample locations in
+`tools/update-inputs.json` from `tests/test_runtime.py` to
+`tests/engine_runtime_cases.py`, and added the wrapper's copies of the two
+systemd recipe locations. For `hull-opal`, which had neither, the commit added
+both kinds of locations. `python3 -I tools/update-check.py inventory` passes.
 
 ### First adoption with the shared runtime cases
 
@@ -1192,14 +1197,14 @@ to adopt. A wrapper fix lands in that wrapper.
 When the checklist includes macOS, copy the Darwin dispatch from the reference
 Bash entry into the wrapper's Bash entry. The shared copy covers
 `launcher/macos/`, the guest setup inputs and the synthetic macOS tests.
-Use the [Apple Silicon checklist](../README.md#macos-with-podman-machine) as
+Use the [Apple Silicon checklist](macos.md#verification-checklist) as
 follow-up on a running rootless `libkrun` machine. Record the guest and
 the effective image and guard identities with the results.
 
 ### Dependency mirror end-to-end validation
 
-To verify the `hull-ref-37` dependency mirror delta end to end against a
-prepared installation of `hull-core` or any sibling wrapper (including
+To verify the dependency mirror of `add-read-only-dependency-mirror` end to
+end against a prepared installation of `hull-core` or any sibling wrapper (including
 host Python 3.9 `--hull-mirror verify`, live HTTP `403`/`200` and `npm`
 checks, optional nested `systemd` + DNF `gpgcheck=1`, `offline` regression, and
 `provider` + `/mirror/` coexistence), use the two reference-only validators:
@@ -1682,7 +1687,10 @@ repositories own. An example is a release that updates every wrapper's row in
 
 The selector never prints the table check: between a tag and the last
 adoption the tables differ, and step 4 checks them when an adoption completes.
-`check` with no item names includes `specs`; `check specs` stays red against `hull-ref-22` until each wrapper adopts `hull-ref-23`, whose `--apply` writes that wrapper's manifest. No automatic step runs `check specs`; until then the wrappers' dry-run plans are the measure. The selector maps `AGENTS.md` to `check block section`, and no automatic step runs `check` without names.
+`check` with no item names includes `specs`; an adoption's `--apply` writes
+that wrapper's manifest. No automatic step runs `check specs`; the wrappers'
+dry-run plans are the measure. The selector maps `AGENTS.md` to
+`check block section`, and no automatic step runs `check` without names.
 A new kit joins the list in [Toolchain kits](#toolchain-kits) and `KITS` in
 `tools/parity.py` in the same change. `tests/test_parity.py` checks that the
 two lists match.
