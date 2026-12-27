@@ -43,7 +43,7 @@ Resume with 1.4, then 3.5, then groups 4 to 8.
 
 ## 1. Preparation
 
-- [ ] 1.1 Check the starting state, then create the branches:
+- [x] 1.1 Check the starting state, then create the branches:
   - `hull-core` is on `main` at `b3d8904`, and `git status --short` lists
     only `openspec/changes/update-verified-pins-2026-12-27/`;
   - `hull-jade` `ee55b4a`, `hull-cobalt` `b6e1ad9`, `hull-quartz` `0c6710d`
@@ -56,13 +56,13 @@ Resume with 1.4, then 3.5, then groups 4 to 8.
   Verify that `git branch --show-current` prints `<branch>` in the five
   repositories, and that `<drafts>` holds `products.md`, `kits.md` and
   `github-recheck.md`.
-- [ ] 1.2 In `hull-core`, commit the four planning artifacts as "Propose
+- [x] 1.2 In `hull-core`, commit the four planning artifacts as "Propose
   update-verified-pins-2026-12-27".
 
   Verify that `git show --stat --format= HEAD` lists only `.openspec.yaml`,
   `proposal.md`, `design.md` and `tasks.md` of the change, and that
   `git status --short` is empty.
-- [ ] 1.3 Record the session in `<scratch>/logs/session.log`: `uname -m`,
+- [x] 1.3 Record the session in `<scratch>/logs/session.log`: `uname -m`,
   `findmnt -T` of the workspace, `podman version`, `podman images`, and
   `podman image exists` for the pinned ShellCheck image of
   `tools/shellcheck.sh`.
@@ -71,7 +71,7 @@ Resume with 1.4, then 3.5, then groups 4 to 8.
   `localhost/docgen:1.1.0`, `localhost/powershell:1.1.0` and the ShellCheck
   image exist. A missing `docgen` or `powershell` image moves the checks that
   use it to "unavailable" (design D10).
-- [ ] 1.4 Revision 1: in `hull-core`, commit the revised `proposal.md`,
+- [x] 1.4 Revision 1: in `hull-core`, commit the revised `proposal.md`,
   `design.md` and `tasks.md` as "Revise update-verified-pins-2026-12-27 plan
   for revision 1". Then run task 1.1 of the `hull-quartz` change, which
   commits its planning artifacts on `<branch>` as "Propose
@@ -87,7 +87,7 @@ Resume with 1.4, then 3.5, then groups 4 to 8.
 
 These tasks write only under `<scratch>` and `<native>`.
 
-- [ ] 2.1 Re-read the admission facts by hand, as design D2 lists, with one
+- [x] 2.1 Re-read the admission facts by hand, as design D2 lists, with one
   script that saves each response under `<scratch>/sources/`.
 
   Verify in `<scratch>/logs/facts.log` that:
@@ -99,14 +99,14 @@ These tasks write only under `<scratch>` and `<native>`.
 
   Name any source that was refused, with its error. If a fact differs in a
   way that design D2 names, stop and report `blocked`.
-- [ ] 2.2 Download the Codex npm tarballs of design D2 into
+- [x] 2.2 Download the Codex npm tarballs of design D2 into
   `<scratch>/downloads/codex/`, and check each one against the `dist.integrity`
   of its version document.
 
   Verify in `<scratch>/logs/codex-artifacts.log` that the six tarballs pass,
   and that the `0.180.0` main package's `optionalDependencies` name
   `0.180.0-linux-arm64` and `0.180.0-linux-x64`.
-- [ ] 2.3 Download the Antigravity `1.6.4` archives of both architectures and
+- [x] 2.3 Download the Antigravity `1.6.4` archives of both architectures and
   the pinned `1.6.1` `arm64` archive into `<scratch>/downloads/agy/`.
 
   Verify in `<scratch>/logs/agy-artifacts.log` that:
@@ -114,18 +114,18 @@ These tasks write only under `<scratch>` and `<native>`.
   - the `1.6.1` archive matches `AGY_SHA512_ARM64` of `hull-cobalt` `main`;
   - each `1.6.4` archive is byte-identical to its GitHub release asset, or
     the log names the refused request.
-- [ ] 2.4 Download the Pi npm tarballs of design D2 for `1.10.0` and `1.12.0`
+- [x] 2.4 Download the Pi npm tarballs of design D2 for `1.10.0` and `1.12.0`
   into `<scratch>/downloads/pi/`, with each `@earendil-works/*` dependency at
   the version its package declares.
 
   Verify in `<scratch>/logs/pi-artifacts.log` that every tarball passes its
   `dist.integrity` and that the log lists each package with its version.
-- [ ] 2.5 Download the eight Rust `1.101.0` archives and their `.sha256` files
+- [x] 2.5 Download the eight Rust `1.101.0` archives and their `.sha256` files
   into `<scratch>/downloads/rust/`.
 
   Verify in `<scratch>/logs/rust-artifacts.log` that each SHA-256 equals
   design Context, its `.sha256` file and `channel-rust-stable.toml`.
-- [ ] 2.6 Fetch `repodata/repomd.xml` of the GUID `1440aede5294…` for
+- [x] 2.6 Fetch `repodata/repomd.xml` of the GUID `1440aede5294…` for
   `x86_64` and `aarch64`.
 
   Verify in `<scratch>/logs/al2023-repomd.log` the HTTP status and the
@@ -137,7 +137,7 @@ These tasks write only under `<scratch>` and `<native>`.
 These tasks write only under `<scratch>` and `<native>`. Containers use the
 options of design D3.
 
-- [ ] 3.1 Run the Codex checks of design D3:
+- [x] 3.1 Run the Codex checks of design D3:
   - the static inventory of both versions and both architectures;
   - in `localhost/docgen:1.1.0`, with the `0.180.0` `linux-arm64` binary
     mounted read-only and `CODEX_HOME` on the container's `tmpfs`:
@@ -152,7 +152,7 @@ options of design D3.
   architecture, each new host with whether a profile needs it, the four
   profile hosts, the eleven accepted overrides, the refused unknown key, and
   `requires bubblewrap` with no `inner` file.
-- [ ] 3.2 Run the Antigravity checks of design D3: the static inventory of
+- [x] 3.2 Run the Antigravity checks of design D3: the static inventory of
   both `arm64` binaries and of the `1.6.4` `amd64` binary, `go version -m` on
   both `1.6.4` binaries, the five literals, `agy --version` in
   `localhost/docgen:1.1.0`, and the notes of `1.6.2` to `1.6.4`.
@@ -161,7 +161,7 @@ options of design D3.
   `google-account` hosts and `generativelanguage.googleapis.com`, the
   built-in MCP server URLs of `1.6.4`, the Go version, each literal's count,
   and `1.6.4` as the printed version.
-- [ ] 3.3 Run the Pi checks of design D3. For the comparison, read the
+- [x] 3.3 Run the Pi checks of design D3. For the comparison, read the
   `pi` profile hosts from `hull-quartz` `agent/policies/default.json`,
   `native.forwarded_env` from `agent/profile.json`, `pi_provider_names` from
   `agent/launcher.sh`, and the provider table of `docs/providers.md`.
@@ -178,7 +178,7 @@ options of design D3.
   - the key variable diff against the 37 forwarded variables;
   - `engines.node`, each control literal, any trust-flow finding, and the
     printed version (or the refused install, with its error).
-- [ ] 3.4 Run the Rust archive checks of design D3: the extraction paths and
+- [x] 3.4 Run the Rust archive checks of design D3: the extraction paths and
   `rust-lld` in the members of all eight archives. For `aarch64`, the recipe
   layout under `<native>/rust/`, then `rustc --version`, `cargo --version`,
   and an offline musl build and run of a new crate with `CARGO_HOME` under
@@ -187,7 +187,7 @@ options of design D3.
   Verify in `<scratch>/logs/gate-rust.log` that every recipe path exists in
   both architectures' archives, that both versions print `1.101.0`, and that
   the binary prints `Hello, world!`.
-- [ ] 3.5 Write `<scratch>/logs/gate.md` with one line per trigger of design
+- [x] 3.5 Write `<scratch>/logs/gate.md` with one line per trigger of design
   D3 for Codex, Antigravity, Pi and Rust: fired or not, and the log line that
   shows it.
 
@@ -206,7 +206,7 @@ options of design D3.
 
 ## 4. `hull-jade`: Codex `0.180.0`
 
-- [ ] 4.1 On `<branch>`, make the edits of design D4. Commit `Containerfile`,
+- [x] 4.1 On `<branch>`, make the edits of design D4. Commit `Containerfile`,
   `agent/policies/default.json`, `docs/network-contract.md`,
   `tests/test_network_runtime.py` and `CHANGELOG.md` as "Pin Codex 0.180.0",
   with the body of design D11.
@@ -218,7 +218,7 @@ options of design D3.
     the history clause of `docs/network-contract.md` line 105, and the new and
     the `[1.2.0]` entries of `CHANGELOG.md`;
   - `git diff --check HEAD~1 HEAD` passes.
-- [ ] 4.2 Run the `hull-jade` checks of design D10, as scripts:
+- [x] 4.2 Run the `hull-jade` checks of design D10, as scripts:
   - one for the host modules, with `TMPDIR` under `<native>/jade/`;
   - one for `test_wrapper` and `test_setup_wrapper` in
     `localhost/docgen:1.1.0`;
@@ -228,7 +228,7 @@ options of design D3.
 
   Verify in each log that every module and check passes. A failure is
   classified on `main` as design D10 states.
-- [ ] 4.3 Add the record of design D11 at the top of `docs/validation.md`,
+- [x] 4.3 Add the record of design D11 at the top of `docs/validation.md`,
   with the results of 2.1, 2.2, 3.1, 4.1 and 4.2, and the unavailable checks
   and follow-up of design D10. Commit it alone as "Record the Codex 0.180.0
   update".
@@ -239,7 +239,7 @@ options of design D3.
 
 ## 5. `hull-cobalt`: Antigravity `1.6.4`
 
-- [ ] 5.1 On `<branch>`, make the edits of design D5, with the Go version and
+- [x] 5.1 On `<branch>`, make the edits of design D5, with the Go version and
   the MCP server URLs of 3.2. Commit `Containerfile`,
   `agent/policies/default.json`, `openspec/specs/agent-authentication/spec.md`,
   `agent/launcher.sh`, `docs/antigravity.md`, `docs/network-contract.md` and
@@ -256,14 +256,14 @@ options of design D3.
     spec line 120, `docs/network-contract.md` lines 126, 127, 164 and 168,
     and `CHANGELOG.md` entries;
   - `git diff --check HEAD~1 HEAD` passes.
-- [ ] 5.2 Run the `hull-cobalt` checks of design D10 in the same three
+- [x] 5.2 Run the `hull-cobalt` checks of design D10 in the same three
   scripts as 4.2 (with `TMPDIR` under `<native>/cobalt/` and the dry run into
   `<scratch>/dist-cobalt/`), plus `openspec validate --specs`. Compile
   `agent/launcher.sh` with `bash -n`.
 
   Verify in each log that every module and check passes, and that
   `openspec validate --specs` reports 24 passed.
-- [ ] 5.3 Add the record of design D11 at the top of `docs/validation.md`,
+- [x] 5.3 Add the record of design D11 at the top of `docs/validation.md`,
   with the results of 2.1, 2.3, 3.2, 5.1 and 5.2, the five spec lines
   edited in place, and the unavailable checks and follow-up of design D10.
   Commit it alone as "Record the Antigravity CLI 1.6.4 update".
@@ -274,7 +274,7 @@ options of design D3.
 
 ## 6. `hull-quartz`: Pi `1.12.0` and the restricted settings
 
-- [ ] 6.1 In `hull-quartz`, apply its change `update-verified-pins-2026-12-27`
+- [x] 6.1 In `hull-quartz`, apply its change `update-verified-pins-2026-12-27`
   with `openspec-apply-change`, from its task 1.2 to its task 5.1 (1.4 ran its
   task 1.1). Its tasks name its edits, its checks and its record, and use
   `<scratch>` and `<native>/quartz/`.
@@ -291,7 +291,7 @@ options of design D3.
 
 ## 7. `rust-toolchain`: Rust `1.101.0`
 
-- [ ] 7.1 On `<branch>`, make the edits of design D7, taking every checksum
+- [x] 7.1 On `<branch>`, make the edits of design D7, taking every checksum
   from `<scratch>/logs/rust-artifacts.log`. Commit both recipes,
   `tests/test_build_sh.py`, `tests/build_ps1_tests.ps1`, `README.md`,
   `openspec/specs/rust-toolchain/spec.md` and `CHANGELOG.md` as "Pin Rust
@@ -305,7 +305,7 @@ options of design D3.
   - `git grep -c "v1\.1\.0" -- README.md` and `cat VERSION` are unchanged
     from `main`;
   - `git diff --check HEAD~1 HEAD` passes.
-- [ ] 7.2 Run the `rust-toolchain` checks of design D10, as scripts:
+- [x] 7.2 Run the `rust-toolchain` checks of design D10, as scripts:
   - the unit tests with an absolute `HULL_REFERENCE_DIR`;
   - `tests/build_ps1_tests.ps1` in `localhost/powershell:1.1.0`
     (`--network=none --pull=never --user 1000:1000`, read-only checkout,
@@ -322,7 +322,7 @@ options of design D3.
   names `rust-toolchain-v1.1.0` and `sha256sum -c` reports both archives
   `OK`, and that `openspec validate --all --strict` reports no error and no
   warning.
-- [ ] 7.3 Add the record of design D11 at the top of `docs/validation.md`,
+- [x] 7.3 Add the record of design D11 at the top of `docs/validation.md`,
   with the results of 2.1, 2.5, 3.4, 7.1 and 7.2, the nine spec lines edited
   in place, the `README.md` trade-off of design Risks, and the unavailable
   checks and follow-up of design D10. Commit it alone as "Record the Rust
@@ -334,7 +334,7 @@ options of design D3.
 
 ## 8. `hull-core`: mirror-validate and the family record
 
-- [ ] 8.1 On `<branch>`, make the edits of design D8. Commit
+- [x] 8.1 On `<branch>`, make the edits of design D8. Commit
   `tools/mirror-validate.sh` and `tools/mirror-validate.ps1` as "Move the
   mirror-validate AL2023 repository to 1440aede5294", with the body of design
   D11.
@@ -352,7 +352,7 @@ options of design D3.
   - `git grep -n "PI_TELEMETRY" -- docs ':!docs/validation.md'` prints only
     `docs/launcher-contract.md` line 222;
   - `bash -n tools/mirror-validate.sh` passes.
-- [ ] 8.2 Run `python3 -I tools/select-tests.py main HEAD` and save its output
+- [x] 8.2 Run `python3 -I tools/select-tests.py main HEAD` and save its output
   and `map sha256` in `<scratch>/logs/select.log`. Run every item it prints,
   as scripts with the settings of design D10. If it prints items beyond
   design D10, run them too and note why in the record.
@@ -361,7 +361,7 @@ options of design D3.
   pass, that `bash tools/powershell.sh .` reports no finding, and that
   `render_docs.py --check`, `legacy-names.py`, `git diff --check main HEAD`
   and `parity.py check` pass. Record ShellCheck as design D10 states.
-- [ ] 8.3 With the five branches checked out, run from `hull-core`:
+- [x] 8.3 With the five branches checked out, run from `hull-core`:
   - `python3 -I tools/update-check.py inventory`;
   - `python3 -I tools/parity.py check`;
   - `openspec validate update-verified-pins-2026-12-27 --strict`.
@@ -369,7 +369,7 @@ options of design D3.
   Verify in `<scratch>/logs/family.log` that the inventory exits 0 with no
   gap and no copy that differs, that parity reports every item aligned, and
   that the change is valid.
-- [ ] 8.4 Add the record of design D9 at the top of `docs/validation.md`.
+- [x] 8.4 Add the record of design D9 at the top of `docs/validation.md`.
   Take every row from `<drafts>` and every result from the logs of groups 2
   to 8, with the first and the revision 1 evaluations of the stop gate. Name
   the three maintenance records and the `hull-quartz` change record with their
