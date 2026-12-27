@@ -57,13 +57,19 @@ record.
   follow-ups. For `hull-quartz`, refresh a managed Windows installation to
   confirm warning-free provider startup (`hull-quartz` `docs/validation.md`,
   "Change: `fix-quartz-fd-warning` (2026-12-24)").
-- On each remaining operator host, refresh the protected `hull-cobalt`
-  installation (`--hull-setup` or managed update) and requalify with the
-  updated `agent/launcher.sh` from
-  `disable-grease-ech-in-restricted-sessions`, then verify an authenticated
-  `google-account` provider session with `agy` 1.6.1 without passing
-  `GODEBUG` manually (`hull-cobalt` `docs/validation.md`, "Change:
-  `disable-grease-ech-in-restricted-sessions` (2026-12-25)").
+- On each remaining operator host, run the 2026-12-27 image rebuilds
+  (`HULL_<P>_MAINTENANCE=1 ./hull-<p>.sh --hull-build`) and rerun
+  `--hull-setup` or `--hull-qualify` for `hull-jade` Codex `0.180.0`,
+  `hull-cobalt` `agy` `1.6.4` and `hull-quartz` Pi `1.12.0` (without
+  `PI_TELEMETRY=0`). Run the real-account checks for Codex, Antigravity and
+  Pi named there; no real-key `gemini-api` check is listed. Verify
+  `tools/mirror-validate.{sh,ps1}` against the live AL2023 repository and
+  nested DNF install for GUID `1440aede5294`; cover the `rust-toolchain`
+  `1.101.0` smoke tests on `x86_64` and `aarch64` and Windows PowerShell 5.1
+  at the next kit release. Record: [Family update check (2026-12-27)](../../../docs/validation.md#family-update-check-2026-12-27).
+  For `hull-cobalt`, verify the authenticated `google-account` provider
+  session with `agy` `1.6.4` without passing `GODEBUG` manually
+  (`hull-cobalt` `docs/validation.md`, "Antigravity CLI update (2026-12-27)").
 - Mac: the Apple Silicon checklist, and the candidate self-check and
   published-release verifier for the seven products (`verify-archives-on-macos`).
 - Engine sessions on Windows and on the Mac (`always-start-session-engine`),
@@ -124,15 +130,24 @@ record.
 
 ## Update checks and watches
 
-- **First real family update check:** run `tools/update-check.py` from its
-  draft (from `add-update-check-tool`, 2026-12-22) and review the pending
-  candidates, including `rockylinux:9-ubi-init` `e24bdae399e3`,
-  `ubuntu:24.04` `541f4bc68ba6` and OpenCode `2.6.6`
-  ([Change `add-update-check-tool`](../../../docs/validation.md#change-add-update-check-tool-2026-12-22)).
+- **2026-12-27 update check follow-ups:** see
+  [Family update check (2026-12-27)](../../../docs/validation.md#family-update-check-2026-12-27).
+  Held: `opencode` `2.6.7`; `openspec` `2.4.2` and `chardet` `2.2.3` at
+  `2026-12-28T08:27Z`; `docgen-toolchain` `ubuntu:24.04` `541f4bc68ba6`,
+  `ubuntu-snapshot` `20261226T000000Z` (with `20261227T000000Z` at
+  `2026-12-28T12:00Z`), `pygments` `2.21.1` and `rpds-py` `2026.12.2`.
+  Pending (`< 36h`): `rockylinux:9-ubi-init` `1b05109335cb` at
+  `2026-12-28T18:55Z`, `amazonlinux:2023` Docker Hub push
+  `~2026-12-28T13:30Z`. Proxy `502` unavailable rechecks:
+  `dotnet/runtime-deps:10.0-noble` `14ef568e2950`,
+  `www.powershellgallery.com`, `go.dev`, `api.adoptium.net`,
+  `public.ecr.aws` and the Ubuntu USN feed.
 - **`tar@7.5.24` security watch:** `openspec-toolchain` 2.4.1 ships
-  `tar@7.5.24`; watch until an upstream `@fission-ai/openspec` release moves
-  to `skills >= 1.11.0` (`openspec-toolchain` `docs/validation.md`,
-  `hull-core` `docs/validation.md`, "Kit update check (2026-12-21)").
+  `tar@7.5.24`; the 2026-12-27 check confirmed `@fission-ai/openspec` `2.4.2`
+  still pins `skills` `1.10.1` (`tar@7.5.24`), so watch until an upstream
+  release moves to `skills >= 1.11.0` (`openspec-toolchain`
+  `docs/validation.md`, `hull-core` `docs/validation.md`, "Kit update check
+  (2026-12-21)", [Family update check (2026-12-27)](../../../docs/validation.md#family-update-check-2026-12-27)).
 
 ## Candidate changes
 

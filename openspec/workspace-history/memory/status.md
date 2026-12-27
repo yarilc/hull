@@ -2,15 +2,28 @@
 
 Updated: 2026-12-27
 
+- **Family update check and verified pin updates (2026-12-27):** the
+  `update-verified-pins-2026-12-27` unit merged locally with `--no-ff` onto
+  `main` in all five repositories and awaits push: `hull-core` `5c14f912`,
+  `hull-jade` `1ce7550b`, `hull-cobalt` `e927acd0`, `hull-quartz`
+  `0e00701d` and `rust-toolchain` `4e55b58a`. The changes were archived in
+  `hull-core` `c108a273` and `hull-quartz` `416937cf`; the synced
+  `hull-quartz` `container-session` delta drops `PI_TELEMETRY=0`, which Pi
+  `1.7.0` removed. Five pins moved: Codex `0.180.0`, Antigravity CLI `1.6.4`,
+  Pi `1.12.0`, Rust `1.101.0` and the `mirror-validate` AL2023 GUID
+  `1440aede5294` (`2023.12.20261219`). The local branches remain until the
+  operator deletes them. [Family update check (2026-12-27)](../../../docs/validation.md#family-update-check-2026-12-27).
+
 - **Workspace hygiene, audit remediation closure and shared memory sync
   (2026-12-27):** all 19 workspace repositories were verified, archived where
   a change had OpenSpec artifacts, and merged `--no-ff` onto local `main`.
   The user pushed all 19 `main` branches on 2026-12-27 (`hull-core` at
   `8cc4c253`); hosted CI passed (`completed` / `success`, 19/19) at every
   published commit, and the 28 merged local remediation branches were deleted
-  at the user's request. Only this push/CI record update
-  (`record-remediation-push-and-ci`) remains local on `hull-core`, awaiting
-  push. `hull-core`:
+  at the user's request. The push/CI record update
+  (`record-remediation-push-and-ci`) also remains local on `hull-core`,
+  awaiting push together with the local merges named in the top bullet.
+  `hull-core`:
   `sync-workspace-hygiene-and-memory` (`af15a243`),
   `align-core-specs-and-docs` (`4a689224`),
   `sync-family-parity-table-and-section` (`53d8de65`), and the closure sync
