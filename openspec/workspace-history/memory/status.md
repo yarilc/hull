@@ -4,11 +4,16 @@ Updated: 2026-12-27
 
 - **Workspace hygiene, audit remediation closure and shared memory sync
   (2026-12-27):** all 19 workspace repositories were verified, archived where
-  a change had OpenSpec artifacts, and merged `--no-ff` onto local `main`, with
-  the local feature branches kept and awaiting push by the user. `hull-core`:
+  a change had OpenSpec artifacts, and merged `--no-ff` onto local `main`.
+  The user pushed all 19 `main` branches on 2026-12-27 (`hull-core` at
+  `8cc4c253`); hosted CI passed (`completed` / `success`, 19/19) at every
+  published commit, and the 28 merged local remediation branches were deleted
+  at the user's request. Only this push/CI record update
+  (`record-remediation-push-and-ci`) remains local on `hull-core`, awaiting
+  push. `hull-core`:
   `sync-workspace-hygiene-and-memory` (`af15a243`),
   `align-core-specs-and-docs` (`4a689224`),
-  `sync-family-parity-table-and-section` (`53d8de65`), and this closure sync
+  `sync-family-parity-table-and-section` (`53d8de65`), and the closure sync
   (`sync-final-memory-after-remediation`).
   - **Six wrappers** (each with its own wrapper OpenSpec fix and
     `sync-family-parity-table-and-section`): `hull-amber` (`d783b6cd` ->
@@ -28,7 +33,8 @@ Updated: 2026-12-27
     `al2023-systemd-toolchain` (`59c1e250`), `rocky9-systemd-toolchain`
     (`9d6d4879`), `docgen-toolchain` (`22ad9921`), `powershell-toolchain`
     (`2359e993`), `openspec-toolchain` (`cc4b9aef`).
-  - [Validation record](../../../docs/validation.md#audit-remediation-closure-and-shared-memory-sync-2026-12-27).
+  - [Closure validation](../../../docs/validation.md#audit-remediation-closure-and-shared-memory-sync-2026-12-27).
+  - [Push and CI record](../../../docs/validation.md#audit-remediation-push-and-hosted-ci-2026-12-27).
 
 - **`kit-ref-8` and `bbrelay-toolchain`:** the user pushed `hull-core` `main`
   and annotated tag `kit-ref-8` (hosted CI passed), and on 2026-12-26 pushed
@@ -404,9 +410,11 @@ Updated: 2026-12-27
   published commit, 21 merged branches were deleted on 2026-12-26 after the
   `kit-ref-8` and `admit-bbrelay-toolchain` push, and the remaining release
   record branches, including `record-x86-64-smoke-v020`, were deleted on
-  2026-12-27. The 2026-12-27 audit remediation local feature branches are kept
-  locally in all 19 repositories until the user pushes and hosted CI confirms
-  them. GitHub's
+  2026-12-27. Also on 2026-12-27, after hosted CI passed 19/19, the 28 merged
+  local remediation branches were deleted at the user's request: the 18
+  sibling repositories now hold only `main`, and `hull-core` holds `main`
+  plus the local `record-remediation-push-and-ci` branch until it is pushed.
+  GitHub's
   `hull-ref-12^{}` still peels to `48fa126e…`. CI passed at the published
   commits of all eleven kits. The adoption pushes of 2026-12-19 failed at
   "Host unit tests" in five wrappers. On 2026-12-20 the push of the
