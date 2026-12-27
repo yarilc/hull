@@ -170,6 +170,14 @@ What an agent session inside a Hull wrapper looks like, and its traps.
 - **`git merge -F -`:** it does not read standard input. Use `-m`.
 - **`pkill -f`:** `pkill -f <pattern>` kills its own shell when the command
   line contains the pattern.
+- **`bbrelay` unit tests `TMPDIR`:** set `TMPDIR` to a fresh private `0700`
+  directory outside the workspace tree (under `/tmp`, not `.scratch/` and not
+  `/hull-scratch/`), because `test_no_board` walks upward and finds
+  `.bbrelay/`, while `shutil.copy2` onto `/hull-scratch` hits SELinux xattr
+  `EACCES`.
+- **`HULL_REFERENCE_DIR` in kit tests:** pass an **absolute** path to
+  `hull-core`, because recipe-check subprocesses run from temporary working
+  directories where a relative path such as `../hull-core` fails to resolve.
 
 ## Known failures that are not regressions
 
@@ -202,5 +210,3 @@ What an agent session inside a Hull wrapper looks like, and its traps.
   ("Change `drop-unguarded-vsock-control`"). Its first run on the macOS
   Podman Machine's own engine, under SELinux, is the next Mac release run
   (see `open-items.md`).
-- **`docgen-toolchain`:** it tracks six `.claude/skills` symlinks into the
-  workspace root's `.agents/`. They dangle in CI, which is harmless.
