@@ -1,5 +1,46 @@
 # Validation record
 
+## Family parity table and workflow section sync (2026-12-27)
+
+**Maintenance update.** Branch `sync-family-parity-table-and-section` from
+`main` `4a68922` (`4a689224d8a4708d53a537486542d7a0b45d0c64`). No OpenSpec
+change. Only `docs/network-contract.md` and `AGENTS.md` changed.
+
+- **Parity table:** appended each wrapper's `hull-ref-23` adoption entry to
+  the Real enforcement column, linking its exact `Record the hull-ref-23
+  adoption` commit (`hull-amber` `11c9f47d5e25d02db72323a6214ff68ed78e9f0f`,
+  `hull-cobalt` `71a72eada840063a771e1fed8711ae5ecb0045cc`, `hull-jade`
+  `e09eb118c5d64bf622b60a13896c1a0e23263010`, `hull-opal`
+  `fe05001ca81dd63d21e93a650645938fc5398f09`, `hull-quartz`
+  `70d90083bd5efcb080d70f3345fcc7bc8e108afd`, `hull-slate`
+  `94f25c588f56be5365b9d729661288e6a25220ca`) at
+  `#adoption-of-hull-ref-23-2026-12-24`. The Pi row now names the unified
+  `pi` profile (38 fixed-host HTTPS providers across 35 hosts,
+  `prompt_for_provider: false`); Pi and OpenCode Auth compatibility cite the
+  2026-12-23 real-account checks; Rovo Dev records its passing provider-mode
+  real-account verification on Mac and Windows on 2026-12-23. Existing
+  `hull-ref-23` tags, historical entries and commit-pinned links are unchanged.
+- **Workflow section:** `AGENTS.md` "Test storage in a session" now names
+  `/hull-scratch` (`HULL_SCRATCH_DIR`, executable native guest storage) and the
+  private `0700` directory under `/hull-scratch/<topic>/` for `drvfs`
+  workspaces and Git-clone tests on macOS `virtiofs`, removed afterwards.
+
+`python3 -I tools/parity.py sync --from hull-core` propagated the parity table
+and the workflow section to all six wrappers; each wrapper diff changes only
+those six parity table rows and the "Test storage in a session" bullet.
+
+| Check | Result |
+| --- | --- |
+| `python3 -I tools/parity.py check` | Passed: `table`, `block`, `section`, `specs` and `claude` aligned. |
+| `python3 -I tools/update-check.py inventory` | Passed: exit 0, no gaps or differing copies. |
+| `python3 -I tools/legacy-names.py <repo>` for all 7 repositories | Passed: exit 0 each. |
+| `git diff --check main..HEAD` in all 7 repositories | Passed: exit 0 each. |
+| Markdown link and GFM table-cell check on edited files | Passed: 0 problems on all 14 parity/workflow files and the new validation sections; historical validation entries keep their pre-existing baseline findings unchanged from `main`. |
+| `python3 -I .github/scripts/privacy.py check --ref sync-family-parity-table-and-section` in all 7 repositories | Passed: exit 0 each. |
+
+This documentation-only maintenance update runs no unit tests, runtime modes or
+image builds; no checks are unavailable.
+
 ## Change `align-core-specs-and-docs` (2026-12-27)
 
 Branch `align-core-specs-and-docs` from `main`
