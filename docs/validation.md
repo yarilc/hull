@@ -1,5 +1,47 @@
 # Validation record
 
+## Audit remediation push and hosted CI (2026-12-27)
+
+**Maintenance update.** Branch `record-remediation-push-and-ci` from `main`
+`8cc4c2534bbb7af8570ef77434f01c97de085daa`. No OpenSpec change. On
+2026-12-27 the user pushed all 19 remediation `main` branches; `git ls-remote`
+matched `origin/main` to each local commit, and every hosted `ci.yml` run
+completed `success` on attempt 1. The user then requested deletion of the 28
+merged local remediation branches, which were deleted with `git branch -d`;
+the 18 sibling repositories now hold only `main`, and `hull-core` holds
+`main` plus this local `record-remediation-push-and-ci` branch awaiting push.
+
+| Repository | Pushed `main` SHA | Hosted `ci.yml` run | Outcome |
+| --- | --- | --- | --- |
+| `hull-core` | `8cc4c253` | `52131962380` | `completed / success` |
+| `hull-amber` | `36bd654a` | `52131940472` | `completed / success` |
+| `hull-cobalt` | `b6e1ad98` | `52131950665` | `completed / success` |
+| `hull-jade` | `ee55b4a1` | `52131972990` | `completed / success` |
+| `hull-opal` | `dbbabf74` | `52131982666` | `completed / success` |
+| `hull-quartz` | `0c6710d1` | `52131993042` | `completed / success` |
+| `hull-slate` | `cdfb10a1` | `52132003729` | `completed / success` |
+| `bbrelay` | `8f49066d` | `52131897768` | `completed / success` (Python 3.9/3.12 matrix) |
+| `bbrelay-toolchain` | `2273eac6` | `52131909138` | `completed / success` |
+| `go-toolchain` | `bd3be3ed` | `52131929934` | `completed / success` |
+| `jvm-toolchain` | `2b0bf3d9` | `52132012908` | `completed / success` |
+| `node-toolchain` | `2e280095` | `52132022327` | `completed / success` |
+| `python-toolchain` | `f0e20114` | `52132051804` | `completed / success` |
+| `rust-toolchain` | `b95b0331` | `52132071378` | `completed / success` |
+| `al2023-systemd-toolchain` | `59c1e250` | `52131885302` | `completed / success` |
+| `rocky9-systemd-toolchain` | `9d6d4879` | `52132061804` | `completed / success` |
+| `docgen-toolchain` | `22ad9921` | `52131919673` | `completed / success` |
+| `powershell-toolchain` | `2359e993` | `52132042819` | `completed / success` |
+| `openspec-toolchain` | `cc4b9aef` | `52132033102` | `completed / success` |
+
+| Check | Result |
+| --- | --- |
+| `git diff --check main..HEAD` | Passed: exit 0. |
+| Markdown relative links/anchors and GFM table cells on edited memory files and the new validation record | Passed: 0 problems on `status.md`, `open-items.md` and the new validation section. |
+| `python3 -I -B .github/scripts/privacy.py staged` before commit | Passed: exit 0. |
+| `python3 -I -B .github/scripts/privacy.py check --ref refs/heads/record-remediation-push-and-ci` on the final commit | Passed: exit 0. |
+
+This maintenance update changes only shared memory and this validation record; it runs no unit tests, runtime modes or image builds. No checks are unavailable.
+
 ## Audit remediation closure and shared memory sync (2026-12-27)
 
 **Maintenance update.** Branch `sync-final-memory-after-remediation` from

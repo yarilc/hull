@@ -76,8 +76,6 @@ record.
   `nano` opens with no history-directory warning (`hull-jade`
   `docs/validation.md`, "Change: `add-jade-nano-editor` (2026-12-24)").
   Record: "Host run follow-ups review (2026-12-23)".
-- After the user pushes `main`, confirm hosted CI `verify` across all 19
-  repositories.
 - In the next host runs, check the remediated container and recovery paths:
   container rebuilds on `hull-amber` and `hull-opal` (corporate CA `build-ca`
   secret), and on `hull-slate` and `hull-quartz` (`/etc/nanorc`
@@ -90,16 +88,17 @@ record.
 
 - **bbrelay and bbrelay-toolchain host follow-ups:** macOS/Windows
   `--hull-toolchain restore`, Windows PowerShell 5.1 / 7
-  `tests/build_ps1_tests.ps1` (including the Windows-only UNC case), and
-  post-push confirmation for the `bbrelay`
-  `test_removed_board_exits_2_with_one_bbrelay_line` race fixed on `bbrelay`
-  `main` `8f49066d` in `fix-bbrelay-follow-race-and-docs`: hosted CI on Python
-  3.9/3.12 and an `x86_64` stress repeat of
+  `tests/build_ps1_tests.ps1` (including the Windows-only UNC case), and the
+  remaining `x86_64` stress repeat of the `bbrelay`
   `test_removed_board_exits_2_with_one_bbrelay_line` and
-  `test_removed_board_ends_a_unit_follow_with_the_removal_refusal`. Records:
-  `hull-core` `docs/validation.md`, "Windows x86_64 bbrelay-toolchain v0.2.0
-  operator validation (2026-12-27)", `bbrelay-toolchain` `docs/validation.md`,
-  and `bbrelay` `docs/validation.md`.
+  `test_removed_board_ends_a_unit_follow_with_the_removal_refusal` cases for
+  the race fixed on `bbrelay` `main` `8f49066d` in
+  `fix-bbrelay-follow-race-and-docs`. Hosted CI run `52131897768` passed on
+  Python 3.9/3.12 at `8f49066d`, leaving only that `x86_64` stress repeat
+  open. Records: `hull-core` `docs/validation.md`, "Windows x86_64
+  bbrelay-toolchain v0.2.0 operator validation (2026-12-27)",
+  `bbrelay-toolchain` `docs/validation.md`, and `bbrelay`
+  `docs/validation.md`.
 - **Open `bbrelay` Windows and macOS follow-ups:** `actionlint` on
   `bbrelay/.github/workflows/{ci,release}.yml`; a real multi-harness group
   run covering one unit through a failed round to archive, idle wake-ups per
@@ -116,8 +115,9 @@ record.
   bbrelay-toolchain privacy baselines (2026-12-26)").
 - **Next `hull-ref-*`:** carry every change pending wrapper adoption since
   `hull-ref-23`: `align-core-specs-and-docs` (`4a689224`), which fixed
-  `help/toolchain.txt`, `README.md`, `docs/security.md` agent-neutral YOLO
-  wording including `hull-quartz/docs/security.md`, and
+  `help/toolchain.txt`, `README.md`, `tools/render_docs.py` agent-neutral YOLO
+  wording (updating the rendered wrapper `docs/security.md`, including
+  `hull-quartz/docs/security.md`, at adoption), and
   `docs/macos.md`/`docs/windows.md` tunnel ACL paths, and synced reference
   specs; the `bbrelay-toolchain` toolchain-guide row; and the `kit-ref-8`
   privacy checker.
