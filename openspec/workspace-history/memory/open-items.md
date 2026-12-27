@@ -62,13 +62,7 @@ record.
 
 ## bbrelay and its kit
 
-- **Publish `bbrelay-toolchain` `v0.2.0`:** follow `toolchain-releases`.
-  Both `aarch64` and `x86_64` smoke runs are confirmed in
-  `release-smoke.json` at `d5a7b45` (`--check-smoke v0.2.0` is green;
-  `bbrelay-toolchain/docs/validation.md`, and `hull-core`
-  `docs/validation.md`, "Windows x86_64 bbrelay-toolchain v0.2.0 operator
-  validation (2026-12-27)"). Pending: push `bbrelay-toolchain` `main`, tag
-  `v0.2.0`, verify the published assets, macOS/Windows
+- **bbrelay and bbrelay-toolchain host follow-ups:** macOS/Windows
   `--hull-toolchain restore`, Windows PowerShell 5.1 / 7
   `tests/build_ps1_tests.ps1` (including the Windows-only UNC case), and
   investigating the `bbrelay`
