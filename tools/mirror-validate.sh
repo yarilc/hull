@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end validation of the hull-ref-37 dependency mirror delta on
+# End-to-end validation of the dependency mirror of add-read-only-dependency-mirror on
 # native Linux (Rocky Linux 9), WSL, and inside a Windows Podman Machine.
 #
 # Usage:
@@ -8,7 +8,7 @@
 #
 # Reference-only: lives in hull-core and is never copied to wrappers.
 # Reads <checkout>/agent/profile.json so the same script validates both
-# hull-core and the five sibling agent wrappers. Uses an isolated
+# hull-core and the six sibling agent wrappers. Uses an isolated
 # private 0700 XDG_DATA_HOME mirror library and temporary workspace so the
 # operator's real ~/.local/share/hull-mirrors is never modified.
 set -Euo pipefail

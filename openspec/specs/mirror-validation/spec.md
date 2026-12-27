@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Validate the end-to-end dependency mirror delta across native Linux (Rocky Linux 9), WSL, and Windows Podman Machine for `hull-core` and the five sibling agent wrappers without disturbing operator state.
+Validate the end-to-end dependency mirror delta across native Linux (Rocky Linux 9), WSL, and Windows Podman Machine for `hull-core` and the six sibling agent wrappers without disturbing operator state.
 
 ## Requirements
 

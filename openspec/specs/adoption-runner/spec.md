@@ -10,7 +10,7 @@ Run a wrapper adoption's follow-up verification on WSL or the macOS Podman Machi
 `tools/adoption-run.sh` SHALL take a wrapper checkout, the old tag and the new tag. It SHALL run, from the checkout's root and in order, exactly the commands that `tools/propagate.py --checklist` prints for that checkout. A checkout whose manifest does not name the new tag and its commit SHALL be refused before anything runs.
 
 #### Scenario: Adopted checkout
-- **WHEN** the operator runs the runner on a wrapper checkout whose manifest names `hull-ref-36` and its commit, from `hull-ref-35`
+- **WHEN** the operator runs the runner on a wrapper checkout whose manifest names `hull-ref-23` and its commit, from `hull-ref-22`
 - **THEN** it runs each command of the checklist for that range, and only those
 
 #### Scenario: Checkout on another tag

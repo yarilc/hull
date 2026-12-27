@@ -8,8 +8,9 @@ This document is the inventory behind the shared launcher (capability
 difference between the six launchers and the behavior chosen for the shared
 core. A difference kept for one agent names the hook that carries it.
 
-Launchers read: `hull-core.sh` and the five agent wrappers'
-`<wrapper>-container.sh`, all on `hull-ref-21` (2026-11-16). Column
+Launchers read: `hull-core.sh` and the five agent wrappers' entry scripts as
+they stood on 2026-11-16, before the family rename, today each wrapper's
+`<name>.sh`. Column
 abbreviations: **S** sandbox, **C** Claude, **X** Codex, **A** Antigravity,
 **O** OpenCode, **P** Pi. `<P>` stands for each wrapper's variable prefix
 (`HULL_CORE`, `HULL_AMBER`, ...).
@@ -209,10 +210,10 @@ Covering tests: `test_sensitive_workspaces_refused_before_engine`,
 | Restricted inputs to `network/session.py prepare` (installation, writable paths, mount targets, probe) | yes | yes | yes | yes | yes | yes | same; writable paths come from the core's own mount list | - |
 | Hardening flags (`--rm --interactive --read-only`, keep-id user, `--cap-drop=all`, no-new-privileges, budgets) | yes | yes | yes | yes | yes | yes (`ALL`) | same | - |
 | `/run/secrets` and `/dev/shm` empty read-only tmpfs | yes | yes | yes | yes | yes | yes | same | - |
-| `/tmp` tmpfs | noexec 256m | as S | **exec** 512m | **exec** 512m | **exec** 512m | noexec 256M | user (U7): 512m, `noexec` unless the profile declares executable temporary storage | - |
-| `/var/tmp` tmpfs | noexec 256m | as S | **exec** 512m | noexec 512m | noexec 512m | noexec 256M | user (U7): 512m, always `noexec` | - |
-| `/run` tmpfs | 16m | 16m | 32m | 32m | 32m | 32M | same: 32m, `noexec` | - |
-| Home in shared-state mode | image home (read-only root) | as S | tmpfs, exec, no size | tmpfs, exec, 64m | tmpfs, exec, 512m | tmpfs, **noexec**, 64M, plus `~/.npm` tmpfs (`HULL_QUARTZ_NPM_CACHE_SIZE`) | union and U7: always a 512m tmpfs home, `noexec` unless the profile declares executable temporary storage; extra agent tmpfs through a hook | `agent_mounts` |
+| `/tmp` tmpfs | noexec 256m | as S | **exec** 512m | **exec** 512m | **exec** 512m | noexec 256M | user (U7): 512m, `noexec` unless the profile declares executable temporary storage; `storage-classes` superseded this layout (128 MiB) | - |
+| `/var/tmp` tmpfs | noexec 256m | as S | **exec** 512m | noexec 512m | noexec 512m | noexec 256M | user (U7): 512m, always `noexec`; `storage-classes` superseded this layout (64 MiB) | - |
+| `/run` tmpfs | 16m | 16m | 32m | 32m | 32m | 32M | same: 32m, `noexec`; `storage-classes` kept 32 MiB | - |
+| Home in shared-state mode | image home (read-only root) | as S | tmpfs, exec, no size | tmpfs, exec, 64m | tmpfs, exec, 512m | tmpfs, **noexec**, 64M, plus `~/.npm` tmpfs (`HULL_QUARTZ_NPM_CACHE_SIZE`) | union and U7: always a 512m tmpfs home, `noexec` unless the profile declares executable temporary storage; extra agent tmpfs through a hook; `storage-classes` puts the ephemeral home on per-session guest scratch | `agent_mounts` |
 | Native configuration variable inside the session | `HULL_CORE_CONFIG_DIR`, `HISTFILE` | `CLAUDE_CONFIG_DIR` | `CODEX_HOME` | `<P>_CONFIG_DIR` | XDG variables and `<P>_CONFIG_DIR` | `HULL_QUARTZ_CONFIG_DIR=/hull-home/.pi` | same: the profile's `config_dir_env` points at `<home>/<config_home>`; other fixed variables through data | `agent_environment` |
 | `TERM` forwarded | with a terminal | with a terminal | no | with a terminal | whenever set (base allowlist with `COLORTERM`, `LANG`, `LC_ALL`) | with a terminal | union (U11): `TERM`, `COLORTERM`, `LANG`, `LC_ALL` whenever set | - |
 | `EDITOR`, `VISUAL` | `nano` | `nano` | unset | `nano` | unset | host value or `nano` | user (U15): always `nano`, as `container-launcher` "Transparent invocation and terminal handling" states | - |
@@ -242,7 +243,9 @@ Covering tests: `test_sensitive_workspaces_refused_before_engine`,
   `/tmp` and the ephemeral home executable; `/var/tmp` and `/run` stay
   `noexec`. Antigravity and OpenCode declare it (native runtime components,
   OpenTUI shared libraries); Codex declares it only if its adoption shows a
-  need.
+  need. `storage-classes` superseded this layout: `/tmp` is 128 MiB,
+  `/var/tmp` 64 MiB and `/run` 32 MiB, and the ephemeral home lies on
+  per-session guest scratch (`launcher/core.sh`).
 - **U8.** The core labels every image with `build-inputs-hash` over its build
   inputs and refuses a stale image with rebuild guidance. `--hull-build`
   never adds `--no-cache`. Agent build arguments come from `agent_build_args`.
@@ -351,7 +354,7 @@ harness can import it; it rejects unknown commands (Pi's
 
 | File | Owner | Content |
 | --- | --- | --- |
-| `<wrapper>-container.sh` | wrapper (identical in every wrapper up to its name) | sets `set -Eeuo pipefail`, keeps the invoked path in `WRAPPER_INVOKED=${BASH_SOURCE[0]}`, resolves its own directory with GNU `readlink -f` or, when readlink is missing, with `${BASH_SOURCE[0]%/*}` (the core reports the missing tool later, in S's order; H-b), and runs `source "$dir/launcher/core.sh" "$dir/agent/launcher.sh" "$@"`; nothing else |
+| `<name>.sh` | wrapper (identical in every wrapper up to its name) | sets `set -Eeuo pipefail`, keeps the invoked path in `WRAPPER_INVOKED=${BASH_SOURCE[0]}`, resolves its own directory with GNU `readlink -f` or, when readlink is missing, with `${BASH_SOURCE[0]%/*}` (the core reports the missing tool later, in S's order; H-b), and runs `source "$dir/launcher/core.sh" "$dir/agent/launcher.sh" "$@"`; nothing else |
 | `launcher/core.sh` | shared, reference copy | the whole launcher: phases 1-7 of this document |
 | `agent/launcher.sh` | wrapper | the profile data the core needs and the agent hooks |
 | `agent/help.txt`, `help/*.txt` | wrapper | the static agent part of the help (replaces the removed `agent_help` hook) and the rendered help files that every entry prints; rendered by the reference's `tools/render_docs.py` from `docs/templates/help/`; both are in `MANIFEST` |
@@ -502,7 +505,7 @@ size.
 - **Help (M8).** Help is rendered text, never composed at run time. The
   reference's `tools/render_docs.py` renders `docs/templates/help/<topic>.txt.tmpl`
   for each wrapper into the committed files `help/main.txt` and
-  `help/<topic>.txt` (topics `toolchain`, `mirror`, `acl`, `netlog`). The main
+  `help/<topic>.txt` (topics `toolchain`, `mirror`, `acl`, `netlog`, `cache`). The main
   help holds the usage line from `AGENT_WRAPPER`, a description from
   `AGENT_DISPLAY_NAME`, the grouped options, the common variables, the
   provider disclosure with each base policy profile's hosts, and the agent part
@@ -524,7 +527,7 @@ size.
   warnings name the proxy ID when one exists (C); an unresolvable `HOME` falls
   back to its lexical path (S, not P's stop); `PI_DEBUG` output is dropped
   except what `agent_validate` prints.
-- **Reported delegation socket (`verify-delegated-socket-path`, `hull-ref-25`).**
+- **Reported delegation socket (`verify-delegated-socket-path`).**
   Removed with host Podman delegation (`replace-podman-delegation-with-session-engine`):
   no session receives a Podman socket, so no reported path is bound.
 - **Engine query timeouts (M8).** Every read-only engine query (`info`,
@@ -923,7 +926,8 @@ unset. The shim then handles the call in this order:
    runs no `podman.exe` or `wsl.exe`, reports no machine state and exits 0
    without initializing or starting any machine, whatever the machine state.
    When the only arguments are `--hull-toolchain`, `--hull-mirror`,
-   `--hull-acl` or `--hull-netlog` followed by exactly `help` or `--help`, it
+   `--hull-acl`, `--hull-netlog` or `--hull-cache` followed by exactly `help`
+   or `--help`, it
    prints that command's `help\<topic>.txt` the same way. Any other argument
    list takes the following steps.
 2. It refuses with status 1, before running `podman.exe` or `wsl.exe`:
@@ -1003,12 +1007,14 @@ nonempty value:
   such as `ANTHROPIC_API_KEY`), as on Linux, where they are in the launcher's
   environment; the core still passes only the selected method's key to a
   provider session;
+- the names in the profile's `native.forwarded_env` and the variables matching
+  its `_`-terminated prefixes;
 - the valid names listed in `<P>_ENV_VARS`.
 
 It never forwards `WSLENV`, `WRAPPER_WINDOWS_*`, `WRAPPER_HOST_*`, `BASH_ENV`,
 `ENV`, `SHELLOPTS`, `BASHOPTS`, `CDPATH`, `GLOBIGNORE`, `IFS`, `PS4`, `LD_*`,
 `PYTHON*`, `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `PWD`, `OLDPWD`,
-`TMPDIR`, `XDG_*`, `WSL_*`, `CONTAINER_*` or `CONTAINERS_*`. It prints one
+`TMPDIR`, `XDG_*`, `WSL_*`, `CONTAINER_*`, `CONTAINERS_*` or `PODMAN_*`. It prints one
 notice for each such name listed in `<P>_ENV_VARS`, and for a key variable with
 such a name that is set. The help's Windows part names the key variables.
 
@@ -1303,7 +1309,9 @@ keep `~/.config/<wrapper>`, the profile's shared directories,
     `shared_dirs`, mounted rw or ro under `<P>_READONLY_STATE=1`),
     `shared/.config/hull-toolchain-state/` (toolchain state, see
     [Toolchain state](#toolchain-state)), `shared/mirrors/` (operator mirror
-    profiles), and `shared/toolchains/` (normalized toolchain recipe
+    profiles), `shared/acl/` (project read ACLs and, in `tunnel/`, tunnel
+    grants), `shared/.agents/` (optional read-only global skills directory),
+    and `shared/toolchains/` (normalized toolchain recipe
     snapshots, schema 2 or schema 3 with `state`).
   - **Native guest Linux storage:** `~/.local/lib/<wrapper>/` (releases, guard,
     `setup.json`, qualification reports), `~/.local/bin/<wrapper>`, egress
@@ -1331,9 +1339,9 @@ keep `~/.config/<wrapper>`, the profile's shared directories,
     `${HOME}/.config/hull/`. Wrapper state mounts overlapping
     `${HOME}/.config/hull/` must stay strictly inside
     `<host_root>/<wrapper>/` (excluding `preferences.json`) or strictly inside
-    `<host_root>/shared/` (excluding `shared/mirrors` and `shared/toolchains`),
-    isolating `machine.json`, `preferences.json`, shared libraries, and sibling
-    wrappers.
+    `<host_root>/shared/` (excluding `shared/mirrors`, `shared/toolchains`,
+    `shared/acl` and `shared/.agents`), isolating `machine.json`,
+    `preferences.json`, shared libraries, and sibling wrappers.
 
 Covering tests: `tests/test_setup.py`, `tests/test_launcher.py`,
 `tests/test_mirror_profiles.py`, `tests/test_toolchains.py`,

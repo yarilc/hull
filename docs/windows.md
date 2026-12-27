@@ -31,7 +31,7 @@ User-owned data persists on the Windows host under `%USERPROFILE%\.config\hull\`
 - `%USERPROFILE%\.config\hull\shared\<relative>` — cross-wrapper shared directories that a wrapper profile declares.
 - `%USERPROFILE%\.config\hull\shared\.config\hull-toolchain-state\` — persistent [toolchain state](toolchains.md#toolchain-state), kept when a toolchain is removed.
 - `%USERPROFILE%\.config\hull\shared\mirrors\` — operator dependency mirror profiles shared across wrappers.
-- `%USERPROFILE%\.config\hull\shared\acl\` — read-only project egress ACLs shared across wrappers.
+- `%USERPROFILE%\.config\hull\shared\acl\` — project egress ACLs shared across wrappers: read-only web access rules and, in `tunnel\`, tunnel grants.
 - `%USERPROFILE%\.config\hull\shared\toolchains\` — normalized toolchain recipe snapshots (schema 2, or 3 with `state`) for recovery (`--hull-toolchain restore`).
 - `%USERPROFILE%\.config\hull\shared\.agents\` — optional operator-managed global skills directory, mounted strictly read-only at `/hull-home/.agents` only when exact `HULL_CORE_AGENTS_DIR=1` is set (excluded from writable state mounts, never auto-created, and symlinks/reparse points are rejected).
 

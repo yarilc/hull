@@ -44,8 +44,8 @@ Examples:
 Inside a session, run a toolchain with: . /toolchains/<name>/env.sh && <command>
 The guide /toolchains/toolchains.md lists the installed toolchains.
 
-Schema 3 recipes can declare state: home paths below .config/, .local/share/,
-.local/state/ or .cache/ that persist between sessions, kept on the host in
+Schema 3 recipes can declare state: home paths below .config/, .local/share/ or
+.local/state/ that persist between sessions, kept on the host in
 ~/.config/hull-toolchain-state/<name>/ (~/.config/hull/shared/... on macOS and
 Windows).
 

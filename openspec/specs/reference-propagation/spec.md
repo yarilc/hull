@@ -269,8 +269,8 @@ In `docs/network-contract.md`, an applied run SHALL replace only:
 The target's own row SHALL be the row labeled with the `display_name` of the target's `agent/profile.json`. The dry run SHALL report the references it will replace and the old tag and commit mentions it keeps.
 
 #### Scenario: Parity history keeps the old tag
-- **WHEN** a real enforcement cell of the target's parity table records a result as `hull-ref-34 modes passed`, and the target adopts `hull-ref-35` from `hull-ref-34`
-- **THEN** that cell still names `hull-ref-34` after the applied run, while the target's and the reference's contract adoption cells name `hull-ref-35`
+- **WHEN** a real enforcement cell of the target's parity table records a result as `hull-ref-21 modes passed`, and the target adopts `hull-ref-22` from `hull-ref-21`
+- **THEN** that cell still names `hull-ref-21` after the applied run, while the target's and the reference's contract adoption cells name `hull-ref-22`
 
 #### Scenario: Parity history keeps commit-pinned record links
 - **WHEN** the reference row's real enforcement cell links a release record at the old tag's commit, as in `https://github.com/yarilc/hull-core/blob/<hull-ref-18 commit>/docs/validation.md#release-hull-ref-18-2026-12-15`, and the target adopts `hull-ref-19` from `hull-ref-18`
@@ -278,8 +278,8 @@ The target's own row SHALL be the row labeled with the `display_name` of the tar
 - **AND** the reference line names `hull-ref-19` with the `hull-ref-19` commit
 
 #### Scenario: Other wrappers keep their adoption
-- **WHEN** Codex adopts `hull-ref-35` from `hull-ref-28`, and the Antigravity row of its parity table reads `Adopted hull-ref-28`
-- **THEN** the Antigravity row is unchanged after the applied run, and only the Codex row's contract adoption cell names `hull-ref-35`
+- **WHEN** Codex adopts `hull-ref-23` from `hull-ref-21`, and the Antigravity row of its parity table reads `Adopted hull-ref-21`
+- **THEN** the Antigravity row is unchanged after the applied run, and only the Codex row's contract adoption cell names `hull-ref-23`
 
 #### Scenario: Reference line
 - **WHEN** the target's network contract says that the shared components come from `hull-core` at the old tag, with its commit
@@ -314,7 +314,7 @@ With `--checklist`, the tool SHALL print the checklist for a target whose manife
 It SHALL write nothing and SHALL NOT require a clean tree. A target on another tag SHALL be refused.
 
 #### Scenario: Runner input
-- **WHEN** the tool runs with `--checklist` against a wrapper that adopted `hull-ref-36` from `hull-ref-35`
+- **WHEN** the tool runs with `--checklist` against a wrapper that adopted `hull-ref-23` from `hull-ref-22`
 - **THEN** it prints one tab-separated line per entry, preparation and manual step, and the target is unchanged
 
 #### Scenario: Target not yet adopted
@@ -340,9 +340,9 @@ The plan SHALL list each OpenSpec change of this repository whose directory a co
 - the capabilities among them that `tools/spec-classes.json` classes as `family`, marked as not in the target.
 
 #### Scenario: Changes archived after the tag
-- **WHEN** the range from `hull-ref-35` to `hull-ref-36` holds `support-nested-systemd-containers` and `declare-engine-image-capabilities`, and both were archived later
-- **THEN** the plan lists both with their archive directories and their `session-container-engine` deltas
-- **AND** marks both as active at the new tag
+- **WHEN** the range from `hull-ref-19` to `hull-ref-20` holds `migrate-hull-runtime-node24`, which was archived after `hull-ref-20`
+- **THEN** the plan lists it with its archive directory and its `shared-runtime-base` delta
+- **AND** marks it as active at the new tag
 
 #### Scenario: Reference-only capability
 - **WHEN** a change of the range has a delta for `reference-propagation`, which `tools/spec-classes.json` classes as `family`
@@ -379,8 +379,8 @@ The procedure SHALL state that a wrapper validates an adoption in its working se
 A release is a product release `vX.Y.Z`. Its reference is the `hull-ref` tag that every wrapper pins at its candidates. After the release tags, every mode of the full tier SHALL run without `-k` on both release hosts as follow-up, through `tools/release-run.sh` at the reference tag. The product release record SHALL record each result per host and name the tags it covers. Other tags SHALL NOT need their own host runs. New work under a new tag SHALL fix a failure caused by shared code.
 
 #### Scenario: Host results under the tag's section
-- **WHEN** `v1.3.0` has the reference `hull-ref-55` and `v1.2.0` had `hull-ref-50`
-- **THEN** the follow-up runs every mode in full at `hull-ref-55` on WSL and on the macOS Podman Machine once, the record of `v1.3.0` holds both, and the pending host follow-ups of `hull-ref-51` to `hull-ref-54` resolve to it
+- **WHEN** `v1.2.0` has the reference `hull-ref-20` and `v1.1.0` had `hull-ref-15`
+- **THEN** the follow-up runs every mode in full at `hull-ref-20` on WSL and on the macOS Podman Machine once, the record of `v1.2.0` holds both, and the pending host follow-ups of `hull-ref-16` to `hull-ref-19` resolve to it
 
 #### Scenario: Tag that is not a release
 - **WHEN** a tag is created and a later tag becomes the next release's reference
@@ -473,7 +473,7 @@ The report SHALL list the follow-up after closure apart from the session command
 - **WHEN** `tools/propagate.py --checklist` prints the validation commands of an adopted target
 - **THEN** they include the legacy-name check of that target
 
-### Requirement: Checklist commands for each changed component
+### Requirement: Checklist commands by changed component
 
 The checklist SHALL name the host unit tests of the reference copy, the alignment and the agent profile, which read the target's real profile. For the changed files it SHALL add what `tools/test-areas.json` selects, limited to the map's wrapper modes that the target's runner offers, including the modes of each changed shared test module and of the target's test modules that import it. It SHALL name each command once, and drop a `-k` selection of a mode it already names in full.
 
@@ -542,9 +542,9 @@ The checklist SHALL name the host unit tests of the reference copy, the alignmen
 - **WHEN** the range changes a shared file that no area of the map covers
 - **THEN** the checklist names every wrapper mode the target's runner offers, and the report names the file
 
-#### Scenario: Claude's adoption of hull-ref-36
+#### Scenario: Launcher, engine, setup and qualification changed together
 
-- **WHEN** the checklist is computed for `hull-amber` from `hull-ref-35` to `hull-ref-36`
+- **WHEN** the checklist is computed for `hull-amber`, which has its own `tests/test_image_pins.py` and `tests/test_setup_wrapper.py` and defines the engine cases, over a range that changes `launcher/core.sh`, files under `launcher/engine/`, `setup/engine.py`, `setup/toolchains.py`, `network/qualify.py` and the shared tests `tests/fake_podman.py`, `tests/test_engine.py` and `tests/test_toolchains.py`
 - **THEN** it names, in order, the host unit tests of `tests.test_reference_copy`, `tests.test_alignment`, `tests.test_agent_profile`, `tests.test_image_pins` and `tests.test_setup_wrapper`, then `--setup-runtime`, `--qualification`, `--wrapper`, the default runtime mode and `--network` in full
 
 ### Requirement: Checklist runs the target's own unit modules for changed shared files

@@ -43,8 +43,8 @@ safe from cleanup.
 
 This repository is the reference sandbox: a Podman wrapper that opens an
 air-gapped (offline by default) Bash shell with every sandbox feature, and the
-source of the shared components adopted by the Claude, Codex, OpenCode, Pi and
-Antigravity wrappers:
+source of the shared components adopted by the Claude, Codex, Antigravity,
+OpenCode, Pi and Rovo Dev wrappers:
 
 - `hull-core.sh` is the thin entry script, identical in every wrapper:
   it sources the shared launcher core `launcher/core.sh` with this wrapper's
@@ -70,7 +70,8 @@ Antigravity wrappers:
   baseline as the agent wrappers, with no npm package and no agent CLI,
   including `nano` with `EDITOR` and `VISUAL` set to it. Optional tools such
   as OpenSpec come from the toolchain library. The image disables
-  nano's history log in `/etc/nanorc`, because the home directory is read-only.
+  nano's history log in `/etc/nanorc`, because the session home is per-session
+  scratch, removed when the session ends.
 - `README.md` documents setup, usage, persistence, and security boundaries.
 - `openspec/` holds the OpenSpec project: `specs/` for the durable capability
   specs (for example `host-ca-trust`) and `changes/` for in-flight changes.
@@ -102,7 +103,7 @@ Antigravity wrappers:
 `network/`, `setup/`, `launcher/` and the shared tests listed in
 `tests/test_alignment.py` (including `tests/test_launcher.py` and
 `tests/fake_podman.py`) are written here and copied unchanged to the Claude, Codex, Antigravity,
-OpenCode and Pi wrappers. Never add an agent identifier (any of the profile's `identifiers`) to
+OpenCode, Pi and Rovo Dev wrappers. Never add an agent identifier (any of the profile's `identifiers`) to
 them. Read agent-specific values from the profile, or pass them from host code
 to in-container helpers. In-container paths are neutral: `/opt/hull-egress`,
 `/run/hull-egress`, `/tmp/hull-runtime` and `hull-egress-guard`.
@@ -157,7 +158,7 @@ adoption checklist runs it on the wrapper, and `tests/test_legacy_names.py`
 covers it.
 - `docs/setup.md` documents guided installation, maintenance consent and rollback.
 - `docs/network-contract.md` defines the shared mode and rollout contract;
-  sibling wrappers remain independently unassessed.
+  each wrapper's parity row records its own evidence.
 
 ## Build, Test, and Development Commands
 
@@ -447,16 +448,17 @@ pseudo-terminal can be opened. Override `/dev/shm` with an empty read-only
 tmpfs, and add no other writable provisioned path.
 
 Toolchain state never overlaps wrapper paths: a state path must not equal,
-contain or lie inside `.config/hull-*`, the running wrapper's configuration
-directory, `shared_dirs` or `agent_mounts` destinations, a path of the family
-table, or another toolchain's state. `--hull-toolchain check` and `add` refuse
-such a recipe, and a conflict found at launch stops the session before any
-state directory is created; never skip the mount or narrow the check to let a
-session start. State lives only below `.config/`, `.local/share/`,
-`.local/state/` or `.cache/`, in private host directories, and `remove` keeps
-it. `setup/family-paths.json` is the one shared file that names products and
-their paths; the literal scan skips it by name, and its alignment test
-compares it with the sibling checkouts.
+contain or lie inside `.config/hull-*`, `.agents`, `.cache`, `.npm`, the
+running wrapper's configuration directory, `shared_dirs`, `cache_dirs`,
+`scratch_dirs` or `agent_mounts` destinations, a path of the family table, or
+another toolchain's state. `--hull-toolchain check` and `add` refuse such a
+recipe, and a conflict found at launch stops the session before any state
+directory is created; never skip the mount or narrow the check to let a
+session start. State lives only below `.config/`, `.local/share/` or
+`.local/state/`, in private host directories, and `remove` keeps it.
+`setup/family-paths.json` is the one shared file that names products and their
+paths; the literal scan skips it by name, and its alignment test compares it
+with the sibling checkouts.
 
 Provider tunnels require trusted-proxy initial TLS 1.2/1.3 ClientHello inspection
 and exact normalized SNI/CONNECT binding before forwarding client bytes. After a
