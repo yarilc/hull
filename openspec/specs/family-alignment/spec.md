@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Keep the texts that must be identical across the Hull family aligned with one reference tool. The texts are the parity table, the "Family workspace" block and the shared guideline section. The tool checks every copy against its source and writes the source into the copies that differ.
+Keep the texts that must be identical across the Hull family aligned with one reference tool, and report where the wrappers' specs depart from the reference. The texts are the parity table, the "Family workspace" block and the shared guideline section: the tool checks every copy against its source and writes the source into the copies that differ. It compares the wrappers' specs with the reference at each wrapper's pinned tag and never writes them.
 
 ## Requirements
 
