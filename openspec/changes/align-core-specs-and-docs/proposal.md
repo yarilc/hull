@@ -41,8 +41,11 @@ before the next `hull-ref-*` tag.
   `.cache/` from the state roots. The README names 11 kits. The macOS and
   Windows guides describe `shared/acl/` as both read ACLs and tunnel grants
   (`tunnel/`). `tools/render_docs.py` loses a usage option that does not
-  exist, its everyday table covers tunnel grants and `--denied`, and its
-  approval bypass bullet fits agents with and without approval prompts.
+  exist, its everyday table covers tunnel grants and `--denied` (with the
+  pipe of the `--hull-netlog` usage escaped, so the table row keeps two
+  cells), and its approval bypass bullet fits agents with and without
+  approval prompts. A new test in `tests/test_render_docs.py` rejects an
+  unescaped `|` inside a code span of a rendered table row.
   The rendered `README.md`, `docs/macos.md`, `docs/windows.md`,
   `help/toolchain.txt` and the two fixture copies of the toolchain help are
   rendered again.
@@ -57,8 +60,10 @@ before the next `hull-ref-*` tag.
   user-facing fixes, and `docs/validation.md` gets this change's record.
 
 No behavior of the launcher, setup, proxy or tools changes. The only code
-edits are in `tools/render_docs.py` (a docstring and two strings it renders)
-and in two tests.
+edits are in `tools/render_docs.py` (its docstring and the strings it
+renders for the everyday table and the approval bypass bullet) and in three
+test modules: `tests/test_areas.py`, `tests/test_propagate.py` and
+`tests/test_render_docs.py`.
 
 ### Out of scope
 
@@ -110,8 +115,8 @@ None.
   `tests/fixtures/agent/help/toolchain.txt`,
   `tests/fixtures/shell-agent/help/toolchain.txt`, the hand-written docs
   above, `AGENTS.md`, `tools/mirror-validate.sh`, `tools/mirror-validate.ps1`,
-  `tests/test_areas.py`, `tests/test_propagate.py`, `CHANGELOG.md` and
-  `docs/validation.md`.
+  `tests/test_areas.py`, `tests/test_propagate.py`,
+  `tests/test_render_docs.py`, `CHANGELOG.md` and `docs/validation.md`.
 - **Shared inventory:** the two fixture help files are in `SHARED_TESTS`, so
   this is shared work that the session's next `hull-ref-*` tag covers. They
   are also listed in `"full"` of `tools/test-areas.json`, so

@@ -181,8 +181,19 @@ of `docs/validation.md`.
   - the everyday table row reads like "Grant this project read-only web
     access or a tunnel grant", with `--hull-acl add <rule>` /
     `add --tunnel <host>` / `list` / `remove <id>`, and the traffic log row
-    shows `--hull-netlog [--follow | --denied] [--session <n>] [--json]`,
-    the usage of `help/netlog.txt`;
+    shows the usage of `help/netlog.txt`,
+    `--hull-netlog [--follow | --denied] [--session <n>] [--json]`;
+  - in a GitHub Flavored Markdown table, an unescaped `|` ends the cell even
+    inside a code span (GFM spec, example 200). The traffic log row
+    therefore writes the pipe as `\|`:
+    `--hull-netlog [--follow \| --denied] [--session <n>] [--json]`. The
+    table parser drops the backslash, so the cell shows the usage of
+    `help/netlog.txt`, and the row keeps its two cells. The f-string in
+    `_everyday_usage_table()` holds `\\|`, because `\|` is an invalid
+    escape sequence in a Python string. A test in `tests/test_render_docs.py`
+    fails on any rendered table row whose code span holds an unescaped `|`.
+    The broken row was added on this branch and never reached `main`, so
+    `CHANGELOG.md` needs no further entry;
   - the approval bypass bullet says that the variable reaches only the
     application, can relax at most the application's own approval prompts
     where it has them, and never relaxes capabilities, mounts, budgets or
@@ -215,6 +226,10 @@ of `docs/validation.md`.
   mode); no
   `install.runtime_build`, which `tests/test_agent_profile.py` refuses; N01
   adopted by the six wrappers, in the map row and in the closing paragraph.
+  The N01 row belongs to the "N01–N14 implementation and acceptance map",
+  not to the parity table, so it is the only table row this change edits in
+  the file. The parity table, from its `| Wrapper | Contract adoption |`
+  header to the next blank line, stays identical to `main`.
 - **`docs/propagation.md`**:
   - the Apple Silicon checklist link becomes `macos.md#verification-checklist`;
   - the `check specs` note drops "stays red against `hull-ref-22` until..."
