@@ -54,7 +54,7 @@ The wrapper SHALL create selected state directories with user-only permissions a
 - **THEN** startup fails before image operations with a prefixed error naming the directory that could not be created
 
 ### Requirement: Resolved state paths and isolation scope
-The wrapper SHALL resolve selected state sources to physical absolute paths. `HULL_CORE_STATE_DIR` and the configuration override SHALL be absolute and free of colon, CR and LF, checked before any engine operation. In isolated mode, every configuration child and the CA mount parent SHALL resolve within that home and be private; escaping configuration symlinks SHALL fail. Documentation SHALL distinguish application-state isolation from access granted independently by workspace mounts or socket delegation.
+The wrapper SHALL resolve selected state sources to physical absolute paths. `HULL_CORE_STATE_DIR` and the configuration override SHALL be absolute and free of colon, CR and LF, checked before any engine operation. In isolated mode, every configuration child and the CA mount parent SHALL resolve within that home and be private; escaping configuration symlinks SHALL fail. Documentation SHALL distinguish application-state isolation from access granted independently by workspace mounts.
 
 #### Scenario: Top-level state alias
 - **WHEN** the selected state path is a symlink to an accessible private directory

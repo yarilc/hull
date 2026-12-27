@@ -21,7 +21,7 @@ Every wrapper SHALL run through the shared Bash core `launcher/core.sh`, copied 
 - **THEN** `launcher/core.sh` resolves the verified main repository path, computes the SHA-256 project cache key, reconciles orphaned scratch directories, and mounts `/hull-cache` and `/hull-scratch` using only Bash and GNU coreutils
 
 ### Requirement: Thin wrapper entry script
-Each wrapper's `<wrapper>-container.sh` SHALL only set the shell options, keep the invoked path, locate its directory with GNU `readlink -f` or, when readlink is missing, with the invoked path's directory, and source the core with the wrapper's `agent/launcher.sh` and its arguments. A missing readlink SHALL be reported by the core in the same order as other host-tool prerequisites, so help and setup guidance still work without it.
+Each wrapper's `<name>.sh` SHALL only set the shell options, keep the invoked path, locate its directory with GNU `readlink -f` or, when readlink is missing, with the invoked path's directory, and source the core with the wrapper's `agent/launcher.sh` and its arguments. A missing readlink SHALL be reported by the core in the same order as other host-tool prerequisites, so help and setup guidance still work without it.
 
 #### Scenario: Comparing two wrappers
 - **WHEN** the entry scripts of two wrappers are compared after replacing the wrapper name
@@ -172,7 +172,7 @@ The shared launcher SHALL include the Windows shim `launcher/windows/core.ps1`, 
 - **THEN** none contains the reference's name, prefix or other profile identifiers, and each is ASCII
 
 ### Requirement: Thin PowerShell entry script
-Each wrapper SHALL provide `<wrapper>-container.ps1` next to its Bash entry. It SHALL only set strict error handling and run the shared shim with its own directory, its arguments and whether it received pipeline input. The PowerShell entries of all wrappers SHALL be identical. Because propagation copies only shared directories, the adoption steps SHALL name the entry and the repository's `.gitattributes`.
+Each wrapper SHALL provide `<name>.ps1` next to its Bash entry. It SHALL only set strict error handling and run the shared shim with its own directory, its arguments and whether it received pipeline input. The PowerShell entries of all wrappers SHALL be identical. Because propagation copies only shared directories, the adoption steps SHALL name the entry and the repository's `.gitattributes`.
 
 #### Scenario: Comparing two wrappers
 - **WHEN** the PowerShell entries of two wrappers are compared
@@ -180,7 +180,7 @@ Each wrapper SHALL provide `<wrapper>-container.ps1` next to its Bash entry. It 
 
 #### Scenario: Adopting the Windows entry
 - **WHEN** a wrapper adopts the reference tag that introduces the shim
-- **THEN** the propagation guide tells the operator to copy `<wrapper>-container.ps1` and `.gitattributes` from the reference
+- **THEN** the propagation guide tells the operator to copy `<name>.ps1` and `.gitattributes` from the reference
 
 ### Requirement: Scripts keep LF line endings in every repository
 The reference and every wrapper SHALL carry a `.gitattributes` that checks out text files with LF line endings regardless of the user's `core.autocrlf` setting. A shared test SHALL fail when a tracked text file contains a carriage return.

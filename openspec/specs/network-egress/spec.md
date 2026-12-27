@@ -131,8 +131,21 @@ Successful installation of both enforcement layers SHALL be necessary but insuff
 - **THEN** the gate verifies the guest-visible host-facing paths, including Podman Machine networking and any reachable alternate socket transports
 - **AND** required denials have enforcing syscall evidence or controlled positive controls as applicable to the path
 
+### Requirement: Streams carried by the multiplexed transport
+Provider mode SHALL carry concurrent independently authorized CONNECT and mirror streams over its sole preconnected channel using a protected versioned protocol. Mirror mode SHALL carry its mirror streams, and the CONNECT streams that the project's tunnel grants admit, over its own sole preconnected channel with the same protocol, and SHALL refuse a CONNECT stream to any destination that no grant names. Sequential requests SHALL NOT be limited to a finite preopened socket pool.
+
+#### Scenario: Mirror session uses a tunnel grant
+- **WHEN** a qualified mirror session's project holds a tunnel grant for `github.com`, and a client reads dependencies through the mirror while it opens a CONNECT to `github.com:443`
+- **THEN** the mirror streams and the CONNECT stream share the session's preconnected channel
+- **AND** the CONNECT stream passes the exact destination, TLS server-name and address checks before it carries client bytes
+
+#### Scenario: Mirror session refuses an ungranted CONNECT
+- **WHEN** a mirror session receives a CONNECT to a destination that no tunnel grant of the project names
+- **THEN** the proxy refuses that stream and records the denial in the session traffic log
+- **AND** the channel and its other streams stay usable
+
 ### Requirement: Bounded multiplexed proxy data transport
-Provider mode SHALL carry concurrent independently authorized CONNECT and mirror streams over its sole preconnected channel using a protected versioned protocol. Mirror mode SHALL carry mirror streams over the same protocol and refuse CONNECT streams. Stream, frame, queue and flow-control resources SHALL be bounded. Invalid protocol/state or channel failure SHALL fail closed without policy changes or descriptor transfer. Sequential requests SHALL NOT be limited to a finite preopened socket pool. Absence of incoming frames SHALL NOT expire an established channel; incomplete frames and individual operations SHALL retain finite deadlines. Stream-local failures and recoverable control congestion SHALL preserve unrelated streams on a healthy channel.
+The multiplexed proxy transport SHALL bound stream, frame, queue and flow-control resources. Invalid protocol/state or channel failure SHALL fail closed without policy changes or descriptor transfer. Absence of incoming frames SHALL NOT expire an established channel; incomplete frames and individual operations SHALL retain finite deadlines. Stream-local failures and recoverable control congestion SHALL preserve unrelated streams on a healthy channel.
 
 #### Scenario: Repeated and concurrent tunnels
 - **WHEN** clients open concurrent tunnels or more sequential tunnels than the active concurrency limit
