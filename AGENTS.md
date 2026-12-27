@@ -274,9 +274,13 @@ installation or with the operator belong to the follow-up after closure.
   subagents runs the checks itself, in parallel processes where the tools
   allow.
 - **Test storage in a session:** `$HOME`, `/tmp` and `/var/tmp` are `noexec`
-  there. Point `HULL_TEST_TMPDIR` at a new directory on the workspace
-  mount, and remove it afterwards, or tests with stubs fail for the
-  session's reasons.
+  there. Point `HULL_TEST_TMPDIR` at a new private `0700` directory under
+  `.scratch/<topic>/` on the workspace mount, and remove it afterwards, or
+  tests with stubs fail for the session's reasons. `/hull-scratch`
+  (`HULL_SCRATCH_DIR`) is executable native guest storage: on `drvfs`
+  workspaces and for Git-clone tests on macOS `virtiofs`, use a new private
+  `0700` directory under `/hull-scratch/<topic>/` instead, and remove it
+  afterwards.
 - **After closure:** runs on other environments are follow-up verification:
   runner modes on WSL and on the macOS Podman Machine, `tools/adoption-run.sh`,
   `tools/windows-validate.ps1` on Windows PowerShell 5.1, sessions opened on
