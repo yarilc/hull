@@ -34,7 +34,7 @@ most two containers run at once.
 
 ## 1. Starting state and engine
 
-- [ ] 1.1 Verify the starting state of design "Context":
+- [x] 1.1 Verify the starting state of design "Context":
   - `hull-core` is on `main` at `2d5520f`, or a descendant that changes none
     of `Containerfile`, `tests/test_image_pins.py`,
     `tests/common_runtime_cases.py`, `CHANGELOG.md` and
@@ -48,7 +48,7 @@ most two containers run at once.
   planning artifacts on it as "Plan preserve-login-shell-path". Create the
   scratch directory, mode `0700`, with a `logs/` subdirectory. Verify that
   `git status --short` is empty.
-- [ ] 1.2 Check the engine (design D8):
+- [x] 1.2 Check the engine (design D8):
   - `podman image exists localhost/hull-core:latest`;
   - `podman pull docker.io/library/node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202`.
 
@@ -60,9 +60,14 @@ most two containers run at once.
   that the pull's result, and the operator's answer when one was needed, are
   in the scratch log.
 
+  Result: `podman pull` of the pinned base exited 0 in the unrestricted
+  session (`logs/task-1.2-engine-unrestricted.log`). The earlier restricted
+  session's pull failed, and the operator approved Option A: an unrestricted
+  session that builds the images and runs the image-dependent checks.
+
 ## 2. Shared runtime case
 
-- [ ] 2.1 In `tests/common_runtime_cases.py`, add to
+- [x] 2.1 In `tests/common_runtime_cases.py`, add to
   `test_toolchain_library_sources_environment_and_read_only_mount` the second
   `self.shell(...)` script of design D5. Put it after the assertions on the
   first script's `toolchains-ok`, and before `self.toolchain('remove', 'imgtool')`.
@@ -75,7 +80,7 @@ most two containers run at once.
     its two assertions.
 
   Commit as "Check login shells in the shared toolchain case".
-- [ ] 2.2 Red run, when 1.2 allows images. With the `Containerfile` still
+- [x] 2.2 Red run, when 1.2 allows images. With the `Containerfile` still
   unedited, build `localhost/hull-core:latest` from the checkout:
   `podman build --pull=never --format docker`, the CA secret, and the label
   computed now (the value above). Through the scratch runner copy, run
@@ -89,7 +94,7 @@ most two containers run at once.
 
 ## 3. Runtime image edit
 
-- [ ] 3.1 In `tests/test_image_pins.py`, add the constants,
+- [x] 3.1 In `tests/test_image_pins.py`, add the constants,
   `DEBIAN_PROFILE`, `login_path_violations()` and the tests of design D4:
   - `test_shipped_recipe_keeps_login_shell_path`;
   - `test_login_path_recipes_are_rejected`, with the seven mutations of D4,
@@ -104,7 +109,7 @@ most two containers run at once.
   edit, run `python3 -B tools/parallel_tests.py test_image_pins` and keep the
   log. Verify that the new recipe tests fail, naming the missing edit, and
   that the sha256 test and every existing test pass.
-- [ ] 3.2 Edit the package step of `Containerfile` as design D3 gives it:
+- [x] 3.2 Edit the package step of `Containerfile` as design D3 gives it:
   - insert the edit and the check right after
     `    && echo 'unset historylog' >> /etc/nanorc \`, before
     `    && apt-get clean \`;
@@ -117,7 +122,7 @@ most two containers run at once.
     as `ok`, not `skipped`;
   - `git diff -- Containerfile` shows only the new lines and the comment
     sentence.
-- [ ] 3.3 Write a scratch check under
+- [x] 3.3 Write a scratch check under
   `.scratch/preserve-login-shell-path/profile-check/`, a new private `0700`
   directory, with its own log. It takes the two `sed` expressions from the
   edited `Containerfile` and applies them to a copy of `/etc/profile`, with
@@ -134,7 +139,7 @@ most two containers run at once.
   match design Spike 3, that the copy of the step exits 0 on Debian's profile,
   and that it exits 1 with its message on the four changed profiles of
   Spike 4.
-- [ ] 3.4 Image builds, when 1.2 allows images:
+- [x] 3.4 Image builds, when 1.2 allows images:
   - check the pinned base's own file:
     `podman run --rm --network=none --entrypoint sha256sum <pinned base> /etc/profile`
     must print the sha256 of 3.1. If it differs, stop and tell the
@@ -153,11 +158,11 @@ most two containers run at once.
 
   Keep one log per build. Without images, record the three builds as
   unavailable, with 1.2's reason.
-- [ ] 3.5 Green run, when 1.2 allows images: run the case of 2.2 again
+- [x] 3.5 Green run, when 1.2 allows images: run the case of 2.2 again
   through the scratch runner copy against the image of 3.4. Verify in the log
   that it passes with both `toolchains-ok` and `login-shells-ok`. Without
   images, record it as unavailable.
-- [ ] 3.6 Add the `[Unreleased]` "Fixed" entry of design D7 to
+- [x] 3.6 Add the `[Unreleased]` "Fixed" entry of design D7 to
   `CHANGELOG.md`. Verify that `python3 -I tools/legacy-names.py` and
   `git diff --check` exit 0. Commit the `Containerfile`, the
   `tests/test_image_pins.py` change and the changelog entry as "Keep the
@@ -165,7 +170,7 @@ most two containers run at once.
 
 ## 4. Integration checks and record
 
-- [ ] 4.1 Run `python3 -I tools/select-tests.py main` and keep its full output
+- [x] 4.1 Run `python3 -I tools/select-tests.py main` and keep its full output
   with its `map sha256`. Run every unit, lint and check entry it prints, plus
   `openspec validate preserve-login-shell-path --strict` and
   `python3 -I .github/scripts/privacy.py check --ref HEAD`.
@@ -194,13 +199,13 @@ most two containers run at once.
   commit of its own. Record one that `main` has as a baseline failure.
   Verify that every entry passes, is a recorded baseline failure, or is
   recorded as unavailable with its reason.
-- [ ] 4.2 Run the runner modes that the selector printed (`bash tests/run-runtime.sh`
+- [x] 4.2 Run the runner modes that the selector printed (`bash tests/run-runtime.sh`
   and `--wrapper`) through the scratch runner copy, against the image of
   3.4, as far as two containers allow. Reuse the green run of 3.5 for its
   case. Record every mode, or part of a mode, that the session cannot run as
   unavailable, with its reason. Verify that every mode has a result or a
   reason.
-- [ ] 4.3 Add the section "Change `preserve-login-shell-path` (<date>)" at
+- [x] 4.3 Add the section "Change `preserve-login-shell-path` (<date>)" at
   the top of `docs/validation.md`, with the content of design D7:
   - the selector output and its `map sha256`;
   - a results table for 1.2, 2.2, 3.1 to 3.5, 4.1 and 4.2;
