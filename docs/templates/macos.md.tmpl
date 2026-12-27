@@ -37,7 +37,7 @@ User-owned configuration and state persist on the Mac under `~/.config/hull/` (c
 - `~/.config/hull/shared/<relative>` — cross-wrapper shared directories that a wrapper profile declares.
 - `~/.config/hull/shared/.config/hull-toolchain-state/` — persistent [toolchain state](toolchains.md#toolchain-state), kept when a toolchain is removed.
 - `~/.config/hull/shared/mirrors/` — operator dependency mirror profiles shared across wrappers.
-- `~/.config/hull/shared/acl/` — read-only project egress ACLs shared across wrappers.
+- `~/.config/hull/shared/acl/` — project egress ACLs shared across wrappers: read-only web access rules and, in `tunnel/`, tunnel grants.
 - `~/.config/hull/shared/toolchains/` — normalized toolchain recipe snapshots (schema 2, or 3 with `state`) for recovery (`--hull-toolchain restore`).
 - `~/.config/hull/shared/.agents/` — optional operator-managed global skills directory, mounted strictly read-only at `{{NATIVE_HOME}}/.agents` only when exact `{{ENV_PREFIX}}_AGENTS_DIR=1` is set (excluded from writable state mounts and never auto-created).
 

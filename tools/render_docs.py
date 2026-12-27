@@ -2,7 +2,7 @@
 """Render user-facing Markdown documentation from hull-core templates.
 
 Usage:
-  python3 -I tools/render_docs.py [--target DIR] [--check] [--tag TAG] [--commit SHA]
+  python3 -I tools/render_docs.py [--target DIR] [--templates DIR] [--tag TAG] [--help-only] [--check]
 
 Reference-only: templates live in ``hull-core/docs/templates/*.md.tmpl``
 and are never copied into sibling wrappers. Both ``hull-core`` itself
@@ -216,8 +216,8 @@ def _everyday_usage_table(profile):
         f'| Work inside a Git worktree (mounts parent directory) | `{name} --hull-git-worktree` |',
         f'| Add or list host toolchains | `{name} --hull-toolchain add <recipe.json>` / `list` |',
         f'| Add or list dependency mirror profiles | `{name} --hull-mirror add <profile.json>` / `list` |',
-        f'| Grant this project read-only web access | `{name} --hull-acl add <rule>` / `list` / `remove <id>` |',
-        f'| Show the session traffic log | `{name} --hull-netlog [--follow] [--session <n>] [--json]` |',
+        f'| Grant this project read-only web access or a tunnel grant | `{name} --hull-acl add <rule>` / `add --tunnel <host>` / `list` / `remove <id>` |',
+        f'| Show the session traffic log | `{name} --hull-netlog [--follow | --denied] [--session <n>] [--json]` |',
         f'| Inspect or prune guest cache and scratch | `{name} --hull-cache list` / `prune <targets...>` |',
         f'| Run basic setup or refresh after an update | `{name} --hull-setup` (Windows: `.\\{ps1} --hull-install`) |',
         f'| Choose networking, paths and other setup options | `{name} --hull-advanced-setup` |',
@@ -370,9 +370,9 @@ def _state_and_approval_details(profile):
         )
     if profile.approval_bypass_env:
         lines.append(
-            f'- **Application approval bypass:** `{profile.approval_bypass_env}` controls only '
-            f'`{profile.command}`\'s internal prompts and never relaxes container capabilities, mounts, '
-            'resource budgets, or network restrictions.'
+            f'- **Application approval bypass:** `{profile.approval_bypass_env}` reaches only '
+            f'`{profile.command}` and can relax at most the application\'s own approval prompts where it has them; '
+            'it never relaxes capabilities, mounts, budgets or network restrictions.'
         )
     else:
         lines.append(
