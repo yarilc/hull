@@ -7,14 +7,21 @@
 `release-hull-ref-24`. It carries:
 
 - `admit-bbrelay-toolchain` and `add-bbrelay-privacy-baselines`: the
-  `bbrelay-toolchain` family admission, its specs and inventory rows, and the
+  `bbrelay-toolchain` family admission, its specs and inventory rows, the
   `bbrelay` and `bbrelay-toolchain` privacy baselines in
-  `.github/scripts/privacy.py` and `toolchain-kit/.github/scripts/privacy.py`;
+  `.github/scripts/privacy.py` and `toolchain-kit/.github/scripts/privacy.py`,
+  and `tools/parity.py` (merged in `a105b21`);
 - `align-core-specs-and-docs`: `docs/templates/*`,
   `tests/fixtures/*/help/toolchain.txt`, the `openspec/specs` alignment of
   `network-egress`, `persistent-state`, `shared-launcher` and `wrapper-help`
-  with the family specs, `tools/render_docs.py`, `tools/parity.py` and the
-  docs and tests of the alignment;
+  with the family specs, `tools/render_docs.py` and the docs and tests of the
+  alignment; merge `4a68922` also updated the five non-wrapper specs
+  `adoption-runner`, `family-alignment`, `mirror-validation`,
+  `reference-propagation` and `toolchain-releases` (outside the wrappers,
+  matching `[not in target]` in the dry-run log);
+- Direct `main` commits: `97a8f7d` ("Synchronize family parity",
+  `docs/network-contract.md`) and `c3f7a3c` ("Update pin inventory for
+  hull-ref-23 wrapper adoptions", `tools/update-inputs.json`);
 - `sync-family-parity-table-and-section` and the `update-verified-pins-2026-12-27`
   maintenance update: the parity table and workflow section sync, the
   `tools/mirror-validate.sh` and `tools/mirror-validate.ps1` AL2023 repository
@@ -52,7 +59,8 @@ is in the wrappers' copied shared inventory.
   shells keep the session PATH" (missing), `shared-launcher` "Thin PowerShell
   entry script" and "Thin wrapper entry script" (both different), and
   `wrapper-help` "Management command help" (different). Document changes were:
-  `hull-amber` none; `hull-cobalt` `AGENTS.md` (2), `docs/setup.md` (2) and
+  `hull-amber` `docs/network-contract.md` (2, 13 kept); `hull-cobalt`
+  `AGENTS.md` (2), `docs/setup.md` (2) and
   `docs/network-contract.md` (4, 13 kept); `hull-jade` `AGENTS.md` (1),
   `docs/setup.md` (1) and `docs/network-contract.md` (4, 13 kept);
   `hull-opal` `AGENTS.md` (1) and `docs/network-contract.md` (4, 13 kept);
@@ -68,14 +76,16 @@ session. `localhost/hull-core:latest` was already present for the exact
 `preserve-login-shell-path` tree with image ID
 `f287597e67a0df5b6e7d4681d66c096f1d588dcbc67890f8cf0b7bdf95d18dfd` and label
 `build-inputs-hash=3aff025297ae469b784dcba07716a604c6fc1a93f343838e330295e6d66befd8`,
-matching the hash computed from the checkout, so it was not rebuilt. Cached
-`localhost/powershell:1.1.0`, `localhost/al2023-systemd:1.1.0` and
-`localhost/docgen:1.1.0` were used. The pinned Alpine base, ShellCheck image
-and actionlint image were pulled; `localhost/hull-core-guard-toolchain:development`
-was built as `31d55f2533593598a7a832373d5f8697e45988e77d2e1a9d94b89767ccbcf0d0`.
-Seven host unit groups ran through subagents on a cheaper, faster model with
-their own prepared scripts, scratch directories and logs; every report was
-checked against its log.
+matching the hash computed from the checkout on HEAD, so it was not rebuilt
+(`logs/image-inspect.log`). Cached `localhost/powershell:1.1.0` and
+`localhost/al2023-systemd:1.1.0` were used. The pinned Alpine, ShellCheck,
+actionlint and engine bases were pulled; `localhost/hull-core-guard-toolchain:development`
+was built as `31d55f2533593598a7a832373d5f8697e45988e77d2e1a9d94b89767ccbcf0d0`
+and `localhost/hull-core-engine:latest` as
+`2703d0ca52f0cd243edf7572a06122ee2f9b7f0e3a99f0e187f23b6d932c8567`
+(`logs/prepare-engine-built.log`). Seven host unit groups ran through subagents
+on a cheaper, faster model with their own prepared scripts, scratch directories
+and logs; every report was checked against its log.
 
 ### Selector output (`--tag hull-ref-23`)
 
@@ -145,7 +155,7 @@ map sha256 cb047a9eefdcef2cdc775d60e9a3c0f0b225b730ad78e720bc8b85a438baa66b
 | `python3 -I -B .github/scripts/package_release.py --report-smoke` | Exit 0; only the note that `release-smoke.json` runs at `83c57eb` predate current inputs (`logs/host-checks.log`). |
 | Static checks | `git diff --check`, `git diff --check hull-ref-23 HEAD`, `python3 -I tools/parity.py check block section` (`block`, `section`, `claude` aligned), `python3 -I tools/render_docs.py --check`, `python3 -I tools/legacy-names.py` and `python3 -I .github/scripts/privacy.py check --ref HEAD` all exited 0 (`logs/host-checks.log`). |
 | OpenSpec specs | 11 of the 13 selected specs passed `--strict --type spec` outright. `network-egress` (4) and `persistent-state` (1) exited 1 under `--strict` for pre-existing `>500`-character requirement warnings only, with zero errors, as on `hull-ref-23`. |
-| Engine image Prepare | Unavailable: the pinned quay base is absent and `podman build --pull=never --tag localhost/hull-core-engine:latest launcher/engine` exited 125 with `image not known` (`logs/prepare-engine.log`). |
+| Engine image Prepare | Pass, exit 0: pulled the pinned quay base and built `localhost/hull-core-engine:latest` as `2703d0ca52f0cd243edf7572a06122ee2f9b7f0e3a99f0e187f23b6d932c8567`; peak 1 container (`logs/prepare-engine-built.log`). |
 
 ### Unit discovery details
 
@@ -153,7 +163,7 @@ map sha256 cb047a9eefdcef2cdc775d60e9a3c0f0b225b730ad78e720bc8b85a438baa66b
 | --- | --- | --- |
 | `g1` (`unit-g1.sh`, `logs/g1.log`) | `test_launcher` | 176 tests in 236.238 s with 2 workers, `FAILED (failures=4, skipped=1)`. Baseline on `main` `2d5520f`: the same four subtests of `test_process_rlimit_step_wraps_the_entry_program` and `test_selinux_launch_labels_only_the_directories_it_creates` and the same skip, recorded in "Change `preserve-login-shell-path` (2026-12-27)". |
 | `g2` (`unit-g2.sh`, `logs/g2.log`) | `test_wrapper`, `test_macos_launcher` | 46 tests in 24.895 s with 2 workers, `FAILED (unfinished=1)`: `test_guest_consume_admits_virtiofs_host_state_and_rejects_control_or_sibling_overlaps` (`ModuleNotFoundError: No module named 'policy'`). Baseline on `main` `2d5520f`, recorded in "Change `preserve-login-shell-path` (2026-12-27)". |
-| `g3` (`unit-g3.sh`, `logs/g3.log`) | `test_render_docs`, `test_alignment`, `test_image_pins`, `test_areas`, `test_parity`, `test_propagate`, `test_legacy_names` | 219 tests in 155.790 s with 2 workers, `FAILED (failures=1)`: `test_render_docs.RenderDocsTests.test_render_preview_against_sibling_wrappers` (`wrapper='hull-quartz'`, `166 not less than or equal to 160`). A fresh `main` `10976f1` baseline in a disposable worktree with the sibling checkouts linked failed identically (`logs/baseline-render-docs.log`, `scripts/baseline-render-docs.sh`). |
+| `g3` (`unit-g3.sh`, `logs/g3.log`) | `test_render_docs`, `test_alignment`, `test_image_pins`, `test_areas`, `test_parity`, `test_propagate`, `test_legacy_names` | 219 tests in 155.790 s with 2 workers, `FAILED (failures=1)`: `test_render_docs.RenderDocsTests.test_render_preview_against_sibling_wrappers` (`wrapper='hull-quartz'`, `166 not less than or equal to 160`). The prepared baseline `.scratch/release-hull-ref-24/scripts/baseline-render-docs-ref23.sh` at `hull-ref-23` (`b9ec8a27b70bf455a633b19f6da928484fff8e1b`) with the current sibling checkouts linked (`hull-quartz` `0e00701d7529f32201daef2abd7b595f3d4b3a67`) failed identically (`logs/baseline-render-docs-ref23.log`), proving the failure predates `hull-ref-23..HEAD` and comes from the current `hull-quartz` checkout. A fresh `main` `10976f1` baseline also failed identically (`logs/baseline-render-docs.log`, `scripts/baseline-render-docs.sh`). |
 | `g4` (`unit-g4.sh`, `logs/g4.log`) | `test_setup`, `test_setup_wrapper`, `test_setup_runtime`, `test_runtime`, `test_platform`, `test_powershell_tool`, `test_windows_bootstrap`, `test_windows_enter` | 226 tests in 68.219 s with 2 workers, `FAILED (failures=1, errors=2, skipped=40)`. Baseline on `main` `2d5520f`: `test_selinux_smoke_labels_only_its_disposable_workspace` (`selinux=True`) and the two `OSError: [Errno 9] Bad file descriptor` errors in `test_legacy_dispatcher_fails_closed_until_atomically_upgraded` and `test_unrelated_command_and_interrupted_update_leave_previous_release`, recorded in "Change `preserve-login-shell-path` (2026-12-27)". |
 | `g5` (`unit-g5.sh`, `logs/g5.log`) | `test_privacy` | 34 tests in 2.234 s with 2 workers, `OK`. |
 | `g6` (`unit-g6.sh`, `logs/g6.log`) | `test_engine`, `test_guard`, `test_network_feasibility`, `test_network_policy`, `test_network_runtime`, `test_mux`, `test_tls_client_hello`, `test_tls_proxy`, `test_session`, `test_qualification` | 260 tests in 69.309 s with 2 workers, `OK (skipped=60)`. |
@@ -164,8 +174,9 @@ map sha256 cb047a9eefdcef2cdc775d60e9a3c0f0b225b730ad78e720bc8b85a438baa66b
 `--wrapper` and the default-mode 22-case selection plus the login-shell green
 run are cited from "Change `preserve-login-shell-path` (2026-12-27)" because
 `localhost/hull-core:latest` is the same image ID `f287597e67a0` and label
-`3aff025297ae469b784dcba07716a604c6fc1a93f343838e330295e6d66befd8`: the
-shared code and runtime-image tree are unchanged. The other modes ran serially
+`3aff025297ae469b784dcba07716a604c6fc1a93f343838e330295e6d66befd8`
+(`logs/image-inspect.log`): the shared code and runtime-image tree are
+unchanged. The other modes ran serially
 through the scratch copy of `tests/run-runtime.sh` (`--userns=keep-id --user
 1000:1000`, `project_root` set to the checkout, `logs/` and `scripts/` under
 `.scratch/release-hull-ref-24/`).
@@ -181,17 +192,18 @@ through the scratch copy of `tests/run-runtime.sh` (`--userns=keep-id --user
 | Default mode (22-case selection and green run) | Cited from "Change `preserve-login-shell-path` (2026-12-27)": 22 tests, `OK (skipped=1)`, peak 2 containers; login-shell green run 1 test, `OK`, at most 2 containers. Full default mode remains unavailable for the five three-container cases and `SessionEngineTests` (`newuidmap`). |
 | `--network-feasibility` | Unavailable: its single case starts two detached session containers and two concurrent probe containers in addition to the runner (peak 5), exceeding the two-container limit. |
 | `--guard` full mode | Unavailable: the excluded `test_guarded_multiplex_*` cases (three runnable and the opt-in idle case) need the proxy image and three containers. |
-| `--qualification` full mode | Unavailable: `QualificationRuntime` builds the proxy and guard images and starts runtime session containers beyond the two-container limit, and requires the absent engine image. |
-| `--setup-runtime` | Unavailable: `localhost/hull-core-engine:latest` is absent (Prepare exited 125) and the session engine cannot start a nested rootless engine (`newuidmap`). |
-| `--network` | Unavailable: needs `localhost/hull-core-engine:latest` (absent), proxy and session containers beyond the two-container limit, and the nested rootless engine (`newuidmap`). |
+| `--qualification` full mode | Unavailable: `QualificationRuntime` builds the proxy and guard images and starts runtime session containers beyond the two-container limit, and the nested rootless engine is unavailable (`newuidmap`). |
+| `--setup-runtime` | Unavailable: the session engine cannot start a nested rootless engine (`newuidmap`). |
+| `--network` | Unavailable: requires proxy and session containers beyond the two-container limit, and the nested rootless engine (`newuidmap`) cannot start. |
 | `SessionEngineTests` | Unavailable: the session cannot start a nested rootless engine (`newuidmap`); cited from "Change `preserve-login-shell-path` (2026-12-27)". |
 | `tools/windows-validate.ps1` on Windows PowerShell 5.1 | Unavailable: no Windows host in this session. |
 | Apple Silicon checklist (`docs/macos.md#verification-checklist`) | Unavailable: no Apple Silicon host in this session. |
 
 No checks shared the session container engine in parallel: the host unit
 groups ran first with stub engines and no containers, and every engine-using
-check, image pull/build and runner mode then ran serially. Peak concurrency was
-1 container for the single-container checks, guard-toolchain build,
+check, image pull and build (including the engine base pull and engine image
+build) and runner mode then ran serially. Peak concurrency was 1 container for
+the single-container checks, guard-toolchain build, engine base pull/build,
 `--setup`, `--network-policy`, `--mux` and `--qualification -k
 QualificationContracts`, 2 for `--guard` (runner plus compile/probe
 container), and at most 2 for the cited `--wrapper`/default-mode runs; no run
@@ -207,9 +219,8 @@ Annotated tag `hull-ref-24` goes on the `--no-ff` merge of
   opt-in idle case), full `--qualification` (the `QualificationRuntime`
   class), `--setup-runtime`, `--network`, `--network-feasibility`, the full
   default runner mode and `SessionEngineTests` are unavailable in this
-  session for the container-limit, absent engine-image and nested-engine
-  reasons above; the engine image Prepare is unavailable for the absent quay
-  base.
+  session for the container-limit, proxy-image and nested-engine (`newuidmap`)
+  reasons above.
 - **Pending follow-up after closure:** those modes and cases on WSL and on the
   macOS Podman Machine in the next product release's host runs;
   `tools/windows-validate.ps1` on Windows PowerShell 5.1 and the Apple Silicon
