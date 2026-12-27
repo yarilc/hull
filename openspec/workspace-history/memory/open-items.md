@@ -41,12 +41,29 @@ record.
   (2026-12-20)", and the eight updated provider cleanup cases of
   [Change `fix-wrapper-netlog-runtime-cleanup`](../../../docs/validation.md#change-fix-wrapper-netlog-runtime-cleanup-2026-12-24)
   across `hull-amber`, `hull-cobalt`, `hull-jade`, `hull-quartz` and
-  `hull-slate`.
+  `hull-slate`. It also covers the `hull-ref-23` wrapper adoptions
+  (`share-runtime-cases`, and `share-common-runtime-tests` including
+  `test_containerized_caller_with_remapped_socket` and
+  `test_concurrent_reservation_with_stopped_container`), `hull-jade`
+  `add-jade-nano-editor` (the bare `bwrap` check
+  `test_tools_and_codex_sandbox_without_capabilities` and `--wrapper`),
+  `hull-quartz` `fix-quartz-fd-warning` (`SessionEngineTests` and the full
+  `--network`), and `hull-cobalt`
+  `disable-grease-ech-in-restricted-sessions` (the deferred `--network`,
+  `--qualification` runtime, `--setup-runtime`, and default/engine modes).
 - Windows: `tools/windows-validate.ps1` on Windows PowerShell 5.1 from `main`
   (the Node.js 24.24.0 recipe and the renamed `tests/windows/shim_tests.ps1`
-  labels). For `hull-quartz`, refresh a managed Windows installation to confirm
-  warning-free provider startup (`hull-quartz` `docs/validation.md`, "Change:
-  `fix-quartz-fd-warning` (2026-12-24)").
+  labels), which also covers the six wrappers' `hull-ref-23` adoption
+  follow-ups. For `hull-quartz`, refresh a managed Windows installation to
+  confirm warning-free provider startup (`hull-quartz` `docs/validation.md`,
+  "Change: `fix-quartz-fd-warning` (2026-12-24)").
+- On each remaining operator host, refresh the protected `hull-cobalt`
+  installation (`--hull-setup` or managed update) and requalify with the
+  updated `agent/launcher.sh` from
+  `disable-grease-ech-in-restricted-sessions`, then verify an authenticated
+  `google-account` provider session with `agy` 1.6.1 without passing
+  `GODEBUG` manually (`hull-cobalt` `docs/validation.md`, "Change:
+  `disable-grease-ech-in-restricted-sessions` (2026-12-25)").
 - Mac: the Apple Silicon checklist, and the candidate self-check and
   published-release verifier for the seven products (`verify-archives-on-macos`).
 - Engine sessions on Windows and on the Mac (`always-start-session-engine`),
@@ -66,13 +83,38 @@ record.
   `--hull-toolchain restore`, Windows PowerShell 5.1 / 7
   `tests/build_ps1_tests.ps1` (including the Windows-only UNC case), and
   investigating the `bbrelay`
-  `test_removed_board_exits_2_with_one_bbrelay_line` race.
+  `test_removed_board_exits_2_with_one_bbrelay_line` race. Records:
+  `hull-core` `docs/validation.md`, "Windows x86_64 bbrelay-toolchain v0.2.0
+  operator validation (2026-12-27)", `bbrelay-toolchain` `docs/validation.md`,
+  and `bbrelay` `docs/validation.md`.
+- **Open `bbrelay` Windows and macOS follow-ups:** `actionlint` on
+  `bbrelay/.github/workflows/{ci,release}.yml`; a real multi-harness group
+  run covering one unit through a failed round to archive, idle wake-ups per
+  hour of each harness, the 3600 s and 260 s timeout checks, "No permission
+  prompt on the CLI" and "No automatic loading" in Claude Code, Pi and Codex
+  sessions, and "Explicit invocation in Codex" (`$bbrelay-*`); Q2 `bbrelay
+  wait` latency for writes from a process on the macOS host and through WSL
+  `/mnt/c`; and the Windows half of "Two hosts, one archive" (`tools/pack.py`
+  under Windows Python with `core.autocrlf=true`) (`bbrelay`
+  `docs/validation.md` and `add-bbrelay`).
 - **Pending `actionlint`:** check
   `toolchain-kit/.github/workflows/{ci,release}.yml` in a session with the
   pinned `docker.io/rhysd/actionlint:1.7.7` image (from "Add bbrelay and
   bbrelay-toolchain privacy baselines (2026-12-26)").
 - **Next `hull-ref-*`:** carry the new `bbrelay-toolchain` toolchain-guide
   row and the `kit-ref-8` privacy checker to the six wrappers.
+
+## Update checks and watches
+
+- **First real family update check:** run `tools/update-check.py` from its
+  draft (from `add-update-check-tool`, 2026-12-22) and review the pending
+  candidates, including `rockylinux:9-ubi-init` `e24bdae399e3`,
+  `ubuntu:24.04` `541f4bc68ba6` and OpenCode `2.6.6`
+  ([Change `add-update-check-tool`](../../../docs/validation.md#change-add-update-check-tool-2026-12-22)).
+- **`tar@7.5.24` security watch:** `openspec-toolchain` 2.4.1 ships
+  `tar@7.5.24`; watch until an upstream `@fission-ai/openspec` release moves
+  to `skills >= 1.11.0` (`openspec-toolchain` `docs/validation.md`,
+  `hull-core` `docs/validation.md`, "Kit update check (2026-12-21)").
 
 ## Candidate changes
 
@@ -87,7 +129,8 @@ record.
 - **Low-priority polish deferred from `polish-align-wrapper-specs-followups`**:
   drop redundant `ENV EDITOR=nano` / `VISUAL=nano` lines from the four
   `Containerfile`s (`hull-core`, `hull-amber`, `hull-cobalt`, `hull-opal`) and
-  corresponding `AGENTS.md` sentences at the next routine image maintenance
+  the matching sentences in `hull-core/AGENTS.md` and `hull-amber/AGENTS.md`
+  (only those two carry the sentence) at the next routine image maintenance
   rebuild; review `hull-slate` `container-session` "Physical bind paths and
   integration boundaries" against the four storage classes (guest cache and
   scratch) and its generic "YOLO switch" title. Record:

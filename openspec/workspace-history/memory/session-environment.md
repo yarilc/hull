@@ -1,6 +1,6 @@
 # Session environment
 
-Updated: 2026-12-23
+Updated: 2026-12-27
 
 What an agent session inside a Hull wrapper looks like, and its traps.
 
@@ -18,27 +18,31 @@ What an agent session inside a Hull wrapper looks like, and its traps.
   execution.
   - How to apply: point `HULL_TEST_TMPDIR` at a new `0700` directory under
     `.scratch/<topic>/`. Do the same with `OPENSPEC_TOOLCHAIN_TEST_TMPDIR` in
-    `openspec-toolchain` and `DOCGEN_TEST_TMPDIR` in `docgen-toolchain`
-    (otherwise the three macOS machine-lease cases in
-    `tests/host/test_build_sh.py` skip).
+    `openspec-toolchain`, `DOCGEN_TEST_TMPDIR` in `docgen-toolchain` and
+    `BBRELAY_TOOLCHAIN_TEST_TMPDIR` in `bbrelay-toolchain` (otherwise the
+    three macOS machine-lease cases in `tests/host/test_build_sh.py` skip,
+    and the `bbrelay-toolchain` build and smoke tests skip without a private
+    trusted temporary directory).
   - On a `drvfs` workspace, use a new `0700` directory under
     `/hull-scratch/<topic>/` instead, and remove it afterwards. `drvfs` does
     not enforce file modes: every directory reads `0777`, so wrapper tests stop
     with `state directory must be private`.
 - Podman is a rootless TCP service (`CONTAINER_HOST=tcp://127.0.0.1:2375`),
-  with client 4.3.1 and server 6.2.0 on both hosts.
+  with client 4.3.1 and server 6.2.1 on both hosts.
   - Without unrestricted network access, pulls failed on the `aarch64` host,
     and the `localhost` registry refused connections. With unrestricted
     network access (2026-12-21), the `aarch64` host pulled public images
     including ShellCheck (`linux/amd64` under emulation) and `uv`. On the
     `x86_64` host the engine pulled the pinned ShellCheck image from
     `docker.io`.
-  - Check `podman images` for what is available. On 2026-12-17 (`aarch64`)
-    that was `localhost/docgen:1.0.0` (Python 3.12.3),
-    `localhost/al2023-systemd:1.0.0` (Python 3.9.25),
-    `localhost/powershell:1.0.0` (`arm64`) and a Rocky Linux 9 image. On
-    2026-12-18 (`x86_64`) it was the same without the PowerShell image, plus
-    the pulled ShellCheck image and images of unrelated projects.
+  - Check `podman images` for what is available. The local toolchain images
+    are `localhost/docgen:1.1.0` (Python 3.12.3),
+    `localhost/al2023-systemd:1.1.0` (Python 3.9.25) and
+    `localhost/powershell:1.1.0` (`arm64`). Historically, on 2026-12-17
+    (`aarch64`) the images were the `1.0.0` tags of those three and a Rocky
+    Linux 9 image; on 2026-12-18 (`x86_64`) they were the same without the
+    PowerShell image, plus the pulled ShellCheck image and images of unrelated
+    projects.
 - Use Podman for missing tools, and keep host absolute paths in bind mounts,
   because the host service resolves them. `/toolchains/toolchains.md` lists the
   installed toolchains.
@@ -55,7 +59,7 @@ What an agent session inside a Hull wrapper looks like, and its traps.
 
 - **Unix sockets:** on the `aarch64` host, `AF_UNIX` sockets are denied.
   - `tests.test_wrapper` `ProviderTests` fail on the session host and pass in
-    `localhost/docgen:1.0.0`. For `test_wrapper` and `test_setup_wrapper` there,
+    `localhost/docgen:1.1.0`. For `test_wrapper` and `test_setup_wrapper` there,
     use `--user 1000:1000`, `--network=none`, the workspace read-only and
     `HULL_TEST_TMPDIR` on a `0700` directory of the container's own storage.
   - For that directory, `--mount type=tmpfs,destination=/work,tmpfs-mode=0700,U=true`
@@ -151,7 +155,7 @@ What an agent session inside a Hull wrapper looks like, and its traps.
   the pinned ShellCheck image and runs on both hosts (on `aarch64` under
   `linux/amd64` emulation, confirmed on 2026-12-21); without network access,
   the pull fails unless the image is cached. For PSScriptAnalyzer, use
-  `localhost/powershell:1.0.0` with `--user 1000` where it exists (note that
+  `localhost/powershell:1.1.0` with `--user 1000` where it exists (note that
   `docgen-toolchain`'s `tests/windows/build_ps1_tests.ps1` also needs
   `python3` in the same environment, which that image omits). The `mcr`
   PowerShell images are `amd64` and hang under emulation.
@@ -159,7 +163,7 @@ What an agent session inside a Hull wrapper looks like, and its traps.
   `setpriv` to drop to a non-root user.
 - **PTY:** a `script -qec` PTY run of `openspec init` hangs waiting for input.
 - **macOS entry without a Mac:** mount a script that prints `Darwin` over
-  `/usr/bin/uname` in `localhost/docgen:1.0.0`, and the Bash entry runs
+  `/usr/bin/uname` in `localhost/docgen:1.1.0`, and the Bash entry runs
   `launcher/macos/entry.py`. It covers only what needs no Podman Machine, such
   as `--hull-help` and `--hull-version`. Record: "Published-release check on
   macOS (2026-12-21)".
@@ -186,9 +190,11 @@ What an agent session inside a Hull wrapper looks like, and its traps.
   release hosts: the standard OCI seccomp profile denies `AF_VSOCK` sockets
   with `EPERM`, even without the guard ("Windows Podman Machine `--guard`
   run (2026-12-23)"). `drop-unguarded-vsock-control` dropped that step in
-  `hull-core`.
-  - How to apply: in a wrapper, expect the same failure until it adopts the
-    next `hull-ref`; record it as caused by the engine's profile.
+  `hull-core`, and `hull-ref-23` carried it to all six wrappers, which
+  adopted it on 2026-12-24.
+  - How to apply: on a wrapper before `hull-ref-23`, expect the same failure
+    and record it as caused by the engine's profile; wrappers at `hull-ref-23`
+    or newer run the control without that step.
 - **`hull-core` guard fixture on `aarch64`:** since
   `host-runs-on-wsl-and-macos`, the fixture of
   `test_production_filter_and_landlock_on_real_rootless_kernel` follows the

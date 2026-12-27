@@ -1,6 +1,6 @@
 # Working practices
 
-Updated: 2026-12-26
+Updated: 2026-12-27
 
 How the user wants work done, beyond the "Family workspace" block of
 `AGENTS.md`.
@@ -73,7 +73,8 @@ How the user wants work done, beyond the "Family workspace" block of
     `SessionEngineTests`, the installed-qualification cases and
     `--setup-runtime` still stop at `newuidmap`.
 - **Workspace root:** never delete these items:
-  - `.claude/` and `.agents/`, which hold the OpenSpec skills;
+  - `.claude/`, `.agents/` and `.rovodev/`, which hold both the OpenSpec
+    skills and the `bbrelay-*` role skills;
   - `.hull-mirrors.json`, which the launcher reads to enable this workspace's
     npm mirror;
   - `.bbrelay/`, the bbrelay board used by a group of sessions;
@@ -147,11 +148,15 @@ These come in addition to `hull-core` `docs/propagation.md`.
   to `main`, then merge with `--no-ff`.
 - **Rendered docs:** a wrapper renders its docs with the renderer of its
   adopted tag: `render_docs.py --check --target ../<wrapper> --tag <tag>`.
+  `--tag <tag>` only sets the footer's tag string; `render_docs.py` reads
+  `docs/templates/` from `--templates` (the current checkout by default), so
+  checking an older tag requires templates from that tag.
 
 ## Toolchain kits
 
-- `tools/machine_lease.py` stays byte-identical in `al2023-systemd-toolchain`
-  and `docgen-toolchain`. Its style comes from docgen's `ruff format`: double
+- `tools/machine_lease.py` stays byte-identical in the three kits that carry
+  it: `al2023-systemd-toolchain`, `docgen-toolchain` and
+  `powershell-toolchain`. Its style comes from docgen's `ruff format`: double
   quotes, lines of at most 120 characters.
 - A smoke test run from a Git checkout never exercises the release archive.
   The release rules are in the `toolchain-releases` spec.
