@@ -58,11 +58,11 @@ file: write "a cheaper, faster model".
 
 ## 6. Commits
 
-- [ ] 6.1 Commit on `align-core-specs-and-docs`: the planning artifacts, then the edits of groups 2 to 5 in focused commits. Do not merge: the archiver merges. Verify that `git status --short` is empty and that `git diff --name-only main` lists only the files in proposal.md, "Impact", and the change directory.
+- [x] 6.1 Commit on `align-core-specs-and-docs`: the planning artifacts, then the edits of groups 2 to 5 in focused commits. Do not merge: the archiver merges. Verify that `git status --short` is empty and that `git diff --name-only main` lists only the files in proposal.md, "Impact", and the change directory.
 
 ## 7. Integration checks and record
 
-- [ ] 7.1 Run `python3 -I tools/select-tests.py main` and keep its full output with its `map sha256`. Verify that it names the two fixture help files under "Selects everything" (design D8). Run every unit, lint and check entry it prints, plus the checks below. Give each independent group a prepared script with its own scratch directory, `HULL_TEST_TMPDIR`, `timeout 590` and log under `.scratch/align-core-specs-and-docs/`, on a cheaper, faster model where subagents are available; run `test_launcher` alone and at most two containers at once; check every report against its log. The checks:
+- [x] 7.1 Run `python3 -I tools/select-tests.py main` and keep its full output with its `map sha256`. Verify that it names the two fixture help files under "Selects everything" (design D8). Run every unit, lint and check entry it prints, plus the checks below. Give each independent group a prepared script with its own scratch directory, `HULL_TEST_TMPDIR`, `timeout 590` and log under `.scratch/align-core-specs-and-docs/`, on a cheaper, faster model where subagents are available; run `test_launcher` alone and at most two containers at once; check every report against its log. The checks:
   - `python3 -B tools/parallel_tests.py`, the whole discovery, split into groups that fit the 10-minute limit (it includes `test_render_docs`, `test_areas`, `test_alignment`, `test_parity`, `test_propagate`, `test_mirror_validate` and `test_launcher`);
   - `bash tools/shellcheck.sh .`, `bash tools/powershell.sh .` and the Python 3.9 compile of the listed files in the Rocky 9 image;
   - `git diff --check main`, `python3 -I tools/render_docs.py --check`, `python3 -I tools/legacy-names.py`, `python3 -I tools/parity.py check block section`, `python3 -I -B .github/scripts/package_release.py --report-smoke` and the kit `actionlint` entry;
@@ -73,8 +73,8 @@ file: write "a cheaper, faster model".
   - `python3 -I .github/scripts/privacy.py check --ref align-core-specs-and-docs`.
 
   For each failure, run the same test on `main` in a disposable worktree under `.scratch/align-core-specs-and-docs/`. Fix a failure that `main` does not have; record one that `main` has as a baseline failure.
-- [ ] 7.2 Run the runner modes the selector printed, as the operator decided in 1.3, in full and at most two containers at once; record each mode that the session cannot run as unavailable, with its reason. Verify that every mode has a result or a reason.
-- [ ] 7.3 Add the section "Change `align-core-specs-and-docs` (<date>)" at the top of `docs/validation.md`. It holds the selector output with its `map sha256`, a results table for 7.1 and 7.2, the baseline comparison, the unavailable checks with their reasons, the note that this is shared work waiting for the session's `hull-ref-*` tag (design D7), and the follow-up after closure below as pending. Commit it on the branch. Verify that `git diff --check main`, `python3 -I tools/legacy-names.py` and `python3 -I .github/scripts/privacy.py check --ref align-core-specs-and-docs` exit 0, and that `git status --short` is empty.
+- [x] 7.2 Run the runner modes the selector printed, as the operator decided in 1.3, in full and at most two containers at once; record each mode that the session cannot run as unavailable, with its reason. Verify that every mode has a result or a reason.
+- [x] 7.3 Add the section "Change `align-core-specs-and-docs` (<date>)" at the top of `docs/validation.md`. It holds the selector output with its `map sha256`, a results table for 7.1 and 7.2, the baseline comparison, the unavailable checks with their reasons, the note that this is shared work waiting for the session's `hull-ref-*` tag (design D7), and the follow-up after closure below as pending. Commit it on the branch. Verify that `git diff --check main`, `python3 -I tools/legacy-names.py` and `python3 -I .github/scripts/privacy.py check --ref align-core-specs-and-docs` exit 0, and that `git status --short` is empty.
 
 ## Follow-up after closure
 

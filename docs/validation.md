@@ -1,5 +1,183 @@
 # Validation record
 
+## Change `align-core-specs-and-docs` (2026-12-27)
+
+Branch `align-core-specs-and-docs` from `main`
+`af15a2438a2f54ef771b7da888ee1479ef7a2af3`. No launcher, setup, proxy or guard
+behavior changed; the only code edits are `tools/render_docs.py` (the usage
+line and two rendered strings) and two tests. This is shared work waiting for
+the session's `hull-ref-*` tag (design D7); the tag creator adds the tag to
+this record after the pre-tag modes of
+`python3 -I tools/select-tests.py --tag hull-ref-23`.
+
+### Selector
+
+`python3 -I tools/select-tests.py main` printed:
+
+```text
+36 changed paths since main (working tree), tier default
+Images:
+  localhost/hull-core:latest
+  localhost/hull-core-guard-toolchain:development
+Prepare:
+  podman build --pull=never --tag localhost/hull-core-engine:latest launcher/engine
+Unit tests:
+  python3 -B tools/parallel_tests.py
+Lint:
+  bash tools/powershell.sh .
+  bash tools/shellcheck.sh .
+  compile with Python 3.9 (Rocky 9 image): tests/test_areas.py tests/test_propagate.py tools/render_docs.py
+Checks:
+  git diff --check
+  python3 -I tools/parity.py check block section
+  python3 -I tools/render_docs.py --check
+  python3 -I tools/legacy-names.py
+  python3 -I -B .github/scripts/package_release.py --report-smoke
+  podman run --rm -v "$PWD/toolchain-kit:$PWD/toolchain-kit:ro" -w "$PWD/toolchain-kit" docker.io/rhysd/actionlint:1.7.7 -no-color .github/workflows/ci.yml .github/workflows/release.yml
+  openspec validate align-core-specs-and-docs --strict
+  openspec validate family-alignment --strict --type spec
+  openspec validate mirror-validation --strict --type spec
+Runner modes:
+  bash tests/run-runtime.sh --setup
+  bash tests/run-runtime.sh --setup-runtime
+  bash tests/run-runtime.sh --qualification
+  bash tests/run-runtime.sh --wrapper
+  bash tests/run-runtime.sh
+  bash tests/run-runtime.sh --network-feasibility
+  bash tests/run-runtime.sh --network-policy
+  bash tests/run-runtime.sh --mux
+  bash tests/run-runtime.sh --guard
+  bash tests/run-runtime.sh --network
+Manual:
+  on a Windows host, from hull-core: .\tools\windows-validate.ps1 -Checkout <the Windows checkout>, on Windows PowerShell 5.1
+  copy the Darwin dispatch from the reference Bash entry into the wrapper Bash entry, then verify setup and launch on Apple Silicon with rootless libkrun using the docs/macos.md checklist
+Selects everything: tests/fixtures/agent/help/toolchain.txt (listed in "full")
+Selects everything: tests/fixtures/shell-agent/help/toolchain.txt (listed in "full")
+map sha256 cb047a9eefdcef2cdc775d60e9a3c0f0b225b730ad78e720bc8b85a438baa66b
+```
+
+### Results
+
+Prepared scripts ran the independent groups with separate scratch directories,
+`HULL_TEST_TMPDIR`, `timeout 590` and logs under
+`.scratch/align-core-specs-and-docs/`; the session host carried out the
+container checks serially. Every report was checked against its log.
+
+| Check | Result |
+| --- | --- |
+| Unit discovery, group A (`test_launcher` alone) | `Ran 176 tests in 176.710s with 4 workers`; `FAILED (failures=14, skipped=34)`; all 14 failures are baseline on `main` (below). |
+| Unit discovery, group B (`test_setup`, `test_setup_wrapper`, `test_setup_runtime`, `test_toolchains`, `test_qualification`, `test_guard`, `test_platform`, `test_image_pins`) | `Ran 352 tests in 63.264s with 4 workers`; `FAILED (failures=1, errors=18, skipped=35)`; every failure and error is baseline on `main` (below). |
+| Unit discovery, group C (`test_acl`, `test_dependency_mirror`, `test_engine`, `test_mirror_profiles`, `test_mux`, `test_netlog`, `test_network_feasibility`, `test_network_policy`, `test_network_runtime`, `test_runtime`, `test_session`, `test_tls_client_hello`, `test_tls_proxy`, `test_wrapper`) | `Ran 350 tests in 55.355s with 4 workers`; `OK (skipped=84)`; exit 0. |
+| Unit discovery, group D (`test_propagate`, `test_render_docs`, `test_areas`, `test_alignment`, `test_parity`, `test_legacy_names`, `test_adoption_run`, `test_release_run`, `test_parallel_tests`, `test_mirror_validate`) | `Ran 237 tests in 119.526s with 4 workers`; `FAILED (failures=1)`; the one failure is baseline on `main` (below). |
+| Unit discovery, group E (`test_agent_profile`, `test_cache`, `test_macos_launcher`, `test_powershell_tool`, `test_windows_bootstrap`, `test_windows_enter`, `test_update_check`, `test_kit_packaging`, `test_release_packaging`, `test_verify_published_release`, `test_privacy`) | `Ran 266 tests in 146.976s with 4 workers`; `FAILED (skipped=2, unfinished=1)`; the unfinished test is baseline on `main` (below); two skipped tests in `test_agent_profile.RealProfileTests` are the expected no-authentication-method skips. |
+| Discovery total | 44 modules, 1381 tests: 176 + 352 + 350 + 237 + 266. |
+| `bash tools/powershell.sh .` | Pass: PSScriptAnalyzer 1.25.0 no findings; shim tests `78 cases, 0 failed`; exit 0 (cached `localhost/powershell:1.1.0`). |
+| `bash tools/shellcheck.sh .` | Unavailable: pinned ShellCheck image `docker.io/koalaman/shellcheck@sha256:f619045892a01fc24fca1f0e496db18fc4f8db6f71bd691d3042ad33bfac6514` is absent (`podman image exists` exit 1); podman could not copy it because registry DNS resolution failed (`Temporary failure in name resolution`), exit 125. |
+| Python 3.9 compile (Rocky 9 image `459155a169a0`, `--network=none --read-only`) | `COMPILE_OK 3` for `tests/test_areas.py`, `tests/test_propagate.py`, `tools/render_docs.py`; exit 0. |
+| Kit `actionlint` (`docker.io/rhysd/actionlint:1.7.7`) | Unavailable: image absent (`podman image exists` exit 1); podman failed with `Temporary failure in name resolution`, exit 125. |
+| `git diff --check main` | Exit 0, no output. |
+| `python3 -I tools/render_docs.py --check` | Exit 0. |
+| `python3 -I tools/legacy-names.py` | Exit 0, no output. |
+| `python3 -I tools/parity.py check block section` | `block: aligned`, `section: aligned`, `claude: aligned`; exit 0. |
+| `python3 -I tools/parity.py check` | `table: aligned`, `block: aligned`, `section: aligned`, `specs: aligned`, `claude: aligned`; exit 0. |
+| `python3 -I tools/update-check.py inventory` | Exit 0; `Inventory gaps` and `Copies that differ` sections empty. |
+| `python3 -I -B .github/scripts/package_release.py --report-smoke` | Exit 0; `note: release-smoke.json does not confirm v1.2.0: x86_64: run at 83c57eb5158f predates changes to .github/scripts/package_release.py, .github/scripts/privacy.py, AGENTS.md, CHANGELOG.md, README.md \| aarch64: run at 83c57eb5158f predates changes to .github/scripts/package_release.py, .github/scripts/privacy.py, AGENTS.md, CHANGELOG.md, README.md`. |
+| `openspec validate align-core-specs-and-docs --strict` | `Change 'align-core-specs-and-docs' is valid`; exit 0, no warnings. |
+| `openspec validate family-alignment --strict --type spec` | `Specification 'family-alignment' is valid`; exit 0, no warnings. |
+| `openspec validate mirror-validation --strict --type spec` | `Specification 'mirror-validation' is valid`; exit 0, no warnings. |
+| Link checker of task 1.2 on the 11 hand-written documents | `checked 63 links in 11 files; broken 0`; exit 0. |
+| `python3 -I .github/scripts/privacy.py check --ref align-core-specs-and-docs` | Exit 0, no output. |
+| Commit hygiene and scope | `git status --short` empty; `git diff --name-only main` lists only the files of proposal.md "Impact" and the change directory. |
+
+### Baseline comparison
+
+Every failure and the unfinished test were reproduced on a disposable `main`
+`af15a24` worktree with the same scratch layout and environment:
+
+- `test_launcher` on `main`: `Ran 176 tests in 123.044s with 4 workers`;
+  `FAILED (failures=14, skipped=34)`, the same 14 failures and 34 skips.
+  - The two process-rlimit failures (`test_process_rlimit_step_wraps_the_agent_program_and_the_proxy`;
+    `test_process_rlimit_step_wraps_the_entry_program` in both layouts) fail
+    because the rootless session engine does not delegate the `pids` cgroup
+    controller (`cgroup controller pids is not delegated to the rootless
+    engine`).
+  - `test_selinux_launch_labels_only_the_directories_it_creates` in both
+    layouts fails because the toolchain library has no container label on this
+    SELinux host.
+  - The remaining failures (`test_provider_session_starts_and_stops_the_proxy_with_the_selected_credential`,
+    `test_selinux_launch_labels_its_session_directory_before_any_session_file`,
+    `test_trusted_mirror_cache_wiring_readonly_selinux_and_agent_isolation`,
+    `test_explicit_mirror_uses_restricted_entry_with_the_connect_frontend`,
+    `test_project_acls_are_announced_and_snapshotted_at_launch`,
+    `test_netlog_selects_running_or_retained_sessions_and_follow_stops_at_session_end`,
+    `test_traffic_log_is_retained_rotated_and_shown_after_shutdown` and
+    `test_traffic_log_retention_failure_keeps_the_exit_status` for statuses
+    '0' and '7') fail because the session denies `AF_UNIX` sockets
+    (`PermissionError: [Errno 1] Operation not permitted`) while starting the
+    fixture proxy.
+- `test_setup` and `test_qualification` on `main`: `Ran 197 tests in 31.169s
+  with 4 workers`; `FAILED (failures=1, errors=18, skipped=8)`, the same test
+  IDs and subtests as group B: `test_setup.SetupTests.test_selinux_smoke_labels_only_its_disposable_workspace`
+  (selinux=True), `test_legacy_dispatcher_fails_closed_until_atomically_upgraded`
+  and `test_unrelated_command_and_interrupted_update_leave_previous_release`
+  (`OSError: [Errno 9] Bad file descriptor`), `test_socket_validation_rejects_rootful_and_cr_responses`
+  (`AF_UNIX` denied), and the seven `test_qualification.QualificationContracts`
+  Unix-fixture cases (`test_concurrent_cases_keep_separate_unix_fixtures`,
+  `test_late_socket_is_published_only_after_listen_and_cleans_up_on_error`,
+  `test_unix_controls_require_exact_fixture_evidence`,
+  `test_unix_controls_use_a_confined_fixture_in_every_mode`,
+  `test_unix_fixture_reports_only_exact_positive_payloads`,
+  `test_unix_fixture_removal_defers_to_the_owned_cleanup` and
+  `test_unix_fixture_paths_must_be_caller_owned_sockets`, all from `AF_UNIX`
+  denial).
+- `test_mirror_validate` on `main`: `Ran 7 tests in 0.521s with 4 workers`;
+  `FAILED (failures=1)`, the same `test_reference_shell_passes_with_isolated_library_and_adaptive_nested_skip`
+  failure because the session `XDG_DATA_HOME` differs from the test's `HOME`.
+  With `env -u XDG_DATA_HOME`, the same module passed on this branch: `Ran 7
+  tests in 0.486s with 4 workers`, `OK`, exit 0.
+- `test_macos_launcher.MacOSLauncherTests.test_guest_consume_admits_virtiofs_host_state_and_rejects_control_or_sibling_overlaps`
+  on both branch and `main`: `Ran 0 tests`, `FAILED (unfinished=1)`,
+  `ModuleNotFoundError: No module named 'policy'` while importing the fixture
+  copy.
+
+No failure caused by this change was found.
+
+### Runner modes and unavailable checks
+
+Operator decision from task 1.3 (2026-12-27): the session engine has no
+`localhost/hull-core:latest`, `localhost/hull-core-guard-toolchain:development`
+or `localhost/hull-core-engine:latest` (`podman image exists` exit 1 for each;
+`podman` registry lookup fails with `Temporary failure in name resolution`).
+The operator chose to record all image-dependent runner modes as unavailable
+in this session and defer them to the next product release's WSL and macOS
+Podman Machine host runs, rather than opening an unrestricted session to build
+images.
+
+| Runner mode or manual step | Result |
+| --- | --- |
+| `bash tests/run-runtime.sh --setup` | Unavailable: missing `localhost/hull-core:latest` and `localhost/hull-core-guard-toolchain:development`; operator decision above. |
+| `bash tests/run-runtime.sh --setup-runtime` | Unavailable: missing session runtime, guard-toolchain and engine images; operator decision above. |
+| `bash tests/run-runtime.sh --qualification` | Unavailable: missing session runtime, guard-toolchain and engine images; operator decision above. |
+| `bash tests/run-runtime.sh --wrapper` | Unavailable: missing session runtime and guard-toolchain images; operator decision above. |
+| `bash tests/run-runtime.sh` | Unavailable: missing session runtime and guard-toolchain images; operator decision above. |
+| `bash tests/run-runtime.sh --network-feasibility` | Unavailable: missing session runtime and guard-toolchain images; operator decision above. |
+| `bash tests/run-runtime.sh --network-policy` | Unavailable: missing session runtime and guard-toolchain images; operator decision above. |
+| `bash tests/run-runtime.sh --mux` | Unavailable: missing session runtime and guard-toolchain images; operator decision above. |
+| `bash tests/run-runtime.sh --guard` | Unavailable: missing `localhost/hull-core-guard-toolchain:development` and session runtime image; operator decision above. |
+| `bash tests/run-runtime.sh --network` | Unavailable: missing session runtime, guard-toolchain and engine images; operator decision above. |
+| `tools/windows-validate.ps1` on Windows PowerShell 5.1 | Unavailable: no Windows host in this session; promoted to follow-up after closure. |
+| Apple Silicon checklist (`docs/macos.md#verification-checklist`) | Unavailable: no Apple Silicon host in this session; promoted to follow-up after closure. |
+| `bash tools/shellcheck.sh .` | Unavailable: pinned ShellCheck image absent and registry DNS resolution fails; see Results. |
+| Kit `actionlint` | Unavailable: pinned actionlint image absent and registry DNS resolution fails; see Results. |
+
+### Follow-up after closure
+
+- The runner modes recorded unavailable above, on WSL and on the macOS Podman
+  Machine, with the next product release's host runs.
+- `tools/windows-validate.ps1` on Windows PowerShell 5.1, for the edited
+  `tools/mirror-validate.ps1`.
+- The Apple Silicon checklist of `docs/macos.md`.
+
 ## Workspace hygiene and shared memory sync (2026-12-27)
 
 Maintenance update on branch `sync-workspace-hygiene-and-memory` from `main`
