@@ -1,5 +1,115 @@
 # Validation record
 
+## Change `preserve-login-shell-path` (2026-12-27)
+
+The change makes login shells in the runtime image keep an absolute session
+`PATH`, adds the build-time check and pin tests, and extends the shared
+toolchain runtime case. This is shared work waiting for the next `hull-ref-*`
+tag; no wrapper, tag, spec sync or merge is part of this session. It ran on
+Linux `aarch64`, UID 501, on a `virtiofs` workspace with the TCP session engine
+(Podman client 4.3.1, server 6.2.1), in an `unrestricted` session the operator
+approved (Option A). Subagents on a cheaper, faster model ran the four unit
+groups; every report was checked against its log.
+
+### Selector output
+
+```text
+9 changed paths since main (working tree), tier default
+Images:
+  localhost/hull-core:latest
+Unit tests:
+  python3 -B tools/parallel_tests.py test_alignment test_image_pins test_launcher test_macos_launcher test_release_packaging test_runtime test_setup test_update_check test_verify_published_release
+Lint:
+  compile with Python 3.9 (Rocky 9 image): tests/common_runtime_cases.py tests/test_image_pins.py
+Checks:
+  git diff --check
+  python3 -I tools/legacy-names.py
+  openspec validate preserve-login-shell-path --strict
+Runner modes:
+  bash tests/run-runtime.sh --wrapper
+  bash tests/run-runtime.sh
+map sha256 cb047a9eefdcef2cdc775d60e9a3c0f0b225b730ad78e720bc8b85a438baa66b
+```
+
+### Results
+
+| Task | Result |
+| --- | --- |
+| 1.2 Engine and base | `podman image exists localhost/hull-core:latest` exited 1 before the first build; `podman pull` of the pinned base exited 0 (`logs/task-1.2-engine-unrestricted.log`). The earlier restricted session's pull failed; the operator approved the unrestricted session (Option A). |
+| 2.2 Unedited build and red run | Unedited image `localhost/hull-core:latest` built as `b3fcf18a324a7080516cb9403ea191376acdc8cfe2df05389682b63def20753e` with `build-inputs-hash=f584715399388308749fd4f4a22513f086d3a741b538322b177f66647356d5e5` (`logs/task-2.2-build-unedited.log`). The case failed at the login-shell script assertion (`FAILED (failures=1)`; the first script's assertions including `toolchains-ok` had passed, and no `login-shells-ok` appeared), at most 2 containers (the runner and one session) (`logs/task-2.2-red-run.log`). |
+| 3.1 Pin tests red | `test_image_pins` before the `Containerfile` edit: 14 tests, 3 failures from the new recipe tests naming the missing `/etc/profile` sed edit; the profile sha256 test and every existing test passed (`logs/task-3.1-image-pins-red.log`). |
+| 3.2 Edit and pin tests green | `Containerfile` gained the comment sentence and the design D3 sed edit and build-time check; `test_image_pins` passed 14 tests, and verbose output showed `test_login_path_edit_behaves_under_sh_and_bash ... ok` (`logs/task-3.2-image-pins-green.log`). |
+| 3.3 Profile and step check | Scratch check `.scratch/preserve-login-shell-path/profile-check/check.sh` passed (`profile-check/profile-check.log`): Spike 3 values matched in `/bin/sh` and `/bin/bash` (absolute `PATH` kept; relative, empty entry, trailing colon, empty and unset `PATH` cases; marker ran); joined step passed `sh -n` and `bash -n`; the step copy exited 0 on Debian's profile and 1 with the check message on the four changed profiles. |
+| 3.4 Image builds and base profile | Pinned base `/etc/profile` sha256 `75656c9c0f960573c7530d29286d273f6cef68d9b17cfeb0d74c712860d56b74` (`logs/task-3.4-base-profile.log`). Edited image `localhost/hull-core:latest` built as `f287597e67a0df5b6e7d4681d66c096f1d588dcbc67890f8cf0b7bdf95d18dfd` with label `3aff025297ae469b784dcba07716a604c6fc1a93f343838e330295e6d66befd8` (`logs/task-3.4-build-edited.log`); its `/etc/profile` holds the `case` guard (`logs/task-3.4-image-profile.log`). The scratch negative recipe failed at the build check with `login shells do not keep the session PATH; review the base image's /etc/profile`, exited 1, and left no `localhost/hull-core-negative-login-path:latest` image (`logs/task-3.4-build-negative.log`). |
+| 3.5 Green run | The case passed: 1 test, OK, exit 0, at most 2 containers (the runner and one session) (`logs/task-3.5-green-run.log`); its success asserts both `toolchains-ok` and `login-shells-ok`. |
+| 3.6 Changelog and commit | `CHANGELOG.md` `[Unreleased]` Fixed entry added; `python3 -I tools/legacy-names.py` and `git diff --check` exited 0; commit "Keep the session PATH in login shells". |
+| 4.1 Unit, lint and host checks | Every selected entry ran; three of the four unit groups have baseline failures on `main`, recorded below; Python 3.9 compilation and all host checks passed (`logs/task-4.1-selector.log`, `logs/lint-py39.log`, `logs/host-checks.log`). |
+| 4.2 Runner modes | `--wrapper`: 183 tests, 2 baseline SELinux failures, 1 skipped, maximum 1 container (`logs/task-4.2-wrapper-mode.log`). Default mode: 22-case selection OK (1 skipped), maximum 2 containers (`logs/task-4.2-default-mode-selection.log`); green run of 3.5 reused for `test_toolchain_library_sources_environment_and_read_only_mount`; full mode unavailable (see below). |
+
+### 4.1 Checks and baseline comparison
+
+| Group | Result |
+| --- | --- |
+| `test_launcher` alone | 176 tests in 147.844 s with 4 workers, `FAILED (failures=4, skipped=1)` (`logs/u-launcher.log`). Failures: both layouts of `test_process_rlimit_step_wraps_the_entry_program` and `test_selinux_launch_labels_only_the_directories_it_creates`. The same run on `main` (`2d5520f`) in a disposable worktree gave the same 4 failures and 1 skip in 116.068 s (`logs/baseline-launcher.log`). |
+| `test_setup` | 135 tests in 29.086 s, `FAILED (failures=1, errors=2)` (`logs/u-setup.log`): `OSError: [Errno 9] Bad file descriptor` errors in `test_legacy_dispatcher_fails_closed_until_atomically_upgraded` and `test_unrelated_command_and_interrupted_update_leave_previous_release`, and the `selinux=True` failure of `test_selinux_smoke_labels_only_its_disposable_workspace`. The same run on `main` gave the same three results in 135 tests (`logs/baseline-setup.log`). |
+| `test_alignment test_image_pins test_runtime` | 107 tests in 19.464 s with 4 workers, `OK (skipped=38)` (`logs/u-s3.log`). |
+| `test_macos_launcher test_release_packaging test_update_check test_verify_published_release` | 134 tests in 97.540 s with 4 workers, `FAILED (unfinished=1)` (`logs/u-s4.log`): `test_guest_consume_admits_virtiofs_host_state_and_rejects_control_or_sibling_overlaps` ended with `ModuleNotFoundError: No module named 'policy'`. The prepared script `.scratch/preserve-login-shell-path/scripts/baseline-macos.sh` ran `test_macos_launcher` in a disposable worktree at `main` `2d5520fa4b677614de862cf7eeb856b28256232d` and gave the same unfinished test: 39 tests in 6.008 s, `FAILED (unfinished=1)` (`logs/baseline-macos-prepared.log`). |
+| Python 3.9 compilation | `tests/common_runtime_cases.py` and `tests/test_image_pins.py` compiled in `localhost/al2023-systemd:1.1.0` (`--network=none`, read-only) and printed `COMPILE_OK 2` (`logs/lint-py39.log`). |
+| Host checks | `git diff --check`, `python3 -I tools/legacy-names.py`, `openspec validate preserve-login-shell-path --strict` and `python3 -I .github/scripts/privacy.py check --ref HEAD` exited 0 (`logs/host-checks.log`). |
+
+The workspace traps applied: a `PATH` without `/usr/local/bin`; each unit
+group had its own 0700 `HULL_TEST_TMPDIR` under
+`.scratch/preserve-login-shell-path/` and its own prepared script;
+`test_launcher` used a native `/hull-scratch/preserve-login-shell-path/`
+`TMPDIR`; `timeout 590` bounded each run. The baseline worktree was
+`.scratch/preserve-login-shell-path/main-wt` at `main` `2d5520f`.
+
+No checks shared the session container engine in parallel: the Python 3.9
+compile container finished before the host unit groups started, and all image
+builds and runner modes ran serially, keeping peak concurrency at most 2
+containers.
+
+### 4.2 Runner modes
+
+Both modes ran through the scratch copy of `tests/run-runtime.sh` with
+`--userns=keep-id --user 1000:1000` and `project_root` set to the checkout,
+against the edited image of task 3.4.
+
+- `bash tests/run-runtime.sh --wrapper`: 183 tests in 135.604 s, 2 failures
+  (the `isolated` and `shared` layouts of
+  `test_selinux_launch_labels_only_the_directories_it_creates`), 1 skipped,
+  maximum 1 container (`logs/task-4.2-wrapper-mode.log`). The same case on
+  `main` in the same runner copy failed the same 2 subtests
+  (`logs/baseline-wrapper-selinux.log`); recorded as baseline failures.
+- `bash tests/run-runtime.sh`: the full default mode was unavailable in one
+  process because five `CommonRuntimeTests` cases need three containers at
+  once (`test_process_rlimit_counts_per_container`,
+  `test_exit_code_and_concurrent_sessions`,
+  `test_bounded_signal_shutdown_preserves_other_session`,
+  `test_concurrent_reservation_with_stopped_container` and
+  `test_containerized_caller_with_remapped_socket`) and the ten
+  `SessionEngineTests` cases cannot start a nested rootless engine in this
+  session (`newuidmap`). The remaining 22-case selection (the three
+  `RuntimeTests` cases and 19 `CommonRuntimeTests` cases) passed in 30.277 s,
+  `OK (skipped=1)`, maximum 2 containers
+  (`logs/task-4.2-default-mode-selection.log`). The green run of task 3.5 is
+  reused for `test_toolchain_library_sources_environment_and_read_only_mount`.
+  The full default mode and the unavailable cases move to the follow-up.
+
+### Unavailable checks and follow-up
+
+- The full default runner mode in one process is unavailable in this session
+  for the three-container cases and the nested session engine named above.
+- **Pending follow-up after closure:** full default and `--wrapper` modes on
+  WSL and on the macOS Podman Machine in the next product release's host
+  runs; each wrapper's adoption of the reference tag that carries this change
+  (`hull-amber`, `hull-cobalt`, `hull-jade`, `hull-opal`, `hull-quartz`,
+  `hull-slate`), applying design D3 and D4 to its own `Containerfile` and
+  `tests/test_image_pins.py` and transcribing the `runtime-image` requirement;
+  after the `hull-jade` adoption, checks that `bbrelay --version` and
+  `hull-fetch` resolve through `/bin/sh -lc`; and operators rebuilding runtime
+  images through setup or `--hull-build` under maintenance.
+
 ## Family update check (2026-12-27)
 
 **Family update check.** Check time `2026-12-27T16:20Z`; the GitHub recheck of

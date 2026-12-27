@@ -508,6 +508,22 @@ echo toolchains-ok
 ''')
         self.assert_success(result)
         self.assertIn('toolchains-ok', result.stdout)
+        result = self.shell('''test "$(/bin/sh -lc 'printf %s "$PATH"')" = "$PATH"
+test "$(/bin/bash -lc 'printf %s "$PATH"')" = "$PATH"
+test "$(/bin/sh -lc 'hello a')" = hello-a
+test "$(/bin/bash -lc 'hello a')" = hello-a
+test "$(/bin/sh -lc 'command -v node')" = /usr/local/bin/node
+test "$(/bin/bash -lc 'command -v python3')" = /usr/bin/python3
+for login_shell in /bin/sh /bin/bash; do
+  for start_path in '' /usr/bin:/bin:.; do
+    test "$(env PATH="$start_path" "$login_shell" -lc 'printf %s "$PATH"' 2>/dev/null)" = /usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games
+  done
+  test "$(env -u PATH "$login_shell" -lc 'command -v python3')" = /usr/bin/python3
+done
+echo login-shells-ok
+''')
+        self.assert_success(result)
+        self.assertIn('login-shells-ok', result.stdout)
         self.assert_success(self.toolchain('remove', 'imgtool'))
         self.assertFalse((library / 'imgtool').exists())
 

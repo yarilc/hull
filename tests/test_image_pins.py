@@ -1,8 +1,14 @@
 """Credential-free checks that the reference image inputs are pinned (B05)."""
 import ast
 import fnmatch
+import hashlib
+import os
 from pathlib import Path
 import re
+import shlex
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -106,6 +112,102 @@ def workdir_violations(recipe):
     return found
 
 
+DEBIAN_PROFILE = r'''# /etc/profile: system-wide .profile file for the Bourne shell (sh(1))
+# and Bourne compatible shells (bash(1), ksh(1), ash(1), ...).
+
+if [ "$(id -u)" -eq 0 ]; then
+  PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+else
+  PATH="/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games"
+fi
+export PATH
+
+if [ "${PS1-}" ]; then
+  if [ "${BASH-}" ] && [ "$BASH" != "/bin/sh" ]; then
+    # The file bash.bashrc already sets the default PS1.
+    # PS1='\h:\w\$ '
+    if [ -f /etc/bash.bashrc ]; then
+      . /etc/bash.bashrc
+    fi
+  else
+    if [ "$(id -u)" -eq 0 ]; then
+      PS1='# '
+    else
+      PS1='$ '
+    fi
+  fi
+fi
+
+if [ -d /etc/profile.d ]; then
+  for i in /etc/profile.d/*.sh; do
+    if [ -r $i ]; then
+      . $i
+    fi
+  done
+  unset i
+fi
+'''
+SED_IF = r'''s|^if \[ "$(id -u)" -eq 0 ]; then$|# Keep an inherited PATH whose entries are all absolute.\ncase ":${PATH-}:" in *:[!/]*)\n&|'''
+SED_EXPORT = r'''s|^export PATH$|;; esac\n&|'''
+SED_EXPRESSIONS = (SED_IF, SED_EXPORT)
+PATH_PROBE_ABSOLUTE = '''[ "$(env PATH=/hull-path-probe:/usr/bin:/bin "$login_shell" -lc 'printf %s "$PATH"')" = /hull-path-probe:/usr/bin:/bin ]'''
+PATH_PROBE_RELATIVE = '''[ "$(env PATH=/usr/bin:/bin:. "$login_shell" -lc 'printf %s "$PATH"')" = /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ]'''
+SED_EDIT = re.compile(r"sed -i\s+((?:-e\s+'[^']*'\s*)+)/etc/profile")
+LOGIN_PATH_LOOP = re.compile(r'for login_shell in ([^;\n]+); do(.*?)\bdone\b', re.DOTALL)
+
+
+def sed_expressions(recipe):
+    """Return the -e expressions of the recipe's /etc/profile sed edit."""
+    match = SED_EDIT.search(recipe.replace('\\\n', ' '))
+    return None if match is None else re.findall(r"-e\s+'([^']*)'", match.group(1))
+
+
+def login_path_violations(recipe):
+    """Return violations of the login-shell PATH rule and its build-time check."""
+    text = recipe.replace('\\\n', ' ')
+    found = []
+    steps = list(re.finditer(r'(?m)^RUN\b.*$', text))
+    package = next((step for step in steps if 'apt-get' in step.group() and 'install' in step.group()), None)
+
+    def in_package(match):
+        return package is not None and package.start() <= match.start() < package.end()
+
+    edits = list(SED_EDIT.finditer(text))
+    edit_position = None
+    if not edits:
+        found.append('no sed -i edit of /etc/profile')
+    else:
+        inside = [match for match in edits if in_package(match)]
+        edit = (inside or edits)[0]
+        edit_position = edit.start()
+        if not inside:
+            found.append('the /etc/profile edit is outside the package step')
+        expressions = re.findall(r"-e\s+'([^']*)'", edit.group(1))
+        if expressions != list(SED_EXPRESSIONS):
+            found.append('the /etc/profile sed edit differs from the expected expressions')
+
+    loops = list(LOGIN_PATH_LOOP.finditer(text))
+    if not loops:
+        found.append('no login-shell check loop')
+    else:
+        inside = [match for match in loops if in_package(match)]
+        loop = (inside or loops)[0]
+        if not inside:
+            found.append('the login-shell check is outside the package step')
+        if edit_position is not None and loop.start() < edit_position:
+            found.append('the login-shell check runs before the /etc/profile edit')
+        names = loop.group(1).split()
+        if '/bin/sh' not in names or '/bin/bash' not in names:
+            found.append('the login-shell check loop does not cover both /bin/sh and /bin/bash')
+        if PATH_PROBE_ABSOLUTE not in loop.group(2):
+            found.append('the login-shell check lacks the absolute PATH probe')
+        if PATH_PROBE_RELATIVE not in loop.group(2):
+            found.append('the login-shell check lacks the relative PATH probe')
+        if 'exit 1' not in loop.group(2):
+            found.append('the login-shell check lacks the failing exit 1')
+    return found
+
+
 class ImagePinTests(unittest.TestCase):
     def setUp(self):
         self.recipe = (ROOT / 'Containerfile').read_text()
@@ -141,6 +243,130 @@ class ImagePinTests(unittest.TestCase):
         message = violations(cases['pinned openspec'])
         self.assertTrue(any('OpenSpec' in item for item in message), message)
         self.assertTrue(any('npm package' in item for item in violations(cases['npm package'])))
+
+    def test_shipped_recipe_keeps_login_shell_path(self):
+        self.assertEqual(login_path_violations(self.recipe), [])
+
+    def test_login_path_recipes_are_rejected(self):
+        recipe = self.recipe
+        self.assertIsNotNone(SED_EDIT.search(recipe.replace('\\\n', ' ')),
+                             'the shipped recipe lacks the /etc/profile sed edit')
+        edit_start = recipe.index("    && sed -i -e '")
+        edit_end = recipe.index('/etc/profile \\\n', edit_start) + len('/etc/profile \\\n')
+        edit_block = recipe[edit_start:edit_end]
+        loop_start = recipe.index('    && for login_shell in ')
+        loop_end = recipe.index('    done \\\n', loop_start) + len('    done \\\n')
+        loop_block = recipe[loop_start:loop_end]
+        relative_line = next(line for line in loop_block.splitlines(keepends=True)
+                             if 'PATH=/usr/bin:/bin:.' in line)
+        cases = {
+            'edit removed': (
+                recipe.replace(edit_block, ''),
+                'no sed -i edit of /etc/profile',
+            ),
+            'guard replaced by emptiness': (
+                recipe.replace('case ":${PATH-}:" in *:[!/]*)', 'if [ -z "${PATH:-}" ]; then', 1),
+                'sed edit differs from the expected expressions',
+            ),
+            'anchor changed': (
+                recipe.replace('s|^export PATH$|', 's|^export PATH |', 1),
+                'sed edit differs from the expected expressions',
+            ),
+            'check removed': (
+                recipe.replace(loop_block, ''),
+                'no login-shell check loop',
+            ),
+            '/bin/bash dropped': (
+                recipe.replace(loop_block, loop_block.replace('/bin/sh /bin/bash', '/bin/sh'), 1),
+                'does not cover both /bin/sh and /bin/bash',
+            ),
+            'relative probe dropped': (
+                recipe.replace(loop_block, loop_block.replace(relative_line, ''), 1),
+                'lacks the relative PATH probe',
+            ),
+            'exit 1 replaced by true': (
+                recipe.replace(loop_block, loop_block.replace('exit 1;', 'true;'), 1),
+                'lacks the failing exit 1',
+            ),
+        }
+        for name, (mutated, message) in cases.items():
+            with self.subTest(name=name):
+                self.assertNotEqual(mutated, recipe)
+                violations = login_path_violations(mutated)
+                self.assertTrue(any(message in item for item in violations), (message, violations))
+
+    def test_debian_profile_is_bookworm_profile(self):
+        self.assertEqual(hashlib.sha256(DEBIAN_PROFILE.encode()).hexdigest(),
+                         '75656c9c0f960573c7530d29286d273f6cef68d9b17cfeb0d74c712860d56b74')
+
+    def test_login_path_edit_behaves_under_sh_and_bash(self):
+        sed = shutil.which('sed')
+        if sed is None or 'GNU sed' not in subprocess.run(
+                [sed, '--version'], capture_output=True, text=True).stdout:
+            self.skipTest('GNU sed is required')
+        for shell in ('/bin/sh', '/bin/bash'):
+            if not os.access(shell, os.X_OK):
+                self.skipTest(shell + ' is required')
+        expressions = sed_expressions(self.recipe)
+        if not expressions:
+            self.fail('the shipped recipe lacks the /etc/profile sed edit')
+        root_default = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
+        nonroot_default = '/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games'
+        test_default = root_default if os.geteuid() == 0 else nonroot_default
+        absolute = '/probe/bin:/usr/local/bin:/usr/bin:/bin'
+        relative_paths = ('/usr/bin:/bin:.', '/usr/bin::/bin', '/usr/bin:/bin:', 'rel/bin:/usr/bin:/bin')
+        parent = os.environ.get('HULL_TEST_TMPDIR')
+        with tempfile.TemporaryDirectory(prefix='login-profile-', dir=parent) as temporary:
+            root = Path(temporary).resolve()
+            profile_d = root / 'profile.d'
+            profile_d.mkdir()
+            (profile_d / 'marker.sh').write_text('MARKER_RAN=ran\n')
+
+            def profile_file(name, edited):
+                path = root / name
+                path.write_text(DEBIAN_PROFILE.replace('/etc/profile.d', str(profile_d)))
+                if edited:
+                    command = [sed, '-i']
+                    for expression in expressions:
+                        command.extend(['-e', expression])
+                    command.append(str(path))
+                    result = subprocess.run(command, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                return path
+
+            edited = profile_file('profile-edited', True)
+            unedited = profile_file('profile-unedited', False)
+
+            def probe(shell, path, start, profile):
+                environment = {'LC_ALL': 'C'}
+                if start is not None:
+                    environment['PATH'] = start
+                command = ('. ' + shlex.quote(str(profile))
+                           + '; printf "%s|%s\\n" "${PATH-}" "${MARKER_RAN-}"')
+                result = subprocess.run([shell, '-c', command], env=environment,
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, (shell, path, result.stderr))
+                value, marker = result.stdout.rstrip('\n').split('|', 1)
+                self.assertEqual(marker, 'ran', (shell, path, result.stderr))
+                return value
+
+            for shell in ('/bin/sh', '/bin/bash'):
+                with self.subTest(shell=shell, path='absolute'):
+                    self.assertEqual(probe(shell, 'absolute', absolute, edited), absolute)
+                for start in relative_paths:
+                    with self.subTest(shell=shell, path=start):
+                        self.assertEqual(probe(shell, start, start, edited), test_default)
+                with self.subTest(shell=shell, path='empty'):
+                    self.assertEqual(probe(shell, 'empty', '', edited), nonroot_default)
+                with self.subTest(shell=shell, path='unset'):
+                    value = probe(shell, 'unset', None, edited)
+                    self.assertTrue(value)
+                    self.assertTrue(all(part.startswith('/') for part in value.split(':')), value)
+                with self.subTest(shell=shell, defect='unedited'):
+                    self.assertEqual(probe(shell, 'unedited', absolute, unedited), test_default)
+                with self.subTest(shell=shell, syntax='check'):
+                    result = subprocess.run([shell, '-n', str(edited)], capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_workdir_exists_in_the_image(self):
         self.assertEqual(workdir_violations(self.recipe), [])
