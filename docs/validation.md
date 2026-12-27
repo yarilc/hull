@@ -1,5 +1,32 @@
 # Validation record
 
+## Audit remediation closure and shared memory sync (2026-12-27)
+
+**Maintenance update.** Branch `sync-final-memory-after-remediation` from
+`main` `53d8de6` (`53d8de659612bf162821194597ab8191360de216`). No OpenSpec
+change. The 2026-12-27 audit remediation is closed across all 19 workspace
+repositories (`hull-core`, the six wrappers, `bbrelay`, `bbrelay-toolchain`,
+the five archive/OCI kits and the five image/OpenSpec kits): each was
+verified, OpenSpec changes were archived, and the `--no-ff` merges landed on
+local `main`; the local feature branches are kept locally until the user
+pushes them and hosted CI confirms them. The full commit map and follow-ups
+are in `openspec/workspace-history/memory/`.
+
+This sync updates `openspec/workspace-history/memory/status.md`,
+`open-items.md` and `session-environment.md`; the index entries in
+`openspec/workspace-history/memory/README.md` remain accurate.
+
+| Check | Result |
+| --- | --- |
+| `python3 -I tools/parity.py check` | Passed: `table`, `block`, `section`, `specs` and `claude` aligned. |
+| `python3 -I tools/update-check.py inventory` | Passed: exit 0, `Inventory gaps` and `Copies that differ` empty. |
+| `openspec validate --all --strict` in all 19 repositories | 0 errors and 0 active changes in all 19 repositories. The 12 non-product repositories pass with 0 warnings; `hull-core` (26) and the six wrappers (28 each) retain only their pre-existing `>500`-character requirement warnings unchanged from `main`, so strict exits 1 there. |
+| `git diff --check main..HEAD` | Passed: exit 0. |
+| Markdown relative links and anchors and GFM table cells on edited memory files and the new validation record | Passed: 0 problems on `status.md`, `open-items.md`, `session-environment.md`, `README.md` and the new validation section. |
+| `python3 -I .github/scripts/privacy.py staged` before commit and `python3 -I .github/scripts/privacy.py check --ref refs/heads/sync-final-memory-after-remediation` on the final commit; `privacy.py check --ref main` in all 18 sibling repositories | Passed: staged check exit 0 before commit; final branch check exit 0 on the final commit; `main` check exit 0 in each of the 18 sibling repositories. |
+
+This maintenance update changes only shared memory and this validation record; it runs no unit tests, runtime modes or image builds. No checks are unavailable.
+
 ## Family parity table and workflow section sync (2026-12-27)
 
 **Maintenance update.** Branch `sync-family-parity-table-and-section` from

@@ -76,14 +76,27 @@ record.
   `nano` opens with no history-directory warning (`hull-jade`
   `docs/validation.md`, "Change: `add-jade-nano-editor` (2026-12-24)").
   Record: "Host run follow-ups review (2026-12-23)".
+- After the user pushes `main`, confirm hosted CI `verify` across all 19
+  repositories.
+- In the next host runs, check the remediated container and recovery paths:
+  container rebuilds on `hull-amber` and `hull-opal` (corporate CA `build-ca`
+  secret), and on `hull-slate` and `hull-quartz` (`/etc/nanorc`
+  `unset historylog`); Windows PowerShell 5.1 `tests/build_ps1_tests.ps1`
+  (including read-only recipe checks); and macOS/Windows recreated Podman
+  Machine `--hull-toolchain restore` plus surviving host mirror profile checks
+  across the aligned kits.
 
 ## bbrelay and its kit
 
 - **bbrelay and bbrelay-toolchain host follow-ups:** macOS/Windows
   `--hull-toolchain restore`, Windows PowerShell 5.1 / 7
   `tests/build_ps1_tests.ps1` (including the Windows-only UNC case), and
-  investigating the `bbrelay`
-  `test_removed_board_exits_2_with_one_bbrelay_line` race. Records:
+  post-push confirmation for the `bbrelay`
+  `test_removed_board_exits_2_with_one_bbrelay_line` race fixed on `bbrelay`
+  `main` `8f49066d` in `fix-bbrelay-follow-race-and-docs`: hosted CI on Python
+  3.9/3.12 and an `x86_64` stress repeat of
+  `test_removed_board_exits_2_with_one_bbrelay_line` and
+  `test_removed_board_ends_a_unit_follow_with_the_removal_refusal`. Records:
   `hull-core` `docs/validation.md`, "Windows x86_64 bbrelay-toolchain v0.2.0
   operator validation (2026-12-27)", `bbrelay-toolchain` `docs/validation.md`,
   and `bbrelay` `docs/validation.md`.
@@ -101,8 +114,13 @@ record.
   `toolchain-kit/.github/workflows/{ci,release}.yml` in a session with the
   pinned `docker.io/rhysd/actionlint:1.7.7` image (from "Add bbrelay and
   bbrelay-toolchain privacy baselines (2026-12-26)").
-- **Next `hull-ref-*`:** carry the new `bbrelay-toolchain` toolchain-guide
-  row and the `kit-ref-8` privacy checker to the six wrappers.
+- **Next `hull-ref-*`:** carry every change pending wrapper adoption since
+  `hull-ref-23`: `align-core-specs-and-docs` (`4a689224`), which fixed
+  `help/toolchain.txt`, `README.md`, `docs/security.md` agent-neutral YOLO
+  wording including `hull-quartz/docs/security.md`, and
+  `docs/macos.md`/`docs/windows.md` tunnel ACL paths, and synced reference
+  specs; the `bbrelay-toolchain` toolchain-guide row; and the `kit-ref-8`
+  privacy checker.
 
 ## Update checks and watches
 
@@ -131,7 +149,16 @@ record.
   `Containerfile`s (`hull-core`, `hull-amber`, `hull-cobalt`, `hull-opal`) and
   the matching sentences in `hull-core/AGENTS.md` and `hull-amber/AGENTS.md`
   (only those two carry the sentence) at the next routine image maintenance
-  rebuild; review `hull-slate` `container-session` "Physical bind paths and
-  integration boundaries" against the four storage classes (guest cache and
-  scratch) and its generic "YOLO switch" title. Record:
+  rebuild. Record:
   [Change `polish-align-wrapper-specs-followups`](../../../docs/validation.md#change-polish-align-wrapper-specs-followups-2026-12-24).
+- **Low-priority non-blocking audit-remediation follow-ups:** in `hull-core`,
+  `docs/templates/windows.md.tmpl` `native.forwarded_env` and
+  `tools/render_docs.py --help-only` fixture layout; resolving a relative
+  `HULL_REFERENCE_DIR` in kit unit tests; adding a Podman Machine recreation
+  note to `powershell-toolchain/README.md`; dropping Windows-only
+  `--hull-install` from `node-toolchain`/`rust-toolchain` macOS prerequisites;
+  and deciding in `hull-core` whether `toolchain-kit-storage` "Smoke tests
+  refuse an older Hull" applies to kits without cache/scratch variables and
+  whether `toolchain-releases` notes archive-only smoke tests like
+  `docgen-toolchain`. Record:
+  [Validation record](../../../docs/validation.md#audit-remediation-closure-and-shared-memory-sync-2026-12-27).
