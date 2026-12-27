@@ -113,7 +113,8 @@ See `proposal.md`, Why. The current state that shapes the approach:
     (line 48), and the 35-host, 38-provider `pi` profile with
     `native.forwarded_env` (37 variables) and `pi_provider_names` in
     `agent/launcher.sh`. The launcher sets `PI_OFFLINE`, `PI_SKIP_VERSION_CHECK`
-    and `PI_TELEMETRY`.
+    and `PI_TELEMETRY`. The stop gate found that Pi no longer reads the last
+    one (see "Revision 1" below).
 - **`rust-toolchain`.**
   - The pin: `recipes/rust.x86_64.json` and `recipes/rust.aarch64.json`, five
     sources each, from four archives.
@@ -143,14 +144,59 @@ See `proposal.md`, Why. The current state that shapes the approach:
   - `tools/powershell.sh` finds `localhost/powershell:1.1.0` through
     `/toolchains/index.json`. `tools/shellcheck.sh` needs the pinned ShellCheck
     image, which the session store lacks.
+  - `docs/launcher-contract.md` lines 97 to 100 list the native variables
+    that the help texts name, including `PI_TELEMETRY`. The file is a source
+    document of `hull-core` (`SOURCE_DOCS` in
+    `.github/scripts/package_release.py`), and is not propagated. The
+    "Phase 5" table at line 222 compares the six ports at unification, and
+    keeps its history.
+
+### Revision 1 (after the stop gate)
+
+The Runner reported `blocked` at task 3.5, before any pin edit.
+
+- **State.** The five repositories are on `update-verified-pins-2026-12-27`,
+  with clean trees:
+  - `hull-core` is at `3f2c151`, which holds only "Propose
+    update-verified-pins-2026-12-27";
+  - `hull-jade` `ee55b4a`, `hull-cobalt` `b6e1ad9`, `hull-quartz` `0c6710d`
+    and `rust-toolchain` `b95b033` are at their `main` commits.
+- **Done work.** Groups 1 and 2 and tasks 3.1 to 3.4 are done. Their logs,
+  downloads, sources and extractions are under `<scratch>` and `<native>`.
+- **The fired trigger.** `gate-pi.log`:
+  - `PI_TELEMETRY` is in 0 files of `1.10.0` and of `1.12.0`. `PI_OFFLINE` is
+    in 11 and 12 files, and `PI_SKIP_VERSION_CHECK` in 3 and 3.
+  - The `pi-coding-agent` changelog, under `[1.7.0]` "Breaking Changes", says
+    that Pi removed its telemetry reporting, the `enableInstallTelemetry`
+    setting and `PI_TELEMETRY`.
+  - `hull-quartz` `container-session` "Pi session settings from the agent
+    part" (lines 120 and 128) still requires `PI_TELEMETRY=0`. The
+    requirement belongs to the wrapper: it is in neither
+    `openspec/reference-requirements.json` nor
+    `openspec/reference-exceptions.json`.
+- **The coordinator's added checks.**
+  - The set of `PI_*` identifiers is the same in both versions.
+  - `@earendil-works/pi-telemetry` `1.12.0` is a contract and schema library
+    with no dependencies, no exporter and no `process.env` read.
+  - So `PI_OFFLINE` and `PI_SKIP_VERSION_CHECK` are the only optional-traffic
+    controls of `1.12.0`.
+- **Other notes of the first run.**
+  - The session's Go `1.27.5` cannot read the Go `1.28` build info of `agy`
+    `1.6.4` with `go version -m`. The Runner read the embedded build-info
+    string instead: `go1.28-20261220-RC00` for both architectures.
+  - The GitHub release asset comparison for `agy` returned `502`. The
+    checksums matched the design and both manifests.
+  - `pi --version` from a private prefix timed out: the session npm mirror
+    returned `502` for `openai`.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- Move the five admitted pins, each as one maintenance update in its own
-  repository, with the record and changelog entry that `release-cycles`
-  requires.
+- Move the five admitted pins in their own repositories, with the record and
+  changelog entry that `release-cycles` requires. Four are maintenance
+  updates. Pi moves in the `hull-quartz` change, because its gate found a
+  requirement change (revision 1).
 - Run every comparison that each input's own procedure provides before a pin
   moves, and stop for planning when a comparison finds a requirement change.
 - Record the family check with a decision for all 42 inputs.
@@ -167,7 +213,7 @@ See `proposal.md`, Why. The current state that shapes the approach:
 
 ## Decisions
 
-### D1. One planning change for five maintenance updates
+### D1. One family planning change, and a `hull-quartz` change for Pi
 
 `release-cycles` makes an admitted pin with no requirement change a
 maintenance update, with no OpenSpec change. The `bbrelay` group needs a plan
@@ -188,6 +234,16 @@ declares `skip_specs: true`, no main spec sync applies (D11). Alternatives:
 - five unplanned maintenance updates: they give the Verifier nothing to verify
   against;
 - one change per repository: family-wide changes live in `hull-core`.
+
+Revision 1: the stop gate found a requirement change in `hull-quartz`, so the
+Pi update is no longer a maintenance update. The requirement belongs to the
+wrapper's `container-session`, so its delta lives in the wrapper's OpenSpec
+project, in `hull-quartz/openspec/changes/update-verified-pins-2026-12-27/`.
+That change has the unit's name and holds every `hull-quartz` edit, its
+checks and its record (D6). This change keeps `skip_specs: true`. It keeps
+the update check, the stop gate, the other four updates and the workflow
+after the Runner. A delta here would target `hull-core`'s own specs, which do
+not hold the requirement.
 
 ### D2. Admission facts and artifacts come first
 
@@ -271,7 +327,10 @@ every profile. It does not fire the gate, and the record lists it.
   `1.6.4` `amd64` binary, which must show the same host set as `1.6.4`
   `arm64`.
 - `. /toolchains/go/env.sh && go version -m` on the `1.6.4` binaries gives the
-  Go version and the build settings.
+  Go version and the build settings. When the session's Go cannot read the
+  binary's build info, as Go `1.27.5` cannot read the Go `1.28` format, the
+  embedded build-info string gives them instead, and the log names which
+  source it used (revision 1).
 - These literals are still present: `tlsechgrease`,
   `AGY_CLI_DISABLE_AUTO_UPDATE`, `GEMINI_API_KEY`, `antigravity-oauth-token`
   and `dangerously-skip-permissions`.
@@ -302,14 +361,22 @@ New built-in MCP server URLs and other optional hosts stay denied. They update
   `packages/coding-agent/docs/providers.md` and `packages/ai/catalog/providers/`
   at both tags.
 - `engines.node` of `1.12.0`.
-- These literals are still present: `PI_OFFLINE`, `PI_SKIP_VERSION_CHECK` and
-  `PI_TELEMETRY`.
+- The controls (revision 1). Both versions are read from the extractions under
+  `<scratch>/pi-extract/`, with no new download:
+  - `PI_OFFLINE` and `PI_SKIP_VERSION_CHECK` are still present;
+  - `PI_TELEMETRY` is still absent, and the `pi-coding-agent` changelog
+    still records its removal under `[1.7.0]`;
+  - the set of `PI_*` identifiers of `1.12.0` equals that of `1.10.0`, and
+    the log records its count;
+  - `@earendil-works/pi-telemetry` at its `1.12.0` version declares no
+    dependency, and its JavaScript reads no `process.env` and names no URL
+    host.
 - The notes of `1.11.0` and `1.12.0`, read for a tool-approval layer and for
   changes to `--approve`, `/trust` and `~/.pi/agent/trust.json`.
 - `pi --version` prints `1.12.0` from a private prefix
   (`npm install --prefix <scratch>/pi-1.12.0 --ignore-scripts --no-audit --no-fund`,
-  with `PI_OFFLINE=1`). When the install is refused, this check is recorded as
-  unavailable.
+  with `PI_OFFLINE=1`). When the install is refused or times out, this check
+  is recorded as unavailable.
 
 The gate fires when:
 
@@ -317,7 +384,13 @@ The gate fires when:
 - a key variable is added, renamed or removed;
 - `engines.node` excludes Node.js 24;
 - a tool-approval layer appears ("Pi has no approval layer to bypass");
-- one of the three controls is gone.
+- `PI_OFFLINE` or `PI_SKIP_VERSION_CHECK` is gone;
+- `PI_TELEMETRY` appears again, a `PI_*` identifier is added or removed, or
+  `pi-telemetry` gains a dependency, an environment read or a host.
+
+The first run checked three controls, and fired because `PI_TELEMETRY` was
+gone. Revision 1 plans that change in `hull-quartz` (D6). The two remaining
+controls are the ones the `hull-quartz` delta requires.
 
 A trust-flow change that a requirement states also fires the gate. One that
 only a guide describes is a documentation edit, in D6.
@@ -368,11 +441,12 @@ checked.
   records. Keeping three versions in that sentence would exceed the
   500-character limit.
 - **Versions in the other files.** A line that states what the pinned CLI
-  does moves to `1.6.4`, with the Go version that D3 read where it names one. A
-  line that records a live measurement keeps its versions and gains the new
-  static one:
+  does moves to `1.6.4`, with the Go version that D3 read where it names one.
+  The embedded build info reads `go1.28-20261220-RC00`, and these lines name
+  the line as "Go 1.28", as they do today. A line that records a live
+  measurement keeps its versions and gains the new static one:
   - `agent/launcher.sh` line 34 and `docs/antigravity.md` line 152:
-    `agy 1.6.4 (Go <version>)`;
+    `agy 1.6.4 (Go 1.28)` and "`agy` 1.6.4 is built with Go 1.28";
   - `docs/antigravity.md` line 171: `1.6.4`, because the telemetry host is
     still a literal;
   - `docs/antigravity.md` line 189: `1.6.4`, with the built-in MCP server URLs
@@ -392,22 +466,26 @@ checked.
 
 ### D6. `hull-quartz` edits
 
-- `.version`: `1.12.0`.
-- `agent/policies/default.json`:
-  - line 7 names `blob/v1.12.0`;
-  - `tested.cli`: `1.12.0 (static endpoint inventory diff against 1.10.0 on
-    2026-12-27; provider hosts and key variables unchanged)`.
-- `docs/network-contract.md` line 116 ends its recheck clause with "and on
-  `v1.12.0` on 2026-12-27". `docs/providers.md` line 9 ends with "and on
-  `1.12.0` on 2026-12-27".
-- `docs/setup.md` line 31: "Pi 1.12.0 has no tool-approval layer".
-- A guide-only change to the trust flow found in D3 is fixed in
-  `docs/setup.md`, and the record names it.
-- `CHANGELOG.md`, last entry of `[Unreleased]` `### Changed`: "Pin Pi
-  `1.12.0` in `.version`, admitted at the 2026-12-27 update check (previously
-  `1.10.0`). It includes the fix for the moderate `semver` ReDoS advisory
-  `GHSA-rfgr-cjwv-66j6`. The 35-host `pi` profile, its key variables and the
-  policy revision are unchanged."
+Revision 1 moves every `hull-quartz` edit into the wrapper's change
+`hull-quartz/openspec/changes/update-verified-pins-2026-12-27/` (D1). Its
+design holds:
+
+- D3: the pin edits that this decision held before revision 1 (`.version`,
+  `agent/policies/default.json` lines 7 and 11, `docs/network-contract.md`
+  line 116, `docs/providers.md` line 9, `docs/setup.md` line 31 and the pin's
+  `CHANGELOG.md` entry);
+- D4 and D5: dropping `PI_TELEMETRY=0` from `agent/launcher.sh`, the help,
+  `AGENTS.md`, `docs/network-contract.md` and `docs/providers.md`, and the
+  test edits that keep the precedence and protection checks of both
+  remaining settings;
+- D6: rendering `help/main.txt` with the templates that a
+  `git archive hull-ref-23` export holds, never with `hull-core` `main`;
+- D7 and D8: its checks, commits, changelog entries and record.
+
+Its delta changes `container-session` "Pi session settings from the agent
+part" and its "Restricted settings" scenario to `PI_OFFLINE=1` and
+`PI_SKIP_VERSION_CHECK=1`. The Runner applies that change in group 6 of
+`tasks.md`.
 
 ### D7. `rust-toolchain` edits
 
@@ -442,6 +520,21 @@ smoke tests on both architectures.
   leave a wrong label.
 - No `CHANGELOG.md` entry, because `tools/` does not ship. No tag, because no
   shared file and no inventory location changes.
+- Revision 1: `docs/launcher-contract.md` lines 99 and 100 end the list of
+  fixed session settings with "`PI_OFFLINE` and `PI_SKIP_VERSION_CHECK`.":
+
+  ```text
+  `AGY_CLI_DISABLE_AUTO_UPDATE`, `OPENCODE_DISABLE_AUTOUPDATE`, `PI_OFFLINE` and
+  `PI_SKIP_VERSION_CHECK`.
+  ```
+
+  The line count stays the same. The "Phase 5" table at line 222 keeps its
+  history. The file is a source document, not a user guide, so this edit
+  needs no `CHANGELOG.md` entry under `release-cycles` "Unreleased changelog
+  entries". It selects the `docs` area of `tools/test-areas.json`, which adds
+  the `render` and `legacy` checks that D10 already runs. Without this edit, the
+  contract would name a setting that no help text names after the
+  `hull-quartz` change.
 
 ### D9. The family check record
 
@@ -454,8 +547,10 @@ the top, built from the three drafts as "Recording a check" requires:
 - the draft's tables per group, with "Excluded" completed and every "Decision"
   replaced by the decision below;
 - support windows, emergencies and follow-up;
-- one row per maintenance update: repository, branch, edit commit, record
-  commit and record heading.
+- one row per maintenance update, and one for the `hull-quartz` change:
+  repository, branch, edit commits, record commit and record heading;
+- the stop gate of D3: the first run, its fired `PI_TELEMETRY` trigger, and
+  the revision 1 evaluation.
 
 The record keeps no "review:" or "keep:" reading of the draft.
 
@@ -463,7 +558,7 @@ The record keeps no "review:" or "keep:" reading of the draft.
 | --- | --- | --- |
 | `codex` | admit `0.180.0` | "Check inputs", D3 |
 | `antigravity-cli` | admit `1.6.4` | recheck `16:44Z`; `1.6.2` and `1.6.3` superseded |
-| `pi` | admit `1.12.0` | recheck `16:44Z`; `1.11.0` superseded |
+| `pi` | admit `1.12.0` | recheck `16:44Z`; `1.11.0` superseded; a planned change in `hull-quartz`, because the stop gate found `PI_TELEMETRY` gone (D1, D6) |
 | `rust-stable` | admit `1.101.0` | "Check inputs", D3 |
 | `mirror-validate-al2023` | admit `1440aede5294…` | admitted for the kit on 2026-12-21 |
 | `claude-code` | keep `2.1.352` | `stable` designates it; `2.1.353` to `2.1.358` outside the channel |
@@ -505,9 +600,10 @@ itself and takes figures only from logs that hold their exit line.
 
 | Repository | Checks |
 | --- | --- |
-| `hull-core` | `python3 -I tools/select-tests.py main HEAD` and its `map sha256`; every item it prints: `test_mirror_validate` and `test_update_check` through `tools/parallel_tests.py`, `bash -n` and `bash tools/shellcheck.sh .`, `bash tools/powershell.sh .`, `render_docs.py --check`, `legacy-names.py`, `git diff --check main HEAD`, `parity.py check`; `openspec validate update-verified-pins-2026-12-27 --strict`; after all five branches are edited, `python3 -I tools/update-check.py inventory` (exit 0, no gap, no differing copy) |
-| each wrapper | the checklist that `propagate.py --checklist <wrapper> hull-ref-23 hull-ref-23` prints; on the host, `test_image_pins`, `test_agent_profile`, `test_network_policy`, `test_alignment`, `test_reference_copy` and `test_release_packaging`; `test_wrapper` and `test_setup_wrapper` in `localhost/docgen:1.1.0` (see below); in-memory compilation of each changed Python test file; `legacy-names.py .`; `git diff --check main HEAD`; `package_release.py --check-version`, `--output-dir` and `--verify-archives` at the edit commit (the archive excludes `docs/validation.md`) |
+| `hull-core` | `python3 -I tools/select-tests.py main HEAD` and its `map sha256`; every item it prints: `test_mirror_validate` and `test_update_check` through `tools/parallel_tests.py`, `bash -n` and `bash tools/shellcheck.sh .`, `bash tools/powershell.sh .`, `render_docs.py --check`, `legacy-names.py`, `git diff --check main HEAD`, `parity.py check` (after revision 1, `docs/launcher-contract.md` also selects the `docs` area); `openspec validate update-verified-pins-2026-12-27 --strict`; after all five branches are edited, `python3 -I tools/update-check.py inventory` (exit 0, no gap, no differing copy) |
+| `hull-jade` and `hull-cobalt` | the checklist that `propagate.py --checklist <wrapper> hull-ref-23 hull-ref-23` prints; on the host, `test_image_pins`, `test_agent_profile`, `test_network_policy`, `test_alignment`, `test_reference_copy` and `test_release_packaging`; `test_wrapper` and `test_setup_wrapper` in `localhost/docgen:1.1.0` (see below); in-memory compilation of each changed Python test file; `legacy-names.py .`; `git diff --check main HEAD`; `package_release.py --check-version`, `--output-dir` and `--verify-archives` at the edit commit (the archive excludes `docs/validation.md`) |
 | `hull-cobalt` too | `openspec validate agent-authentication --type spec --strict` and `openspec validate --specs` (24 specs) |
+| `hull-quartz` | the checks of design D7 of its change: the wrapper checks of the row above, the `hull-ref-23` render check, `bash -n agent/launcher.sh`, `openspec validate update-verified-pins-2026-12-27 --strict`, `openspec validate container-session --type spec --strict`, `openspec validate --specs` (23 specs) and `parity.py check` |
 | `rust-toolchain` | `python3 -I -B -m unittest discover -s tests -v`, with `TMPDIR`, `HULL_TEST_TMPDIR` and `RUST_TOOLCHAIN_TEST_TMPDIR` on one private directory and `HULL_REFERENCE_DIR` as the absolute `hull-core` path; `tests/build_ps1_tests.ps1` in `localhost/powershell:1.1.0`; `bash ../hull-core/tools/powershell.sh .`; `bash -n build.sh`; ShellCheck; `./build.sh --recipe-dir` into `<scratch>` for both `--arch` values, with byte equality to the recipes; `package_kit.py --check-version`, `--check-tag v1.1.0`, `--report-smoke` and an `--output-dir` dry run with `sha256sum -c`; `openspec validate --all --strict` |
 | every branch | `python3 -I .github/scripts/privacy.py check --ref refs/heads/update-verified-pins-2026-12-27` |
 
@@ -542,21 +638,24 @@ Every commit ends with the co-author trailer.
 
 | Repository | Edit commit | Record commit and heading |
 | --- | --- | --- |
-| `hull-core` | "Propose update-verified-pins-2026-12-27" (the four artifacts), then "Move the mirror-validate AL2023 repository to 1440aede5294" (the two tools) | "Record the 2026-12-27 family update check" (`docs/validation.md` and `tasks.md`): "Family update check (2026-12-27)" |
+| `hull-core` | "Propose update-verified-pins-2026-12-27" (the four artifacts), "Revise update-verified-pins-2026-12-27 plan for revision 1" (the revised artifacts), "Move the mirror-validate AL2023 repository to 1440aede5294" (the two tools), then "Drop PI_TELEMETRY from the launcher contract" (`docs/launcher-contract.md`) | "Record the 2026-12-27 family update check" (`docs/validation.md` and `tasks.md`): "Family update check (2026-12-27)" |
 | `hull-jade` | "Pin Codex 0.180.0" (D4 files) | "Record the Codex 0.180.0 update": "Agent CLI update (2026-12-27)" |
 | `hull-cobalt` | "Pin Antigravity CLI 1.6.4" (D5 files) | "Record the Antigravity CLI 1.6.4 update": "Antigravity CLI update (2026-12-27)" |
-| `hull-quartz` | "Pin Pi 1.12.0" (D6 files) | "Record the Pi 1.12.0 update": "Agent CLI update (2026-12-27)" |
+| `hull-quartz` | the commits of design D8 of its change: "Propose update-verified-pins-2026-12-27", "Pin Pi 1.12.0" and "Drop the obsolete PI_TELEMETRY setting" | "Record update-verified-pins-2026-12-27" (`docs/validation.md` and its `tasks.md`): "Change: `update-verified-pins-2026-12-27` (2026-12-27)" |
 | `rust-toolchain` | "Pin Rust 1.101.0" (D7 files) | "Record the Rust 1.101.0 update": "Rust stable update (2026-12-27)" |
 
-The body of each edit commit reads "Admitted under the update admission
-policy at the 2026-12-27 check." Each record goes at the top of its
-`docs/validation.md`, and holds:
+The body of each pin edit commit reads "Admitted under the update admission
+policy at the 2026-12-27 check." The body of "Drop PI_TELEMETRY from the
+launcher contract" reads "Pi 1.7.0 removed PI_TELEMETRY; the hull-quartz
+change update-verified-pins-2026-12-27 drops it from the help." Each record
+goes at the top of its `docs/validation.md`, and holds:
 
 - its admission row;
 - the D2 and D3 results;
 - every D10 command with its result, and each check that was unavailable,
   with its reason;
-- the spec lines edited in place (`hull-cobalt` and `rust-toolchain`);
+- the spec lines edited in place (`hull-cobalt` and `rust-toolchain`), or
+  the delta that reaches the main spec at archive (`hull-quartz`);
 - its follow-up as pending entries.
 
 The Runner does not merge, archive, update the shared memory, delete
@@ -564,13 +663,22 @@ branches or push. The steps after its `done` report follow the `bbrelay` role
 contracts:
 
 - **Verifier.** It verifies the Runner's commits with `openspec-verify-change`
-  and runs the checks of D10 and of the "Verify" steps of `tasks.md`. It
+  against both changes: this one and
+  `hull-quartz/openspec/changes/update-verified-pins-2026-12-27/`. It runs the
+  checks of D10 and of the "Verify" steps of both `tasks.md` files. It
   changes nothing in any repository: its scratch stays outside them, and every
   working tree stays clean at the commits that the Runner's report names.
-- **Archiver.** After a `pass`, on the branch in `hull-core`, it archives the
-  change with `openspec-archive-change`. With `skip_specs: true`, no main
-  spec sync applies. It commits the archive on the branch as "Archive
-  update-verified-pins-2026-12-27". Then it merges the branch into the local
+- **Archiver.** After a `pass`:
+  1. On the branch in `hull-quartz`, it syncs `container-session` with
+     `openspec-sync-specs` into `openspec/specs/container-session/spec.md`.
+     It checks that `openspec validate container-session --type spec --strict`
+     passes, archives the change with `openspec-archive-change`, and commits
+     the archive on the branch as "Archive update-verified-pins-2026-12-27".
+  2. On the branch in `hull-core`, it archives this change with
+     `openspec-archive-change`. With `skip_specs: true`, no main spec sync
+     applies. It commits the archive on the branch with the same subject.
+
+  Then it merges the branch into the local
   `main` of `hull-jade`, `hull-cobalt`, `hull-quartz`, `rust-toolchain` and
   `hull-core` with `git merge --no-ff` and "Merge
   update-verified-pins-2026-12-27". It checks that
@@ -614,20 +722,30 @@ contracts:
   and stops on any change that matters to admission.
 - [A gate finding after some branches are edited] → D3 runs before every pin
   edit, so a `blocked` report leaves only the planning commit and empty
-  branches.
+  branches. This is what happened at the first run.
+- [Revision 1 resumes on evidence gathered before it] → The admission facts
+  and artifacts of groups 1 and 2 do not depend on the plan. The revision 1
+  Pi check reads the existing extractions, and `gate.md` keeps the first
+  evaluation beside the new one. Nothing is downloaded again.
+- [Two changes for one unit drift apart] → The `hull-quartz` change holds
+  every `hull-quartz` edit, and D6 here only points to it. The Verifier checks
+  both changes, and the Archiver archives both before any merge.
 
 ## Migration Plan
 
 1. Runner: D2 and D3, then D4 to D8, D10 and the records of D9 and D11, then
-   the `done` report.
-2. Verifier: `openspec-verify-change` and the change's checks. It changes
+   the `done` report. After revision 1 it resumes with tasks 1.4 and 3.5, and
+   applies D6 through the `hull-quartz` change.
+2. Verifier: `openspec-verify-change` and the checks of both changes. It changes
    nothing in any repository, and leaves every working tree clean at the
    Runner's recorded commits (D11).
-3. Archiver: on the branch in `hull-core`, archive the change (no main spec
-   sync, `skip_specs: true`) and commit the archive on the branch. Then merge
-   the branch into the local `main` of the five repositories with
-   `git merge --no-ff`, check `privacy.py check --ref refs/heads/main` in
-   each, and delete no branch (D11).
+3. Archiver: on the branch in `hull-quartz`, sync `container-session`,
+   archive that change and commit the archive. On the branch in `hull-core`,
+   archive this change (no main spec sync, `skip_specs: true`) and commit the
+   archive. Then merge the branch into the local `main` of the five
+   repositories with `git merge --no-ff`, check
+   `privacy.py check --ref refs/heads/main` in each, and delete no branch
+   (D11).
 4. Coordinator: queue the separate `--planned` shared memory unit on
    `hull-core`, which the Runner, the Verifier and the Archiver carry. Remove
    `.scratch/update-check-2026-12-27/` once the family record is verified and

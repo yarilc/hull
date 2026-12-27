@@ -10,9 +10,10 @@ service cannot see `<native>`. The check drafts stay in
 `.scratch/update-check-2026-12-27/` (below, `<drafts>`).
 
 The Runner changes only the files these tasks name, in `hull-core`,
-`hull-jade`, `hull-cobalt`, `hull-quartz` and `rust-toolchain`. In the planning
-artifacts it only checks boxes in `tasks.md`: it does not edit `proposal.md`
-or `design.md`. It does not merge into any `main`, archive, update the shared
+`hull-jade`, `hull-cobalt` and `rust-toolchain`, and in `hull-quartz` the
+files of its change `hull-quartz/openspec/changes/update-verified-pins-2026-12-27/`.
+In the planning artifacts of both changes it only checks boxes in `tasks.md`:
+it does not edit `proposal.md`, `design.md` or a delta spec. It does not merge into any `main`, archive, update the shared
 memory, delete branches or push. "Workflow follow-up" lists those steps with
 the role that takes each one, as design D11 states. The Verifier verifies, the
 Archiver archives and merges, and only the operator deletes branches and
@@ -31,6 +32,14 @@ its own private `HULL_TEST_TMPDIR`. Scripts that do not depend on each other
 may run in parallel through subagents on a cheaper, faster model, each given
 only its own script. The Runner reads every log itself. No more than two
 containers run at once.
+
+Revision 1 follows the Runner's `blocked` report at 3.5 (design "Revision 1").
+Tasks 1.1 to 1.3, group 2 and tasks 3.1 to 3.4 are done on the existing
+branches, and their logs, downloads and extractions under `<scratch>` and
+`<native>` stand: do not run them again, and check their boxes with the rest
+in 8.4. Revision 1 adds 1.4, reopens 3.5, replaces group 6 with the
+`hull-quartz` change, and adds a `docs/launcher-contract.md` commit to 8.1.
+Resume with 1.4, then 3.5, then groups 4 to 8.
 
 ## 1. Preparation
 
@@ -62,6 +71,17 @@ containers run at once.
   `localhost/docgen:1.1.0`, `localhost/powershell:1.1.0` and the ShellCheck
   image exist. A missing `docgen` or `powershell` image moves the checks that
   use it to "unavailable" (design D10).
+- [ ] 1.4 Revision 1: in `hull-core`, commit the revised `proposal.md`,
+  `design.md` and `tasks.md` as "Revise update-verified-pins-2026-12-27 plan
+  for revision 1". Then run task 1.1 of the `hull-quartz` change, which
+  commits its planning artifacts on `<branch>` as "Propose
+  update-verified-pins-2026-12-27".
+
+  Verify that `git show --stat --format= HEAD` lists only those three files in
+  `hull-core`, and only the five change files in `hull-quartz`. Verify that
+  `openspec validate update-verified-pins-2026-12-27 --strict` passes in both
+  repositories, and that `git status --short` is empty in the five
+  repositories.
 
 ## 2. Admission facts and artifacts
 
@@ -171,10 +191,18 @@ options of design D3.
   D3 for Codex, Antigravity, Pi and Rust: fired or not, and the log line that
   shows it.
 
+  Revision 1 reopens this task. First run the revision 1 Pi control check of
+  design D3 with `<scratch>/scripts/gate-pi-r1.sh`, which writes
+  `<scratch>/logs/gate-pi-r1.log`. It reads only `<scratch>/pi-extract/`
+  and downloads nothing. Then rewrite `gate.md` under the revised triggers,
+  from the logs of 3.1 to 3.4 and `gate-pi-r1.log`. Keep the first evaluation
+  in a section "First evaluation (before revision 1)". The Antigravity Go
+  line cites the embedded build-info reading of `gate-agy.log`.
+
   If any trigger fired, stop here, before any pin edit, and report `blocked`
   to the Coordinator. The report names each finding with its log, and the
   delta spec it calls for. Otherwise verify that `gate.md` shows no fired
-  trigger, and go on.
+  trigger under revision 1, and go on.
 
 ## 4. `hull-jade`: Codex `0.180.0`
 
@@ -244,33 +272,22 @@ options of design D3.
   and `docs/validation.md`, that the branch privacy check passes, and that
   `git status --short` is empty.
 
-## 6. `hull-quartz`: Pi `1.12.0`
+## 6. `hull-quartz`: Pi `1.12.0` and the restricted settings
 
-- [ ] 6.1 On `<branch>`, make the edits of design D6. Commit `.version`,
-  `agent/policies/default.json`, `docs/network-contract.md`,
-  `docs/providers.md`, `docs/setup.md` and `CHANGELOG.md` as "Pin Pi 1.12.0",
-  with the body of design D11.
+- [ ] 6.1 In `hull-quartz`, apply its change `update-verified-pins-2026-12-27`
+  with `openspec-apply-change`, from its task 1.2 to its task 5.1 (1.4 ran its
+  task 1.1). Its tasks name its edits, its checks and its record, and use
+  `<scratch>` and `<native>/quartz/`.
 
   Verify that:
-  - `git show --stat --format= HEAD` lists only those six files;
-  - `git grep -n "1\.10\.0" -- . ':!docs/validation.md' ':!openspec/changes/archive'`
-    prints only lines that design D6 keeps or writes: the `tested.cli` text,
-    the history clauses of `docs/network-contract.md` and `docs/providers.md`,
-    and the new and the `[1.2.0]` entries of `CHANGELOG.md`;
-  - `git diff --check HEAD~1 HEAD` passes.
-- [ ] 6.2 Run the `hull-quartz` checks of design D10 in the same three
-  scripts as 4.2, with `TMPDIR` under `<native>/quartz/` and the dry run into
-  `<scratch>/dist-quartz/`.
-
-  Verify in each log that every module and check passes.
-- [ ] 6.3 Add the record of design D11 at the top of `docs/validation.md`,
-  with the results of 2.1, 2.4, 3.3, 6.1 and 6.2, and the unavailable checks
-  and follow-up of design D10. Commit it alone as "Record the Pi 1.12.0
-  update".
-
-  Verify that `git diff --name-only main HEAD` lists only the files of 6.1
-  and `docs/validation.md`, that the branch privacy check passes, and that
-  `git status --short` is empty.
+  - every box of `hull-quartz/openspec/changes/update-verified-pins-2026-12-27/tasks.md`
+    is checked;
+  - `git log --format=%s main..HEAD` lists "Propose
+    update-verified-pins-2026-12-27", "Pin Pi 1.12.0", "Drop the obsolete
+    PI_TELEMETRY setting" and "Record update-verified-pins-2026-12-27";
+  - `openspec validate update-verified-pins-2026-12-27 --strict` passes in
+    `hull-quartz`;
+  - the branch privacy check passes, and `git status --short` is empty.
 
 ## 7. `rust-toolchain`: Rust `1.101.0`
 
@@ -322,10 +339,18 @@ options of design D3.
   mirror-validate AL2023 repository to 1440aede5294", with the body of design
   D11.
 
+  Then make the `docs/launcher-contract.md` edit of design D8 (revision 1),
+  and commit it alone as "Drop PI_TELEMETRY from the launcher contract",
+  with the body of design D11.
+
   Verify that:
-  - `git show --stat --format= HEAD` lists only those two files, with three
+  - `git show --stat --format= HEAD~1` lists only the two tools, with three
     GUID lines and two revision lines changed;
+  - `git show --stat --format= HEAD` lists only `docs/launcher-contract.md`,
+    with two lines changed;
   - `git grep -n "ef51fd8bd6ba\|20261120" -- tools` prints nothing;
+  - `git grep -n "PI_TELEMETRY" -- docs ':!docs/validation.md'` prints only
+    `docs/launcher-contract.md` line 222;
   - `bash -n tools/mirror-validate.sh` passes.
 - [ ] 8.2 Run `python3 -I tools/select-tests.py main HEAD` and save its output
   and `map sha256` in `<scratch>/logs/select.log`. Run every item it prints,
@@ -346,8 +371,9 @@ options of design D3.
   that the change is valid.
 - [ ] 8.4 Add the record of design D9 at the top of `docs/validation.md`.
   Take every row from `<drafts>` and every result from the logs of groups 2
-  to 8. Name the four maintenance records with their branch and commits, and
-  the results of 8.1 to 8.3. Check the boxes of groups 1 to 8.4 in
+  to 8, with the first and the revision 1 evaluations of the stop gate. Name
+  the three maintenance records and the `hull-quartz` change record with their
+  branch and commits, and the results of 8.1 to 8.3. Check the boxes of groups 1 to 8.4 in
   `tasks.md`. Commit `docs/validation.md` and `tasks.md` as "Record the
   2026-12-27 family update check".
 
@@ -386,22 +412,30 @@ role or to the operator, as design D11 states. None of them is a Runner task.
   merges it queues the shared memory unit below. Once the family record is
   verified and archived, it removes `<drafts>`, which lies outside every
   repository.
-- **Verifier.** It verifies the Runner's commits with `openspec-verify-change`,
-  and runs the checks of design D10 and the "Verify" steps of groups 1 to 8.
+- **Verifier.** It verifies the Runner's commits with `openspec-verify-change`
+  against both changes: this one and
+  `hull-quartz/openspec/changes/update-verified-pins-2026-12-27/`. It runs the
+  checks of design D10, the "Verify" steps of groups 1 to 8, and those of the
+  `hull-quartz` tasks.
   It changes nothing in any repository: its scratch stays in its own
   `.scratch/<topic>/` directory, and every working tree stays clean at the
   commits that the Runner's report names. It reports `pass`, or `fail` with
   each problem and whether it lies in the plan or in the implementation.
 - **Archiver.** After a `pass`:
-  1. In `hull-core`, on `<branch>`, it archives
+  1. In `hull-quartz`, on `<branch>`, it syncs `container-session` with
+     `openspec-sync-specs` into `openspec/specs/container-session/spec.md`,
+     and checks that `openspec validate container-session --type spec --strict`
+     passes. It archives the change with `openspec-archive-change`, and
+     commits the result on `<branch>` as "Archive
+     update-verified-pins-2026-12-27".
+  2. In `hull-core`, on `<branch>`, it archives
      `update-verified-pins-2026-12-27` with `openspec-archive-change`. The
      change declares `skip_specs: true`, so no main spec sync applies. It
-     commits the archive on `<branch>` as "Archive
-     update-verified-pins-2026-12-27".
-  2. It merges `<branch>` into the local `main` of `hull-jade`, `hull-cobalt`,
+     commits the archive on `<branch>` with the same subject.
+  3. It merges `<branch>` into the local `main` of `hull-jade`, `hull-cobalt`,
      `hull-quartz`, `rust-toolchain` and `hull-core`, with `git merge --no-ff`
      and "Merge update-verified-pins-2026-12-27".
-  3. It checks that
+  4. It checks that
      `python3 -I .github/scripts/privacy.py check --ref refs/heads/main`
      passes in each of the five repositories, and that every working tree is
      clean.

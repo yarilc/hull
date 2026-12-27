@@ -28,10 +28,12 @@ for the moderate `semver` ReDoS advisory `GHSA-rfgr-cjwv-66j6`.
   place), the `agy` version notes in `agent/launcher.sh`,
   `docs/antigravity.md` and `docs/network-contract.md`, a `CHANGELOG.md`
   entry and a `docs/validation.md` record.
-- **`hull-quartz`.** Pi `1.10.0` to `1.12.0`: `.version`, `tested.cli` and
-  the tagged `env-api-keys.ts` source URL in `agent/policies/default.json`,
-  the recheck notes of `docs/providers.md` and `docs/network-contract.md`,
-  the Pi version in `docs/setup.md`, a `CHANGELOG.md` entry and a
+- **`hull-quartz`.** Pi `1.10.0` to `1.12.0`, in the wrapper's own planned
+  change `hull-quartz/openspec/changes/update-verified-pins-2026-12-27/`
+  (revision 1, design D6). Besides the pin, that change drops the restricted
+  setting `PI_TELEMETRY=0`, which Pi `1.7.0` removed. Its `container-session`
+  delta keeps `PI_OFFLINE=1` and `PI_SKIP_VERSION_CHECK=1`. It updates the
+  help, the guides and the tests, and adds two `CHANGELOG.md` entries and a
   `docs/validation.md` record.
 - **`rust-toolchain`.** Rust `1.100.1` to `1.101.0`: both recipes (version,
   eight archive URLs, SHA-256 values and extraction paths), the version
@@ -44,14 +46,18 @@ for the moderate `semver` ReDoS advisory `GHSA-rfgr-cjwv-66j6`.
   `tools/mirror-validate.sh` and `tools/mirror-validate.ps1` moves from
   `ef51fd8bd6ba` to `1440aede5294`, the GUID that `al2023-systemd-toolchain`
   already pins. The matching profile revision moves to
-  `2023.12.20261219-<arch>`. `docs/validation.md` gains the family check record
-  for all 42 inputs. It holds the `hull-core` update and names the four other
-  maintenance records. No reference tag is needed.
+  `2023.12.20261219-<arch>`. `docs/launcher-contract.md` stops naming
+  `PI_TELEMETRY` among the fixed settings that the help texts name.
+  `docs/validation.md` gains the family check record for all 42 inputs. It
+  holds the `hull-core` update, and names the three other maintenance records
+  and the `hull-quartz` change record. No reference tag is needed.
 - **Stop gate.** Before any pin edit, the static endpoint, provider and
   control checks of Codex, Antigravity and Pi run. If one of them finds a new or
   changed required host, environment variable, or behavior that a requirement
   states, the work stops and reports `blocked`, so that a delta spec can be
-  planned first (design D3).
+  planned first (design D3). At the first run it fired on Pi: `PI_TELEMETRY`
+  has been gone since Pi `1.7.0`. Revision 1 plans that requirement change in
+  `hull-quartz`, and checks the two remaining Pi controls.
 - **Held inputs keep their pins.** OpenCode `2.6.7`, OpenSpec `2.4.2` and its
   lock, the `docgen-toolchain` inputs, and the inputs that are pending or
   unavailable in this session. The record names each one with its reason and
@@ -70,10 +76,12 @@ None. The change declares `skip_specs: true`. Under `release-cycles`
 requirement change is a maintenance update. "Pinned versions named by
 requirements" changes the version lines of the `hull-cobalt`
 `agent-authentication` and `rust-toolchain` `rust-toolchain` main specs in
-place, and each record names the lines. This change only plans and carries
-those five maintenance updates through the `bbrelay` group. It adds no
-requirement (design D1). If the stop gate fires, this proposal is revised with
-the delta spec it calls for.
+place, and each record names the lines. This change plans the four
+maintenance updates and carries them, with the `hull-quartz` change, through
+the `bbrelay` group. It adds no requirement (design D1). The stop gate fired
+on `PI_TELEMETRY`, which `hull-quartz` `container-session` "Pi session
+settings from the agent part" names. That requirement belongs to the wrapper,
+so its delta lives in the `hull-quartz` change of the same name, not here.
 
 ## Impact
 
@@ -82,10 +90,11 @@ the delta spec it calls for.
   `hull-amber`, `hull-opal`, `hull-slate` and the other ten kits are not
   touched.
 - **Workflow:** the Runner commits on the five branches and never merges. The
-  Verifier verifies the change and changes nothing in any repository. The
-  Archiver archives the change on the `hull-core` branch, then merges each
-  branch into its local `main` with `git merge --no-ff`, and deletes no
-  branch. The Coordinator edits no repository. Deleting the branches and
+  Verifier verifies this change and the `hull-quartz` change, and changes
+  nothing in any repository. The Archiver syncs and archives the
+  `hull-quartz` change on its branch and archives this change on the
+  `hull-core` branch. It then merges each branch into its local `main` with
+  `git merge --no-ff`, and deletes no branch. The Coordinator edits no repository. Deleting the branches and
   pushing `main` remain explicit operator actions (design D11).
 - **Images:** the runtime images of `hull-jade`, `hull-cobalt` and
   `hull-quartz` change identity. On each host, the follow-up rebuilds them with
