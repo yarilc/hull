@@ -542,19 +542,20 @@ class Command(unittest.TestCase):
 
     @unittest.skipUnless((ROOT / '.git').exists(), 'needs this checkout\'s history')
     def test_reference_range_and_json(self):
-        tags = subprocess.run(['git', '-C', str(ROOT), 'tag', '-l', 'hull-ref-52', 'hull-ref-53'],
+        tags = subprocess.run(['git', '-C', str(ROOT), 'tag', '-l', 'hull-ref-19', 'hull-ref-20'],
                               capture_output=True, text=True).stdout.split()
         if len(tags) < 2:
-            self.skipTest('needs the hull-ref-52 and hull-ref-53 tags')
-        result = self.run_selector('hull-ref-52', 'hull-ref-53')
+            self.skipTest('needs the hull-ref-19 and hull-ref-20 tags')
+        result = self.run_selector('hull-ref-19', 'hull-ref-20')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('  bash tests/run-runtime.sh --qualification\n', result.stdout)
         self.assertIn('  bash tests/run-runtime.sh --network\n', result.stdout)
-        # test_guard imports test_network_runtime, which the range changed.
+        # The range changes network/guard-build.Containerfile and tests/test_network_runtime.py,
+        # which test_guard imports.
         self.assertIn('  bash tests/run-runtime.sh --guard\n', result.stdout)
         self.assertRegex(result.stdout, r'parallel_tests\.py [\w ]*test_network_runtime')
         self.assertRegex(result.stdout, r'\nmap sha256 [0-9a-f]{64}\n$')
-        result = self.run_selector('--json', '--tag', 'hull-ref-52', 'hull-ref-53')
+        result = self.run_selector('--json', '--tag', 'hull-ref-19', 'hull-ref-20')
         self.assertEqual(result.returncode, 0, result.stderr)
         data = json.loads(result.stdout)
         self.assertTrue(data['selection']['whole_discovery'])

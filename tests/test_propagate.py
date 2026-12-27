@@ -543,7 +543,7 @@ class Propagation(unittest.TestCase):
                          ['network/new_helper.py', 'network/agent_profile.py'])
 
     def test_claude_adoption_of_sandbox_ref_36(self):
-        # The shared files that hull-ref-35..hull-ref-36 changed in Claude's adopted scope.
+        # The shared files changed in Claude's adoption of support-nested-systemd-containers.
         changed = ['launcher/core.sh', 'launcher/engine/.containerignore', 'launcher/engine/Containerfile',
                    'launcher/engine/cgroup.sh', 'launcher/engine/entrypoint.sh', 'launcher/engine/start.sh',
                    'network/qualification_records.py', 'network/qualify.py', 'setup/common.py', 'setup/engine.py',
@@ -756,7 +756,7 @@ class Propagation(unittest.TestCase):
                 self.assertEqual(bool(alignment.engine_runtime_case_problems(self.target)), expected)
 
     def test_shared_engine_cases_change_selects_the_full_default_mode(self):
-        # Spec "Checklist commands for each changed component", scenario "Shared engine cases changed".
+        # Spec "Checklist commands by changed component", scenario "Shared engine cases changed".
         tool = self.claude_like(ENGINE_IMPORT_TESTS)
         entries = tool.checklist(self.target, ['tests/engine_runtime_cases.py'])
         self.assertIn(tool.Entry('mode', 'runtime', 'bash tests/run-runtime.sh'), entries)
@@ -765,7 +765,7 @@ class Propagation(unittest.TestCase):
         self.assertNotIn('runtime-engine', self.names(entries))
 
     def test_shared_common_runtime_cases_change_selects_the_full_default_mode(self):
-        # Spec "Checklist commands for each changed component", scenario "Shared common runtime cases changed".
+        # Spec "Checklist commands by changed component", scenario "Shared common runtime cases changed".
         tool = self.claude_like(COMMON_IMPORT_TESTS)
         entries = tool.checklist(self.target, ['tests/common_runtime_cases.py'])
         self.assertIn(tool.Entry('mode', 'runtime', 'bash tests/run-runtime.sh'), entries)
