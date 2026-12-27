@@ -1,5 +1,78 @@
 # Validation record
 
+## Workspace hygiene and shared memory sync (2026-12-27)
+
+Maintenance update on branch `sync-workspace-hygiene-and-memory` from `main`
+`ed8122348c9c2e85f62a8dceb61e3fd057dc70b5`, with edit commit `387b807`. No
+OpenSpec change and no `CHANGELOG.md` entry are created.
+
+**Workspace hygiene.** Removed the obsolete pre-bbrelay blackboard scratch:
+`blackboard/`, `.scratch/blackboard-planner/` and
+`.scratch/blackboard-runner/`. The protected root entries remain intact:
+`.claude/`, `.agents/`, `.rovodev/`, `.hull-mirrors.json`, `.bbrelay/`,
+`openspec/`, `AGENTS.md` and `CLAUDE.md`. The empty `.scratch/` directory
+remains for session scratch.
+
+**Shared memory.** Updated all five files in
+`openspec/workspace-history/memory/` (`Updated: 2026-12-27`). `status.md`
+records `hull-ref-23` adoption across all six wrappers, the
+`fix-quartz-fd-warning` netlog cleanup fix, the corrected
+`#archive-2026-12-24-3` anchor, the ten `v1.1.0` kits with
+`kit-ref-7`/`kit-ref-8`, the eleventh `bbrelay-toolchain` `v0.2.0`, and the
+2026-12-26/27 branch cleanups. `open-items.md` expands the `hull-ref-23`
+adoption host coverage, adds the `hull-cobalt` operator-host refresh, the
+`bbrelay` Windows/macOS follow-ups with record attributions, the family
+update-check and `tar@7.5.24` watch items, and clarifies the low-priority
+`ENV EDITOR`/`VISUAL` note. `working-practices.md` adds `.rovodev/` to the
+never-delete root list, the `powershell-toolchain` `machine_lease.py` copy and
+the `render_docs.py --tag` clarification. `session-environment.md` moves to
+Podman server 6.2.1, the `:1.1.0` local toolchain images,
+`BBRELAY_TOOLCHAIN_TEST_TMPDIR` and the post-`hull-ref-23` `--guard` control
+note. `README.md` updates its index dates and open-items summary.
+
+**Closure notes for recent records.**
+
+- `bbrelay-toolchain` `v0.1.0` (`4bbbd9c4` -> `79632f1`,
+  `2026-12-27T00:01:44Z`) and `v0.2.0` (`e9e34e27` -> `d5a7b45`,
+  `2026-12-27T01:17:17Z`) are published on GitHub; the annotated tags, hosted
+  CI (`52036427703` for `v0.2.0` at `d5a7b45`, `52024728225` for `v0.1.0` at
+  `79632f1`), release workflows and published assets are verified in
+  `bbrelay-toolchain/docs/validation.md`, closing the publication follow-ups
+  of the Windows and macOS operator validation records. The retained local
+  branch `record-x86-64-smoke-v020` was deleted; only `main` remains in
+  `bbrelay-toolchain`.
+- `kit-ref-8` is adopted by all eleven kits (`al2023-systemd-toolchain`,
+  `bbrelay-toolchain`, `docgen-toolchain`, `go-toolchain`, `jvm-toolchain`,
+  `node-toolchain`, `openspec-toolchain`, `powershell-toolchain`,
+  `python-toolchain`, `rocky9-systemd-toolchain` and `rust-toolchain`): they
+  carry matching `.github/scripts/privacy.py` copies (SHA-256
+  `12d4d4e44ef0f4feb9a9effd7a71b58a0eb7cf4f6866d43b54e827376e0dd423`) and
+  `REFERENCE_TAG = "kit-ref-8"`. `tools/update-check.py inventory` reports no
+  gaps or differing copies. This closes the `kit-ref-8` adoption follow-up of
+  "Kit reference `kit-ref-8` (2026-12-26)" and the `admit-bbrelay-toolchain`
+  record.
+- `hull-core/tools/powershell.Containerfile` carries
+  `mcr.microsoft.com/dotnet/runtime-deps@sha256:77715ec065db6f182bcccc57fe46b35d526b81d31c0bb0ff951ade2d2adcd414`,
+  merged as `57322312d942` and published with hosted CI run `50851909969`
+  passing on 2026-12-21 (record "PowerShell lint image base refresh
+  (2026-12-21)").
+
+**Checks.**
+
+| Command / check | Result |
+| --- | --- |
+| Workspace root cleanup | Passed: `blackboard/`, `.scratch/blackboard-planner/` and `.scratch/blackboard-runner/` absent; `.claude/`, `.agents/`, `.rovodev/`, `.hull-mirrors.json`, `.bbrelay/`, `openspec/`, `AGENTS.md` and `CLAUDE.md` present. |
+| `python3 -I tools/parity.py check` | Exit 0: `table: aligned`, `block: aligned`, `section: aligned`, `specs: aligned`, `claude: aligned`. |
+| `python3 -I tools/update-check.py inventory` | Exit 0: inventory printed; `Inventory gaps` and `Copies that differ` sections empty. |
+| `python3 -I tools/legacy-names.py` | Exit 0, no output. |
+| Relative links and `#anchor` targets in `openspec/workspace-history/memory/*.md` | Passed: 38 relative links and anchors resolved; `#archive-2026-12-24-3` resolves to the `align-wrapper-specs` `### Archive (2026-12-24)` heading in `hull-core/docs/validation.md`. |
+| `git diff --check main..HEAD` | Exit 0, no output. |
+| `python3 -I .github/scripts/privacy.py check --ref sync-workspace-hygiene-and-memory` | Exit 0, no output. |
+| `git status --short` | Clean. |
+
+**Pending.** Push of the local merge and hosted CI on the pushed `main`
+commit.
+
 ## Windows x86_64 bbrelay-toolchain v0.2.0 operator validation (2026-12-27)
 
 The operator validated `bbrelay-toolchain` `main`
