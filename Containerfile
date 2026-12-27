@@ -19,6 +19,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # host CA trust enabled, the selected bundle arrives as the optional build-ca
 # secret (never stored in a layer) and is appended for TLS-intercepting networks.
 # The temporary bundle stays readable by apt's _apt user and is removed in this step.
+# The step also guards Debian's /etc/profile so login shells keep an absolute PATH.
 RUN --mount=type=secret,id=build-ca,required=false \
     node -e 'process.stdout.write(require("tls").rootCertificates.join("\n") + "\n")' \
         > /tmp/apt-bootstrap-ca.pem \
@@ -54,6 +55,13 @@ RUN --mount=type=secret,id=build-ca,required=false \
         zip \
     && rm -f /tmp/apt-bootstrap-ca.pem \
     && echo 'unset historylog' >> /etc/nanorc \
+    && sed -i -e 's|^if \[ "$(id -u)" -eq 0 ]; then$|# Keep an inherited PATH whose entries are all absolute.\ncase ":${PATH-}:" in *:[!/]*)\n&|' \
+        -e 's|^export PATH$|;; esac\n&|' /etc/profile \
+    && for login_shell in /bin/sh /bin/bash; do \
+        [ "$(env PATH=/hull-path-probe:/usr/bin:/bin "$login_shell" -lc 'printf %s "$PATH"')" = /hull-path-probe:/usr/bin:/bin ] \
+            && [ "$(env PATH=/usr/bin:/bin:. "$login_shell" -lc 'printf %s "$PATH"')" = /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ] \
+            || { echo "$login_shell login shells do not keep the session PATH; review the base image's /etc/profile" >&2; exit 1; }; \
+    done \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /hull-home /workspace \

@@ -63,6 +63,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Login shells keep the session `PATH`.** `sh -l` and `bash -l` keep the
+  default toolchains and `hull-fetch`, and the image's profile still sets
+  Debian's default `PATH` when the inherited one is empty or holds a relative
+  entry. Rebuild the runtime image through setup or `--hull-build` under
+  maintenance to get the fix.
 - **Toolchain help state roots.** The `--hull-toolchain help` output no longer
   lists `.cache/` among Schema 3 state roots, matching the state validation.
 - **Kit count.** The README lists the 11 standalone toolchain kits.
