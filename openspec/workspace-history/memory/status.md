@@ -19,8 +19,8 @@ Updated: 2026-12-27
   `2026-12-27T00:01:44Z`; its `aarch64` and Windows 11 `x86_64` (WSL Podman
   Machine) installation, live 5-role `bbrelay` smoke, and offline
   `tests/smoke-bbrelay.sh` passed. `bbrelay-toolchain` `v0.2.0` is prepared
-  (`85547d3`) with both `aarch64` (`051b565`) and `x86_64` (`d5a7b45`) smoke
-  runs confirmed in `release-smoke.json`
+  (`85547d3`), with the `aarch64` (`85547d3`) and `x86_64` (`051b565`) smoke
+  runs confirmed in `release-smoke.json` at `d5a7b45`
   (`bbrelay-toolchain/docs/validation.md`; Windows record in `hull-core`
   `docs/validation.md`, "Windows x86_64 bbrelay-toolchain v0.2.0 operator
   validation (2026-12-27)"). Records: `hull-core` `docs/validation.md`,
