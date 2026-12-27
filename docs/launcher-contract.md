@@ -96,8 +96,8 @@ defaults. Only the wording differs ("shell", "agent" or "session").
 The help texts also name native agent variables that the launchers read:
 `CLAUDE_CONFIG_DIR`, `CODEX_HOME` (the profiles' `config_dir_env`), the
 approval bypass variables, and fixed session settings such as
-`AGY_CLI_DISABLE_AUTO_UPDATE`, `OPENCODE_DISABLE_AUTOUPDATE`, `PI_OFFLINE`,
-`PI_SKIP_VERSION_CHECK` and `PI_TELEMETRY`.
+`AGY_CLI_DISABLE_AUTO_UPDATE`, `OPENCODE_DISABLE_AUTOUPDATE`, `PI_OFFLINE` and
+`PI_SKIP_VERSION_CHECK`.
 
 ## Phase 1-2: arguments, help, modes, budgets, lifetime
 

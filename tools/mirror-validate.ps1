@@ -47,7 +47,7 @@ if ($null -ne $authProp -and $null -ne $authProp.Value) {
     if ($authProps.Count -gt 0) { $hasProvider = $true }
 }
 
-$al2023Path = 'al2023/core/guids/ef51fd8bd6ba12e6085fa3ed2bb754469dd5ad019a41a149a7cf0d7741718062/x86_64/'
+$al2023Path = 'al2023/core/guids/1440aede52946ab4a3801f6faee38c3a0f7e631e4a475c437a9668e9dd2bda76/x86_64/'
 
 $entry = [IO.Path]::Combine($Checkout, $name + '.ps1')
 $exe = (Get-Process -Id $PID).Path
@@ -366,13 +366,13 @@ try {
 {
   "schema": 1,
   "name": "validate-mirror-al2023",
-  "revision": "2023.12.20261120-x86_64",
+  "revision": "2023.12.20261219-x86_64",
   "default": false,
   "upstreams": [
     {
       "id": "core",
       "ecosystem": "rpm",
-      "base_url": "https://cdn.amazonlinux.com/al2023/core/guids/ef51fd8bd6ba12e6085fa3ed2bb754469dd5ad019a41a149a7cf0d7741718062/x86_64/",
+      "base_url": "https://cdn.amazonlinux.com/al2023/core/guids/1440aede52946ab4a3801f6faee38c3a0f7e631e4a475c437a9668e9dd2bda76/x86_64/",
       "layout": "al2023-cdn",
       "artifact_bases": [
         {"base_url": "https://cdn.amazonlinux.com/al2023/blobstore/"}

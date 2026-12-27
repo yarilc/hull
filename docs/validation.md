@@ -1,5 +1,270 @@
 # Validation record
 
+## Family update check (2026-12-27)
+
+**Family update check.** Check time `2026-12-27T16:20Z`; the GitHub recheck of
+16 inputs at `2026-12-27T16:44Z` supplied their rows. Inventory:
+`tools/update-inputs.json`, SHA-256
+`980adb87c0008c42f965d7397d7438fc14935b00a14c8b458783588b63798a77`, at
+`hull-core` `b3d8904f9c54`. No inventory gap and no differing copy. The
+36-hour cutoff at the check was `2026-12-26T04:20Z` (`04:44Z` at the recheck).
+The record holds all 42 inventory inputs and the draft's locked-package rows.
+The stop gate first fired on Pi (`PI_TELEMETRY` absent) and revision 1 passed
+after the `hull-quartz` change planned the requirement update; no pin moved
+before the gate passed. See the stop gate and verification sections below.
+
+### Stop gate
+
+- **First evaluation (before revision 1):** the family gate ran before any
+  pin edit. `gate-codex.log`, `gate-agy.log`, `gate-rust.log` passed every
+  trigger. `gate-pi.log` fired on `PI_TELEMETRY`: 0 files in Pi `1.10.0` and
+  `1.12.0` (installed JavaScript/JSON), while `PI_OFFLINE` was in 11 and 12
+  files and `PI_SKIP_VERSION_CHECK` in 3 and 3; `pi-coding-agent` CHANGELOG
+  records the removal under `[1.7.0]` Breaking Changes. The Runner stopped and
+  reported `blocked` at task 3.5 before editing any pin.
+- **Revision 1 evaluation:** `gate-pi-r1.log` re-read the existing
+  `<scratch>/pi-extract/` without a new download: `PI_OFFLINE` and
+  `PI_SKIP_VERSION_CHECK` remain present, `PI_TELEMETRY` remains absent, the
+  set of `PI_*` identifiers is unchanged (42 identifiers in both versions),
+  and `@earendil-works/pi-telemetry` `1.12.0` has no runtime dependencies, no
+  `process.env` read and no URL host. All Pi triggers and the Codex,
+  Antigravity and Rust triggers passed; `gate.md` keeps the first evaluation
+  under "First evaluation (before revision 1)" and records the revision 1
+  result as PASS.
+- **Gate logs:** `gate-codex.log`, `gate-agy.log`, `gate-pi.log`,
+  `gate-pi-r1.log`, `gate-rust.log`, and `gate.md`. Antigravity's Go line
+  cites the embedded build-info reading `go1.28-20261220-RC00` because the
+  session Go 1.27.5 cannot parse Go 1.28 build info.
+
+### Admission and artifacts
+
+- `facts.log`: npm times (`codex 0.180.0` 2026-12-23T01:52Z; `pi 1.12.0`
+  2026-12-25T18:49Z), GitHub times (Antigravity 1.6.4 2026-12-24T04:25Z; Pi
+  1.12.0 2026-12-25T18:51Z), both Antigravity manifests, Rust channel and
+  AL2023 `mirror.list` all match design Context; no candidate is deprecated.
+- `codex-artifacts.log`: six Codex tarballs pass `dist.integrity`; `0.180.0`
+  names the `0.180.0-linux-arm64` and `0.180.0-linux-x64` packages.
+- `agy-artifacts.log`: 1.6.4 archives match design Context and both manifests;
+  1.6.1 arm64 matches the previous pin; GitHub release asset comparison
+  returned 502 and is recorded as refused.
+- `pi-artifacts.log`: 16 Pi npm tarballs (1.10.0 and 1.12.0 `@earendil-works/*`
+  packages) pass `dist.integrity`.
+- `rust-artifacts.log`: all eight Rust 1.101.0 archives match design Context,
+  their `.sha256` files and `channel-rust-stable.toml`.
+- `al2023-repomd.log`: new GUID `repomd.xml` returned HTTP 200 on `x86_64` and
+  `aarch64`, revision `1797650564`.
+
+### Update check tables
+
+#### Agent CLIs
+
+| Input | Current pin | Releases after the pin (publication time, source) | Excluded (condition, source read) | Decision | Pending (candidate at) |
+| --- | --- | --- | --- | --- | --- |
+| Claude Code (`hull-amber`) | `2.1.352` | 2.1.353 to 2.1.358 (2026-12-18T17:37Z to 2026-12-24T03:45Z, npm) | 2.1.353 to 2.1.358: outside the stability channel (`stable` designates 2.1.352) | keep `2.1.352` | none |
+| Codex CLI (`hull-jade`) | `0.179.0` | 0.180.0-alpha.2 to 0.180.0-win32-x64 (2026-12-16T05:02Z to 2026-12-23T02:03Z, npm), 0.180.0 (2026-12-23T01:52Z, npm), 0.181.0-alpha.1 to 0.181.0-alpha.30-win32-x64 (2026-12-22T21:00Z to 2026-12-27T14:38Z, npm) | 0.180.0-alpha.2 to 0.180.0-win32-x64: not general availability; 0.181.0-alpha.1 to 0.181.0-alpha.30-win32-x64: not general availability; `0.180.0` notes read | admit `0.180.0` | none |
+| Antigravity CLI (`hull-cobalt`) | `1.6.1` | 1.6.2 to 1.6.3 (2026-12-22T07:01Z to 2026-12-23T04:03Z, GitHub), 1.6.4 (2026-12-24T04:25Z, GitHub; 2026-12-24T01:42Z, artifact Last-Modified) | `1.6.2` and `1.6.3`: superseded by `1.6.4`; notes of `1.6.2` to `1.6.4` read | admit `1.6.4` | none |
+| ACLI (Rovo Dev) (`hull-opal`) | `1.3.43-stable` | none | none | keep | none |
+| Pi coding agent (`hull-quartz`) | `1.10.0` | 1.11.0 (2026-12-21T22:24Z, GitHub; 2026-12-21T22:22Z, npm), 1.12.0 (2026-12-25T18:51Z, GitHub; 2026-12-25T18:49Z, npm) | `1.11.0`: superseded by `1.12.0`; notes of `1.11.0` and `1.12.0` read | admit `1.12.0` | none |
+| OpenCode (`hull-slate`) | `2.6.5` | 2.6.6 (2026-12-20T07:28Z, GitHub), 2.6.7 (2026-12-22T10:06Z, GitHub) | none | hold, candidate `2.6.7` | none |
+
+#### Base and reference images
+
+| Input | Current pin | Releases after the pin (publication time, source) | Excluded (condition, source read) | Decision | Pending (candidate at) |
+| --- | --- | --- | --- | --- | --- |
+| Runtime base `node:24-bookworm-slim` (`hull-core`) | `57701ab7c5e9` | none | none | keep | none |
+| Proxy base `python:3.11-slim-bookworm` (`hull-core`) | `239247b4474b` | none | none | keep | none |
+| Guard compiler `alpine:3.25` (`hull-core`) | index `deacde40308b`, amd64 `4982316723c1`, arm64 `b5ac4df5e996` | none | none | keep | none |
+| Session engine `quay.io/podman/stable` (`hull-core`) | version `6.2.1`, index `1e0371fee6f5` | none | none | keep | none |
+| ShellCheck image (`tools/shellcheck.sh`) (`hull-core`) | version `0.12.0`, amd64 `f619045892a0` | none | none | keep | none |
+| PowerShell check image base `dotnet/runtime-deps:10.0-noble` (`hull-core`) | `77715ec065db` | not known | not known: network error reaching westeurope.data.mcr.microsoft.com: Tunnel connection failed: 502 Bad Gateway | keep | none |
+| PowerShell 7.6 LTS (`tools/powershell.sh`) (`hull-core`) | `7.6.11` | none | none | keep | none |
+| PSScriptAnalyzer (`tools/powershell.sh` and CI) (`hull-core`) | `1.25.0` | not known | not known: network error reaching www.powershellgallery.com: Tunnel connection failed: 502 Bad Gateway | keep | none |
+| Rocky Linux 9 test sample `rockylinux:9-ubi-init` (`hull-core`) | arm64 `583f3198533d`, amd64 `0e02ee0d2051` | 1b05109335cb (2026-12-27T06:55Z, Docker Hub; amd64 08be9143478b, arm64 5c1beff8b82f) | 1b05109335cb: under 36 hours | keep | 1b05109335cb at 2026-12-28T18:55Z |
+| Node.js 24 recipe of `tools/windows-validate.ps1` (`hull-core`) | `24.24.0` | none | none | keep | none |
+| Amazon Linux 2023 repository of `tools/mirror-validate` (`hull-core`) | `ef51fd8bd6ba` | 1440aede5294 (2026-12-19T19:15Z, mirror.list Last-Modified; 2026-12-19T06:09Z, repomd.xml Last-Modified) | none | admit `1440aede5294…` | none |
+
+#### GitHub Actions (products)
+
+| Input | Current pin | Releases after the pin (publication time, source) | Excluded (condition, source read) | Decision | Pending (candidate at) |
+| --- | --- | --- | --- | --- | --- |
+| `actions/checkout` (products) (`hull-core`) | commit `3d3c42e5aac5`, version `7.0.1` | none | none | keep | none |
+| `actions/setup-python` (products) (`hull-core`) | commit `6d4fd22b2046`, version `7.1.0` | none | none | keep | none |
+| `actions/attest-build-provenance` (products) (`hull-core`) | commit `4d101475d8b2`, version `4.2.2` | none | none | keep | none |
+
+#### Kit components and base images
+
+| Input | Current pin | Releases after the pin (publication time, source) | Excluded (condition, source read) | Decision | Pending (candidate at) |
+| --- | --- | --- | --- | --- | --- |
+| PSScriptAnalyzer (kit CI and `powershell-toolchain`) (`hull-core`) | `1.25.0` | not known | not known: network error reaching www.powershellgallery.com: Tunnel connection failed: 502 Bad Gateway | keep | none |
+| PowerShell 7.6 LTS (`powershell-toolchain`) | `7.6.11` | none | none | keep | none |
+| `dotnet/runtime-deps:10.0-noble` (`powershell-toolchain`) | `77715ec065db` | not known | not known: network error reaching westeurope.data.mcr.microsoft.com: Tunnel connection failed: 502 Bad Gateway | keep | none |
+| Go 1.27 (`go-toolchain`) | arm64 `18472be64fa4`, version `1.27.5`, index `3e9fdd830830` | not known | not known: network error reaching go.dev: Tunnel connection failed: 502 Bad Gateway | keep | none |
+| Eclipse Temurin 21 (`jvm-toolchain`) | arm64 `d0f10a14974e`, version `21.0.13.1`, index `e96f80a2a472` | not known | not known: network error reaching api.adoptium.net: Tunnel connection failed: 502 Bad Gateway | keep | none |
+| Maven 3.9 (`jvm-toolchain`) | arm64 `71a6832f6571`, version `3.9.16`, index `99e61abcff91` | none | none | keep | none |
+| Node.js 24 (`node-toolchain`, `openspec-toolchain`) | `24.24.0` | none | none | keep | none |
+| CPython 3.13 standalone build (`python-toolchain`) | `3.13.18+20261215` | none | none | keep | none |
+| Rust stable (`rust-toolchain`) | `1.100.1` | 1.101.0 (2026-12-24T14:02Z, static.rust-lang.org Last-Modified; 2026-12-24T00:00Z, channel date) | none; `RELEASES.md` read | admit `1.101.0` | none |
+| OpenSpec (`openspec-toolchain`) | `2.4.1` | 2.4.2 (2026-12-21T18:38Z, npm; 2026-12-21T18:36Z, GitHub) | none | hold, candidate `2.4.2` | none |
+| `amazonlinux:2023` (`al2023-systemd-toolchain`) | `9e9af0f76012` | not known | not known: network error reaching public.ecr.aws: Tunnel connection failed: 502 Bad Gateway | keep | none |
+| Amazon Linux 2023 repository (`al2023-systemd-toolchain`) | `1440aede5294` | none | none | keep | none |
+| `rockylinux:9-ubi-init` (`rocky9-systemd-toolchain`) | arm64 `583f3198533d`, amd64 `0e02ee0d2051` | 1b05109335cb (2026-12-27T06:55Z, Docker Hub; amd64 08be9143478b, arm64 5c1beff8b82f) | 1b05109335cb: under 36 hours | keep | 1b05109335cb at 2026-12-28T18:55Z |
+| `ubuntu:24.04` (`docgen-toolchain`) | `b70dd3c4c010` | 541f4bc68ba6 (2026-12-20T19:04Z, Docker Hub; amd64 2cdbdced2e49, arm64 90aa95dc2dc1) | none | hold `541f4bc68ba6` | none |
+| Ubuntu archive snapshot (`docgen-toolchain`) | `20261220T000000Z` | 20261221T000000Z to 20261225T000000Z (2026-12-21T00:00Z to 2026-12-25T00:00Z, snapshot id), 20261226T000000Z (2026-12-26T00:00Z, snapshot id), 20261227T000000Z (2026-12-27T00:00Z, snapshot id) | 20261227T000000Z: under 36 hours | hold `20261226T000000Z` | 20261227T000000Z at 2026-12-28T12:00Z |
+| `uv` image (`docgen-toolchain/tools/lock.sh`) (`docgen-toolchain`) | version `0.14.0`, index `fd279291e8bc` | none | none | keep | none |
+| bbrelay (`bbrelay-toolchain`) | `0.2.0` | none | none | keep | none |
+
+#### GitHub Actions (kits)
+
+| Input | Current pin | Releases after the pin (publication time, source) | Excluded (condition, source read) | Decision | Pending (candidate at) |
+| --- | --- | --- | --- | --- | --- |
+| `actions/checkout` (kits, through `toolchain-kit`) (`hull-core`) | commit `3d3c42e5aac5`, version `7.0.1` | none | none | keep | none |
+| `actions/setup-python` (kits, through `toolchain-kit`) (`hull-core`) | commit `6d4fd22b2046`, version `7.1.0` | none | none | keep | none |
+| `actions/attest-build-provenance` (kits, through `toolchain-kit`) (`hull-core`) | commit `4d101475d8b2`, version `4.2.2` | none | none | keep | none |
+
+#### Locked packages
+
+| Input | Current pin | Releases after the pin (publication time, source) | Excluded (condition, source read) | Decision | Pending (candidate at) |
+| --- | --- | --- | --- | --- | --- |
+| `@fission-ai/openspec` (OpenSpec bundle lock (`openspec-toolchain`)) | `2.4.1` | 2.4.2 (2026-12-21T18:38Z, npm) | none | hold, candidate `2.4.2` | none |
+| `@inquirer/ansi` (OpenSpec bundle lock (`openspec-toolchain`)) | `2.1.2` | 3.0.0 to 3.0.1 (2026-12-06T22:26Z to 2026-12-25T19:32Z, npm) | 3.0.0 to 3.0.1: outside the release line (`^2.1.2` required by `@inquirer/checkbox`) | hold | none |
+| `@inquirer/checkbox` (OpenSpec bundle lock (`openspec-toolchain`)) | `5.3.2` | 6.0.0 to 7.1.0 (2026-12-06T22:25Z to 2026-12-25T19:32Z, npm) | 6.0.0 to 7.1.0: outside the release line (`^5.3.2` required by `@inquirer/prompts`) | hold | none |
+| `@inquirer/confirm` (OpenSpec bundle lock (`openspec-toolchain`)) | `6.4.2` | 7.0.0 to 8.0.3 (2026-12-06T22:25Z to 2026-12-25T19:32Z, npm) | 7.0.0 to 8.0.3: outside the release line (`^6.4.2` required by `@inquirer/prompts`) | hold | none |
+| `@inquirer/core` (OpenSpec bundle lock (`openspec-toolchain`)) | `12.1.2` | 13.0.0 to 14.1.0 (2026-12-06T22:25Z to 2026-12-25T19:32Z, npm) | 13.0.0 to 14.1.0: outside the release line (`^12.0.0` required by `@fission-ai/openspec`) | hold | none |
+| `@inquirer/editor` (OpenSpec bundle lock (`openspec-toolchain`)) | `5.5.1` | 6.0.0 to 7.0.3 (2026-12-06T22:25Z to 2026-12-25T19:32Z, npm) | 6.0.0 to 7.0.3: outside the release line (`^5.5.1` required by `@inquirer/prompts`) | hold | none |
+| `@inquirer/expand` (OpenSpec bundle lock (`openspec-toolchain`)) | `5.2.2` | 6.0.0 to 7.0.3 (2026-12-06T22:25Z to 2026-12-25T19:31Z, npm) | 6.0.0 to 7.0.3: outside the release line (`^5.2.2` required by `@inquirer/prompts`) | hold | none |
+| `@inquirer/external-editor` (OpenSpec bundle lock (`openspec-toolchain`)) | `3.1.2` | 4.0.0 to 5.0.1 (2026-12-06T22:26Z to 2026-12-25T19:32Z, npm) | 4.0.0 to 5.0.1: outside the release line (`^3.1.2` required by `@inquirer/editor`) | hold | none |
+| `@inquirer/figures` (OpenSpec bundle lock (`openspec-toolchain`)) | `2.1.1` | 3.0.0 to 3.0.1 (2026-12-06T22:26Z to 2026-12-25T19:32Z, npm) | 3.0.0 to 3.0.1: outside the release line (`^2.1.1` required by `@inquirer/checkbox`) | hold | none |
+| `@inquirer/input` (OpenSpec bundle lock (`openspec-toolchain`)) | `5.2.2` | 6.0.0 to 7.0.3 (2026-12-06T22:25Z to 2026-12-25T19:31Z, npm) | 6.0.0 to 7.0.3: outside the release line (`^5.2.2` required by `@inquirer/prompts`) | hold | none |
+| `@inquirer/number` (OpenSpec bundle lock (`openspec-toolchain`)) | `4.3.2` | 5.0.0 to 6.0.3 (2026-12-06T22:25Z to 2026-12-25T19:31Z, npm) | 5.0.0 to 6.0.3: outside the release line (`^4.3.2` required by `@inquirer/prompts`) | hold | none |
+| `@inquirer/password` (OpenSpec bundle lock (`openspec-toolchain`)) | `5.3.2` | 6.0.0 to 7.0.3 (2026-12-06T22:25Z to 2026-12-25T19:31Z, npm) | 6.0.0 to 7.0.3: outside the release line (`^5.3.2` required by `@inquirer/prompts`) | hold | none |
+| `@inquirer/prompts` (OpenSpec bundle lock (`openspec-toolchain`)) | `8.8.2` | 9.0.0 to 10.0.3 (2026-12-06T22:25Z to 2026-12-25T19:31Z, npm) | 9.0.0 to 10.0.3: outside the release line (`^8.5.2` required by `@fission-ai/openspec`) | hold | none |
+| `@inquirer/rawlist` (OpenSpec bundle lock (`openspec-toolchain`)) | `5.4.2` | 6.0.0 to 7.0.3 (2026-12-06T22:25Z to 2026-12-25T19:31Z, npm) | 6.0.0 to 7.0.3: outside the release line (`^5.4.2` required by `@inquirer/prompts`) | hold | none |
+| `@inquirer/search` (OpenSpec bundle lock (`openspec-toolchain`)) | `4.4.2` | 5.0.0 to 6.1.0 (2026-12-06T22:25Z to 2026-12-25T19:31Z, npm) | 5.0.0 to 6.1.0: outside the release line (`^4.4.2` required by `@inquirer/prompts`) | hold | none |
+| `@inquirer/select` (OpenSpec bundle lock (`openspec-toolchain`)) | `5.3.2` | 6.0.0 to 7.1.0 (2026-12-06T22:25Z to 2026-12-25T19:31Z, npm) | 6.0.0 to 7.1.0: outside the release line (`^5.3.2` required by `@inquirer/prompts`) | hold | none |
+| `@inquirer/type` (OpenSpec bundle lock (`openspec-toolchain`)) | `4.3.2` | 5.0.0 to 5.1.1 (2026-12-06T22:26Z to 2026-12-25T19:32Z, npm) | 5.0.0 to 5.1.1: outside the release line (`4.3.2` required by `@inquirer/checkbox`) | hold | none |
+| `balanced-match` (OpenSpec bundle lock (`openspec-toolchain`)) | `4.0.4` | 5.0.0 to 5.0.2 (2026-10-16T17:24Z to 2026-12-17T09:29Z, npm) | 5.0.0 to 5.0.2: outside the release line (`^4.0.2` required by `brace-expansion`) | hold | none |
+| `chardet` (OpenSpec bundle lock (`openspec-toolchain`)) | `2.2.0` | 2.2.1 (2026-12-21T20:25Z, npm), 2.2.2 (2026-12-25T02:44Z, npm), 2.2.3 (2026-12-26T20:27Z, npm) | 2.2.3: under 36 hours | hold, candidate `2.2.2` | 2.2.3 at 2026-12-28T08:27Z |
+| `commander` (OpenSpec bundle lock (`openspec-toolchain`)) | `14.0.3` | 15.0.0-0 to 16.0.0-alpha.0 (2026-02-21T07:16Z to 2026-12-15T01:56Z, npm) | 15.0.0-0: not general availability; 15.0.0 to 15.1.0: outside the release line (`^14.0.0` required by `@fission-ai/openspec`); 16.0.0-alpha.0: not general availability | hold | none |
+| `cross-spawn` (OpenSpec bundle lock (`openspec-toolchain`)) | `7.1.2` | 8.0.0 (2026-11-29T05:12Z, npm) | 8.0.0: outside the release line (`7.1.2` required by `@fission-ai/openspec`) | hold | none |
+| `diff` (OpenSpec bundle lock (`openspec-toolchain`)) | `9.0.0` | 10.0.0 to 10.0.1 (2026-12-23T22:57Z to 2026-12-23T23:06Z, npm) | 10.0.0 to 10.0.1: outside the release line (`^9.0.0` required by `@fission-ai/openspec`) | hold | none |
+| `iconv-lite` (OpenSpec bundle lock (`openspec-toolchain`)) | `0.7.3` | 1.0.0-alpha.1 to 1.0.0-beta.4 (2026-01-08T17:00Z to 2026-12-10T01:00Z, npm) | 1.0.0-alpha.1 to 1.0.0-beta.4: not general availability | hold | none |
+| `isexe` (OpenSpec bundle lock (`openspec-toolchain`)) | `2.0.0` | 3.0.0 to 4.0.0 (2023-07-30T06:21Z to 2026-02-09T16:28Z, npm) | 3.0.0 to 4.0.0: outside the release line (`^2.0.0` required by `which`) | hold | none |
+| `mute-stream` (OpenSpec bundle lock (`openspec-toolchain`)) | `3.0.0` | 4.0.0 (2026-05-08T18:36Z, npm) | 4.0.0: outside the release line (`^3.0.0` required by `@inquirer/core`) | hold | none |
+| `onetime` (OpenSpec bundle lock (`openspec-toolchain`)) | `7.0.0` | 8.0.0 (2026-02-02T07:42Z, npm) | 8.0.0: outside the release line (`^7.0.0` required by `restore-cursor`) | hold | none |
+| `ora` (OpenSpec bundle lock (`openspec-toolchain`)) | `9.4.1` | 10.0.0 (2026-10-31T07:01Z, npm) | 10.0.0: outside the release line (`^9.4.1` required by `@fission-ai/openspec`) | hold | none |
+| `chalk@5.6.2` (OpenSpec bundle lock (`openspec-toolchain`)) | `5.6.2` | 6.0.0 to 6.0.1 (2026-07-26T14:51Z to 2026-09-27T03:40Z, npm) | 6.0.0 to 6.0.1: outside the release line (`^5.6.2` required by `ora`) | hold | none |
+| `path-key` (OpenSpec bundle lock (`openspec-toolchain`)) | `3.1.1` | 4.0.0 (2021-04-09T12:04Z, npm) | 4.0.0: outside the release line (`^3.1.0` required by `cross-spawn`) | hold | none |
+| `shebang-regex` (OpenSpec bundle lock (`openspec-toolchain`)) | `3.0.0` | 4.0.0 (2021-08-13T23:09Z, npm) | 4.0.0: outside the release line (`^3.0.0` required by `shebang-command`) | hold | none |
+| `skills` (OpenSpec bundle lock (`openspec-toolchain`)) | `1.9.1` | 1.10.0 to 1.12.2 (2026-12-02T05:07Z to 2026-12-22T08:11Z, npm) | 1.10.0 to 1.12.2: outside the release line (`1.9.1` required by `@fission-ai/openspec`) | hold | none |
+| `string-width` (OpenSpec bundle lock (`openspec-toolchain`)) | `8.3.0` | 9.0.0 (2026-11-11T16:32Z, npm) | 9.0.0: outside the release line (`^8.1.0` required by `ora`) | hold | none |
+| `strip-ansi` (OpenSpec bundle lock (`openspec-toolchain`)) | `7.2.0` | 8.0.0 (2026-12-17T12:32Z, npm) | 8.0.0: outside the release line (`^7.1.2` required by `string-width`) | hold | none |
+| `tar` (OpenSpec bundle lock (`openspec-toolchain`)) | `7.5.24` | 8.0.0 to 8.2.2 (2026-11-28T03:49Z to 2026-12-27T00:59Z, npm) | 8.0.0 to 8.2.2: outside the release line (`^7.5.22` required by `skills`) | hold | none |
+| `which` (OpenSpec bundle lock (`openspec-toolchain`)) | `2.0.2` | 3.0.0 to 7.0.0 (2022-11-01T19:20Z to 2026-05-08T18:30Z, npm) | 3.0.0 to 7.0.0: outside the release line (`^2.0.1` required by `cross-spawn`) | hold | none |
+| `yaml` (OpenSpec bundle lock (`openspec-toolchain`)) | `2.9.1` | 3.0.0-0 to 3.0.0-2 (2026-02-13T15:13Z to 2026-09-11T23:20Z, npm) | 3.0.0-0 to 3.0.0-2: not general availability | hold | none |
+| 30 other packages (OpenSpec bundle lock (`openspec-toolchain`)) | locked versions | none | none | hold | none |
+| `lxml` (docgen Python lock (`docgen-toolchain`)) | `6.2.1` | 7.0.0a2 to 7.0.0b1 (2026-06-09T20:55Z to 2026-08-22T18:03Z, PyPI) | 7.0.0a2 to 7.0.0b1: not general availability | keep | none |
+| `openpyxl` (docgen Python lock (`docgen-toolchain`)) | `3.1.5` | 3.2.0b1 (2022-05-19T15:36Z, PyPI) | 3.2.0b1: not general availability | keep | none |
+| `pygments` (docgen Python lock (`docgen-toolchain`)) | `2.21.0` | 2.21.1 (2026-12-22T15:21Z, PyPI) | none | hold, candidate `2.21.1` | none |
+| `rpds-py` (docgen Python lock (`docgen-toolchain`)) | `2026.9.1` | 2026.12.2 (2026-12-24T20:36Z, PyPI) | none | hold, candidate `2026.12.2` | none |
+| 19 other packages (docgen Python lock (`docgen-toolchain`)) | locked versions | none | none | keep | none |
+
+### Support windows
+
+None past or within 180 days with a dated end. Inputs whose line has no dated
+end:
+
+- **Claude Code** (`claude-code`): The vendor publishes no support window: fixes ship only in new releases, so the line has no dated end.
+- **Codex CLI** (`codex`): The vendor publishes no support window: fixes ship only in new releases, so the line has no dated end.
+- **Antigravity CLI** (`antigravity-cli`): The vendor publishes no support window: fixes ship only in new releases, so the line has no dated end.
+- **ACLI (Rovo Dev)** (`acli`): Atlassian publishes no support window for ACLI builds, and announced its deprecation without a date in favor of the Teamwork Graph CLI.
+- **Pi coding agent** (`pi`): The vendor publishes no support window: fixes ship only in new releases, so the line has no dated end.
+- **OpenCode** (`opencode`): The vendor publishes no support window: fixes ship only in new releases, so the line has no dated end.
+- **Session engine `quay.io/podman/stable`** (`session-engine`): Podman publishes no support window: fixes ship in new releases of the current line.
+- **ShellCheck image (`tools/shellcheck.sh`)** (`shellcheck`): ShellCheck publishes no support window: fixes ship in new releases.
+- **PSScriptAnalyzer (`tools/powershell.sh` and CI)** (`psscriptanalyzer`): PSScriptAnalyzer publishes no support window: fixes ship in new releases.
+- **`actions/checkout` (products)** (`actions-checkout`): GitHub publishes no support window for Action releases; a release line ends when its runtime (`runs.using`) leaves the runners.
+- **`actions/setup-python` (products)** (`actions-setup-python`): GitHub publishes no support window for Action releases; a release line ends when its runtime (`runs.using`) leaves the runners.
+- **`actions/attest-build-provenance` (products)** (`actions-attest-build-provenance`): GitHub publishes no support window for Action releases; a release line ends when its runtime (`runs.using`) leaves the runners.
+- **`actions/checkout` (kits, through `toolchain-kit`)** (`actions-checkout-kits`): GitHub publishes no support window for Action releases; a release line ends when its runtime (`runs.using`) leaves the runners.
+- **`actions/setup-python` (kits, through `toolchain-kit`)** (`actions-setup-python-kits`): GitHub publishes no support window for Action releases; a release line ends when its runtime (`runs.using`) leaves the runners.
+- **`actions/attest-build-provenance` (kits, through `toolchain-kit`)** (`actions-attest-build-provenance-kits`): GitHub publishes no support window for Action releases; a release line ends when its runtime (`runs.using`) leaves the runners.
+- **PSScriptAnalyzer (kit CI and `powershell-toolchain`)** (`psscriptanalyzer-kits`): PSScriptAnalyzer publishes no support window: fixes ship in new releases.
+- **Go 1.27 (`go-toolchain`)** (`go`): Go supports each major release until two newer major releases exist, so Go 1.27 ends when Go 1.29 is released, on no fixed date (https://go.dev/doc/devel/release#policy).
+- **Maven 3.9 (`jvm-toolchain`)** (`maven-3.9`): Apache Maven publishes no end date for the 3.9 line.
+- **Rust stable (`rust-toolchain`)** (`rust-stable`): Rust supports only the newest stable release; a line has no dated end.
+- **OpenSpec (`openspec-toolchain`)** (`openspec`): OpenSpec publishes no support window: fixes ship in new releases.
+- **OpenSpec bundle lock (`openspec-toolchain`)** (`openspec-lock`): npm packages publish no support windows; the lock follows the OpenSpec release.
+- **`uv` image (`docgen-toolchain/tools/lock.sh`)** (`uv-image`): uv publishes no support window: fixes ship in new releases.
+- **docgen Python lock (`docgen-toolchain`)** (`docgen-lock`): PyPI packages publish no support windows; each locked package moves on its own release.
+- **bbrelay (`bbrelay-toolchain`)** (`bbrelay`): bbrelay publishes no support window: fixes ship in new releases.
+
+### Emergencies
+
+The 22 `tar` `7.5.24` advisories of `openspec-lock` stay outside the family's
+use, with the watch still open:
+- **OpenSpec bundle lock (`openspec-toolchain`)** (`openspec-lock`): tar: OSV lists GHSA-25mm-r35j-6hgm, GHSA-343g-5v7x-x325, GHSA-3wwj-8j6r-q339, GHSA-4pf9-5fpx-xmr6, GHSA-5qxq-cgm8-6j7r, GHSA-6wwr-g865-f46r, GHSA-72fp-85cc-g945, GHSA-7c32-79xj-j3jp, GHSA-9239-v992-p74f, GHSA-98v3-7xjr-fg83, GHSA-9hmx-4f52-v64x, GHSA-ffhw-4r4q-5cwv, GHSA-gvrf-jx37-rjv5, GHSA-hqgx-p3r3-2cfg, GHSA-jmj2-9c5q-vw73, GHSA-mhqm-9wj8-w7r4, GHSA-mpg7-vg3p-wc3m, GHSA-p96f-8xj2-g85p, GHSA-qv2w-fc3h-pm27, GHSA-rgjp-p5j7-w36x, GHSA-wpwg-r92p-fjjh, GHSA-xm6h-2993-3ch9 for tar 7.5.24 (npm)
+
+`GHSA-rfgr-cjwv-66j6` moves with admitted Pi `1.12.0` and is a note, not an
+emergency.
+
+### Maintenance updates and wrapper change
+
+| Repository | Branch | Edit commits | Record commit and heading |
+| --- | --- | --- | --- |
+| `hull-jade` | `update-verified-pins-2026-12-27` | `eb3aee1bde9d774a2182a7e0e0845def509da465` | `d5f2740174d9b5e430534970d06b7f1550e749f8`; `docs/validation.md` "Agent CLI update (2026-12-27)" |
+| `hull-cobalt` | `update-verified-pins-2026-12-27` | `5043d01912c0e7937ca6e7193f223ede60a0eab8` | `16c53ef0297c314cc0effe694e9d009991ce4186`; `docs/validation.md` "Antigravity CLI update (2026-12-27)" |
+| `hull-quartz` (change) | `update-verified-pins-2026-12-27` | `318cc0ceced14c3bd42312ae24a2a66b6bd04bf5` (propose), `6eb5309efd9aacc0004eb3a86ee6203f3068473a` (pin Pi 1.12.0), `f54fdc3d47465871c8080fb8a974833a98d254a7` (drop PI_TELEMETRY) | `ed13d9ed6ed1ff4e5a6cede542709bba027cc5e3`; `hull-quartz/docs/validation.md` "Change: `update-verified-pins-2026-12-27` (2026-12-27)" |
+| `rust-toolchain` | `update-verified-pins-2026-12-27` | `890cdba72a463df30a0e80349557588a7c8bc363` | `246fafc138c9907c50e991a2d0e2da333ae5b650`; `docs/validation.md` "Rust stable update (2026-12-27)" |
+| `hull-core` | `update-verified-pins-2026-12-27` | `3f2c151a247a18f3a4942c1dc66997e64c3f7360` (propose), `c7c40659ca65d3f66016c4f31adf5e34d59ac5d1` (revise), `217a5858ac81619ca8e36682a4e35744e39ee9c2` (mirror-validate GUID), `c3cbd528c073bb9e760bff7147cea17fad6d95aa` (drop PI_TELEMETRY) | record commits `ebeae47fb892ba3ce2d91fcf0340a996fd24c967` and this correction commit ("Fix GitHub Actions rows and 8.2 note in 2026-12-27 update check record"); `docs/validation.md` "Family update check (2026-12-27)" |
+
+### Verification results
+
+| Check | Result |
+| --- | --- |
+| Family facts and artifacts | Passed per the logs named above. `session.log` records Linux `aarch64`, Podman client 4.3.1 / server 6.2.1, and that the store held `docgen:1.1.0` and `powershell:1.1.0` but not the pinned ShellCheck image. |
+| `hull-jade` (`jade-host-checks.log`, `jade-container-checks.log`, `jade-package-check.log`) | Checklist passed; host modules 83 + 60 tests OK (`test_alignment`/`test_reference_copy` with scratch `TMPDIR` due native xattr EACCES); container `test_wrapper` + `test_setup_wrapper` 26 tests OK; compile, legacy, diff check passed; packaging at edit commit verified 90 files with matching SHA256SUMS; privacy check passed. |
+| `hull-cobalt` (`cobalt-host-checks.log`, `cobalt-container-checks.log`, `cobalt-package-check.log`) | Checklist passed; host modules 84 + 60 tests OK; container tests 32 tests OK; `bash -n agent/launcher.sh`, legacy, diff check passed; `openspec validate agent-authentication --type spec --strict` valid; `openspec validate --specs` 24 passed; packaging at edit commit verified 91 files; privacy check passed. |
+| `hull-quartz` (`quartz-baseline.log`, `quartz-host-checks.log`, `quartz-container-checks.log`, `quartz-package-check.log`, `quartz-test-wrapper-31.log`, `quartz-test-wrapper-32.log`) | Baseline render/change/container-session/specs (23 passed)/parity/legacy/bash-n passed; before edits `test_wrapper` failed only the help and restricted-settings tests; after edits `test_wrapper` 16 tests OK; host modules 84 + 60 tests OK, 23 specs passed; container tests 32 tests OK; packaging at edit commit verified 91 files; privacy check passed. |
+| `rust-toolchain` (`rust-unit-checks.log`, `rust-powershell-check.log`) | Unit suite 30 tests OK, 0 skips (`SandboxCrossValidationTests` included); `build_ps1_tests.ps1` 11 passed/0 failed; PSScriptAnalyzer exit 0; `build.sh --recipe-dir` byte-identical for both architectures; `package_kit.py` checks and dry run packaged 9 files with both SHA-256 OK; `openspec validate --all --strict` 1 passed with no warning; legacy and diff check passed; privacy check passed. |
+| `hull-core` 8.2 (`select.log`, `hull-core-checks.log`) | Selector: 7 changed paths, map SHA-256 `cb047a9eefdcef2cdc775d60e9a3c0f0b225b730ad78e720bc8b85a438baa66b`; it printed `test_alignment`, `test_mirror_validate`, `test_update_check`, `test_windows_bootstrap`, `test_windows_enter`. `test_alignment`, `test_windows_bootstrap` and `test_windows_enter` ran in addition to D10's named pair (`test_mirror_validate` and `test_update_check`) because `tools/select-tests.py` printed them for the changed files on the branch. Unit run 139 tests OK; `bash -n tools/mirror-validate.sh`, `bash tools/powershell.sh .` (78 cases, 0 failed), `render_docs.py --check`, `legacy-names.py`, `parity.py check` and `openspec validate update-verified-pins-2026-12-27 --strict` passed; `git diff --check main HEAD` passed. ShellCheck unavailable (pinned image absent; D10 records it directly). |
+| Family checks 8.3 (`family.log`) | `update-check.py inventory` exit 0 with no gaps and no differing copies (updated pins shown for codex, antigravity-cli, pi, rust-stable and mirror-validate-al2023); `parity.py check` aligned on table, block, section, specs and claude; change validation valid. |
+| Branch privacy | `python3 -I .github/scripts/privacy.py check --ref refs/heads/update-verified-pins-2026-12-27` passed in all five repositories on the final branch commits. |
+
+**Unavailable in this session:** ShellCheck (pinned image absent; `bash -n` used);
+wrapper/kit image builds and runner modes (no base image, pulls/svc unavailable);
+real-account sessions; Rust kit smoke tests in a live Hull session; Windows
+PowerShell 5.1/manual Windows validation; `pi --version` from a private prefix
+(npm mirror returned 502 for `openai`); GitHub release asset comparison for
+Antigravity (502); Antigravity `go version -m` parse (Go 1.27.5 cannot read Go
+1.28 build info; embedded string used).
+
+### Follow-up
+
+- Recheck OpenCode (`opencode`, held candidate `2.6.7`) in a separate update;
+  `models.opencode.ai` and `release-assets.githubusercontent.com` return 502 on
+  the session proxy.
+- Hold OpenSpec `2.4.2` and `openspec-lock` for an operator decision because
+  `skills` still requires `tar@7.5.24` (watch open); recheck `chardet 2.2.3`
+  at `2026-12-28T08:27Z`.
+- Hold `ubuntu-24.04` `541f4bc68ba6`, `ubuntu-snapshot` `20261226T000000Z`,
+  `pygments 2.21.1` and `rpds-py 2026.12.2` (Ubuntu USN feed 502; lock/image
+  pulls refused by the session engine); recheck snapshot
+  `20261227T000000Z` at `2026-12-28T12:00Z`.
+- Recheck `rocky-sample` and `rocky-9-kits` candidate `1b05109335cb` at
+  `2026-12-28T18:55Z`.
+- Recheck `al2023-image` after `public.ecr.aws` 502; a Docker Hub push at
+  `2026-12-27T01:30Z` is under 36 hours until `2026-12-28T13:30Z`.
+- Recheck the MCR-unavailable PowerShell bases (`powershell-lint-base`,
+  `powershell-kit-base`; candidate `14ef568e2950` seen by hand but its config
+  blob refused) and the 502-unavailable `psscriptanalyzer`,
+  `psscriptanalyzer-kits`, `go` and `temurin-21` inputs.
+- On each host, run the wrapper image rebuild/setup follow-ups and real-account
+  checks named in the `hull-jade`, `hull-cobalt` and `hull-quartz` records; at
+  the next `rust-toolchain` release run smoke tests on both architectures and
+  Windows PowerShell 5.1; check hosted CI after the user pushes.
+- At the next update check, recheck the pending and unavailable inputs listed
+  here.
+
 ## Audit remediation push and hosted CI (2026-12-27)
 
 **Maintenance update.** Branch `record-remediation-push-and-ci` from `main`

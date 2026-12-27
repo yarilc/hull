@@ -95,7 +95,7 @@ rpm_arch=x86_64
 if [[ "$(uname -m)" == aarch64 || "$(uname -m)" == arm64 ]]; then
     rpm_arch=aarch64
 fi
-al2023_path="al2023/core/guids/ef51fd8bd6ba12e6085fa3ed2bb754469dd5ad019a41a149a7cf0d7741718062/${rpm_arch}/"
+al2023_path="al2023/core/guids/1440aede52946ab4a3801f6faee38c3a0f7e631e4a475c437a9668e9dd2bda76/${rpm_arch}/"
 shell_args=()
 if [[ "$native_command" != bash ]]; then
     shell_args=(--hull-shell)
@@ -296,7 +296,7 @@ cat > "$al2023_profile" <<EOF
 {
   "schema": 1,
   "name": "validate-mirror-al2023",
-  "revision": "2023.12.20261120-${rpm_arch}",
+  "revision": "2023.12.20261219-${rpm_arch}",
   "default": false,
   "upstreams": [
     {
