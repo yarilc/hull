@@ -129,25 +129,88 @@ of a log and prints `--hull-acl add --tunnel <host>` for each CONNECT denied by
 policy on port 443; it never adds a grant.
 
 The trusted proxy also writes a session traffic log, `traffic.jsonl`, in its
-private log directory: one record per mirror or ACL request and per CONNECT
-open and close, with fixed reason codes. Paths appear only for allowed mirror and
-ACL reads, taken from the normalized route; denial records keep the existing
-content (destination, port, session and reason), and no header, credential,
-query string, body or raw rejected input is recorded. The log stops at 5 MiB
+private log directory: one record per mirror or ACL request, per plain-HTTP
+local endpoint exchange (`http` kind) and per CONNECT open and close, with fixed
+reason codes. Paths appear only for allowed mirror and ACL reads, taken from the
+normalized route; local endpoint records keep an empty path and carry the
+endpoint ID, as do tunnels admitted by an endpoint. Denial records keep the
+existing content (destination, port, session and reason), and no header,
+credential, query string, body or raw rejected input is recorded. The log stops at 5 MiB
 with a truncation marker; `denials.jsonl` remains as the denial-only view. At
 shutdown the launcher retains it per project under the egress runtime
 directory, keeping 10 sessions, and `--hull-netlog` prints the running or a
 retained log. `offline` and `unrestricted` sessions produce none.
+
+## Local endpoints
+
+`--hull-local` manages a global, host-private store of exact HTTP or HTTPS
+services on the host or LAN, shared by every project and wrapper. The store is
+`${XDG_DATA_HOME:-~/.local/share}/hull-local/endpoints.json` on native Linux
+and `<host_root>/shared/local/endpoints.json` through the macOS and Windows
+entries; every writable state mount overlapping it is refused. Each entry is a
+canonical `http://` or `https://` origin with an explicit port and a DNS name of
+at least two non-numeric-last-label labels or a canonical IPv4 or bracketed IPv6
+literal. The store holds at most 64 endpoints and one scheme per host and port.
+
+Endpoints are active in `mirror` and `provider` modes: each launch snapshots the
+store into the session directory, `control.py` revalidates it, copies it
+read-only into `config/local.json` and binds its SHA-256 into the manifest and
+the readiness identity as `local=<sha256>`. The proxy readiness line is
+`<policy identity> guard=<sha256> mux=3 tls=tls-clienthello-sni-v2 filter=<id>`,
+preceded by the mirror/ACL fields and ` local=<sha256>` when the snapshot is
+present. Probes take no local snapshot. An `offline` launch prints an inactive
+notice for stored endpoints; `unrestricted` reads none.
+
+The local address class is a fixed allowlist (`10.0.0.0/8`, `172.16.0.0/12`,
+`192.168.0.0/16`, `100.64.0.0/10`, `169.254.0.0/16`, `fc00::/7`) with the cloud
+metadata addresses excluded. Loopback, unspecified, multicast, reserved,
+IPv4-mapped, IPv6 link-local and public addresses are refused. The class is
+checked for IP literals at add time and for every address of a trusted DNS
+answer at connection time (`local-address`). `host.containers.internal`
+reaches the backend host gateway (`169.254.1.2` pasta, `10.0.2.2` slirp4netns,
+`192.168.127.254` gvproxy); a service bound only to host loopback stays out of
+reach. Provider destinations and tunnel grants keep precedence for their host
+and port, and a local endpoint never widens their address rules.
+
+The multiplexed transport carries plain-HTTP local endpoint requests as the
+`HTTP_OPEN` stream kind (protocol revision 3, counted in the existing stream
+limits). The proxy parses and validates every request head itself: methods
+`GET`, `POST`, `PUT`, `DELETE`, `PATCH`, `HEAD` and `OPTIONS` with `HTTP/1.1`,
+absolute `http://` targets only, at most 8 KiB and 100 header fields, one
+matching `Host`, no obsolete folding or control characters, no `Upgrade`, one
+`Content-Length` or exactly `Transfer-Encoding: chunked`, and only the allowed
+`Expect: 100-continue` and `TE: trailers`. It rewrites the request to origin
+form with the canonical `Host` and `Connection: close`, strips hop-by-hop,
+`Proxy-*` and `Connection`-nominated fields, streams request bodies (canonical
+chunk re-encoding with dropped trailers bounded to 8 KiB) within the existing
+flow-control and memory bounds, answers `100 Continue` itself, accepts interim
+`100`/`102`/`103` responses, refuses `101` or an invalid head within 32 KiB as
+`502`/`upstream-invalid`, and relays the final response body unchanged until
+the upstream closes it so chunked and SSE responses stream. Long generations
+should stream, since an idle exchange uses the 300-second tunnel idle timeout.
+
+For a declared `https://` endpoint, CONNECT is admitted after the same address
+class check and the tunnel keeps TLS end to end. DNS-named endpoints require
+matching initial and retried ClientHello SNI (`tls-identity` /
+`tls-retry-identity`). IP-literal endpoints connect to the exact address without
+DNS and require a ClientHello without any `server_name` extension for both the
+initial and retried hello (`ClientHello(None)`); non-TLS, malformed,
+unsupported-version, ECH and GREASE ECH inputs are refused with zero bytes
+forwarded. A CONNECT to an `http://`-only endpoint is refused with `local-scheme`,
+and a plain-HTTP request to an `https://`-only endpoint also records
+`local-scheme`. Self-signed or private CAs are trusted only through
+`TRUST_HOST_CA`. The guard is unchanged and reports `GUARD_MUX = 2` in
+`--version`; `MUX_PROTOCOL = 3` is the wire revision.
 
 ## Portable behavior
 
 | Mode | Agent access | Session container engine (library images) |
 | --- | --- | --- |
 | unset/empty effective mode | Agent wrappers: ordinary launch stops with setup guidance. Reference shell: `offline` | As the selected mode |
-| `offline` | Own loopback, pipes and fixed-peer socket pairs only | No external path; library images only |
-| `mirror` (explicit) | Loopback/pipes/pairs, read-only mirror and ACL routes, CONNECT only to project tunnel grants | The session's mirror routes and tunnel grants; library images only |
-| `provider` (profiles with authentication methods) | Loopback/pipes/pairs and preconnected exact-destination proxy | The session's proxy policy; library images only |
-| `unrestricted` (explicit only) | Ordinary runtime networking | The session's network; may also pull |
+| `offline` | Own loopback, pipes and fixed-peer socket pairs only; stored local endpoints are inactive | No external path; library images only |
+| `mirror` (explicit) | Loopback/pipes/pairs, read-only mirror and ACL routes, CONNECT to project tunnel grants and declared `https://` local endpoints, plain HTTP only to declared `http://` local endpoints | The session's mirror routes, tunnel grants and local endpoints; library images only |
+| `provider` (profiles with authentication methods) | Loopback/pipes/pairs and preconnected exact-destination proxy, including declared local endpoints next to provider destinations and tunnel grants | The session's proxy policy and local endpoints; library images only |
+| `unrestricted` (explicit only) | Ordinary runtime networking; reads no local endpoint | The session's network; may also pull |
 
 Host Podman delegation was removed in every mode: an exact `<P>_PODMAN=1`
 stops the launch with migration guidance. The engine shares the session's
