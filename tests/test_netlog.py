@@ -390,6 +390,37 @@ class NetlogTests(unittest.TestCase):
                 with self.subTest(args=args), self.assertRaisesRegex(SetupError, 'usage: --hull-netlog'):
                     self.show(*args)
 
+    def test_plain_http_denials_and_local_endpoint_reason_groups(self):
+        http_denied = lambda host, port, reason: {
+            'time': 1796738790, 'session': 's', 'kind': 'http', 'outcome': 'denied',
+            'host': host, 'port': port, 'reason': reason}
+        self.retained_log([http_denied('example.com', 80, 'policy-denied'),
+                           http_denied('local.lan', 8000, 'local-address'),
+                           http_denied('llm.lan', 8443, 'local-scheme'),
+                           http_denied('', 0, 'invalid-request'),
+                           self.connect_denial('llm.lan', 8443)])
+        groups, _ = self.denied_groups()
+        found = {(group['kind'], group['host'], group['port']): group for group in groups}
+        example = found[('http', 'example.com', 80)]
+        self.assertIsNone(example['command'])
+        self.assertIn('plain HTTP reaches only declared local endpoints', example['explanation'])
+        self.assertIn('--hull-local add', example['explanation'])
+        self.assertNotIn('--hull-acl', example['explanation'])
+        local = found[('http', 'local.lan', 8000)]
+        self.assertIn('local endpoints admit only local addresses', local['explanation'])
+        scheme = found[('http', 'llm.lan', 8443)]
+        self.assertIn('the endpoint is declared with the other scheme', scheme['explanation'])
+        invalid = found[('http', '', 0)]
+        self.assertEqual(invalid['explanation'], 'invalid plain-HTTP request')
+        connect = found[('connect', 'llm.lan', 8443)]
+        self.assertIsNone(connect['command'])
+        self.assertIn('port 443 only', connect['explanation'])
+        self.assertIn('a local or LAN service can be declared with --hull-local add', connect['explanation'])
+        output, _ = self.show('--denied')
+        self.assertIn('plain HTTP reaches only declared local endpoints', output)
+        self.assertIn('--hull-local add', output)
+        self.assertNotIn('--hull-acl', output)
+
     def test_denied_summary_of_a_running_session_reads_complete_lines_only(self):
         session = self.session(records=())
         (session / 'logs' / 'traffic.jsonl').write_text(

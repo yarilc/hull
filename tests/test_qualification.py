@@ -619,7 +619,8 @@ class QualificationContracts(unittest.TestCase):
         import ast
         source = (ROOT / 'network/qualification_probe.py').read_text()
         nodes = [n for n in ast.parse(source).body
-                 if isinstance(n, ast.FunctionDef) and n.name in ('client_settings', 'frontend')
+                 if isinstance(n, ast.FunctionDef) and n.name in ('client_settings', 'frontend',
+                                                                  'plain_http_denied')
                  or isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in ('PROXY_URL', 'LOCAL', 'PROXY_KEYS')
                                                       for t in n.targets)]
         namespace = {'socket': socket}
@@ -644,7 +645,7 @@ class QualificationContracts(unittest.TestCase):
         with patch('socket.create_connection', side_effect=ConnectionRefusedError()):
             frontend(False)
         class Listener:
-            def __init__(self, reply=b'HTTP/1.1 502 Bad Gateway\r\n\r\n'):
+            def __init__(self, reply=b'HTTP/1.1 403 Forbidden\r\n\r\n'):
                 self.reply, self.sent = reply, []
             def __enter__(self): return self
             def __exit__(self, *_): return False
@@ -654,7 +655,7 @@ class QualificationContracts(unittest.TestCase):
         with patch('socket.create_connection', return_value=Listener()), self.assertRaisesRegex(
                 AssertionError, 'offline mode admitted a CONNECT listener'):
             frontend(False)
-        # Mirror and provider: an authority outside the allowlist gets the relay's 502.
+        # Mirror and provider: an authority outside the allowlist gets the relay's 403.
         listener = Listener()
         with patch('socket.create_connection', return_value=listener):
             frontend(True)
@@ -665,9 +666,47 @@ class QualificationContracts(unittest.TestCase):
                     patch('socket.create_connection', **outcome):
                 frontend(True)
 
+    def test_probe_plain_http_forward_is_denied_with_403_and_no_peer_bytes(self):
+        plain = self.probe_functions()['plain_http_denied']
+
+        class Listener:
+            def __init__(self, reply=b'HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'):
+                self.reply, self.sent = reply, []
+            def __enter__(self): return self
+            def __exit__(self, *_): return False
+            def close(self): pass
+            def settimeout(self, _): pass
+            def sendall(self, data): self.sent.append(data)
+            def recv(self, _): return self.reply
+
+        with patch('socket.create_connection', side_effect=AssertionError('offline probe connected')):
+            plain(False)
+        listener = Listener()
+        with patch('socket.create_connection', return_value=listener) as connection:
+            plain(True)
+        self.assertEqual(connection.call_args.args[0], ('127.0.0.1', 18080))
+        self.assertEqual(listener.sent, [b'GET http://qualification.invalid:8443/ HTTP/1.1\r\n'
+                                         b'Host: qualification.invalid:8443\r\nConnection: close\r\n\r\n'])
+        for outcome in ({'return_value': Listener(b'HTTP/1.1 200 OK\r\n\r\n')},
+                        {'side_effect': ConnectionRefusedError()}):
+            with self.subTest(outcome=outcome), self.assertRaises((AssertionError, ConnectionRefusedError)), \
+                    patch('socket.create_connection', **outcome):
+                plain(True)
+
+    def test_local_enforcement_revision_makes_older_reports_stale(self):
+        self.assertEqual(records.REVISION, 'local-enforcement-v3')
+        self.assertIn('http-forward-denied', records.PROVIDER_CHECKS)
+        self.assertIn('http-forward-denied', records.MIRROR_CONNECT_CHECKS)
+        self.assertIn('network/local_endpoints.py', records.SHARED_CODE)
+        old = self.identity() | {'revision': 'local-enforcement-v2'}
+        report = self.report() | {'identity': old, 'fingerprint': records.digest(records.canonical(old))}
+        with self.assertRaisesRegex(records.PolicyError, 'stale'):
+            records.validate_report(report, self.identity())
+
     def test_mirror_reports_require_the_connect_checks(self):
         self.assertEqual(set(records.expected_checks(False, mirror=True)) - set(records.expected_checks(False)),
-                         {*records.MIRROR_CHECKS, 'proxy-policy', 'tls-match', 'tls-mismatch-zero-bytes'})
+                         {*records.MIRROR_CHECKS, 'proxy-policy', 'tls-match', 'tls-mismatch-zero-bytes',
+                          'http-forward-denied'})
         self.assertEqual(set(records.expected_checks(True)),
                          {*records.CHECKS, *records.PROVIDER_CHECKS, *records.MIRROR_CHECKS})
         self.assertFalse({'proxy-policy', 'tls-match'} & set(records.expected_checks(False)))

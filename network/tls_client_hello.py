@@ -66,6 +66,7 @@ def validate(data, expected):
     # Fixed 8 KiB metadata rather than an attacker-sized Python set.
     seen = bytearray(8192)
     name = None
+    name_seen = False
     versions = None
     while extensions.pos < len(extensions.data):
         kind = extensions.number(2)
@@ -77,6 +78,7 @@ def validate(data, expected):
         if kind in HIDDEN_NAME_EXTENSIONS:
             raise TLSRejected('tls-ech')
         if kind == 0:
+            name_seen = True
             names = Cursor(value)
             entry = Cursor(names.vector(2))
             names.end()
@@ -100,7 +102,10 @@ def validate(data, expected):
                            for i in range(0, len(encoded), 2))
     if versions is False:
         raise TLSRejected('tls-unsupported')
-    if name is None or name != expected:
+    if expected is None:
+        if name_seen:
+            raise TLSRejected('tls-identity')
+    elif name is None or name != expected:
         raise TLSRejected('tls-identity')
 
 

@@ -43,11 +43,14 @@ SHARED_TESTS = (
     'tests/fixtures/agent/help.txt',
     'tests/fixtures/agent/help/main.txt', 'tests/fixtures/agent/help/toolchain.txt',
     'tests/fixtures/agent/help/mirror.txt', 'tests/fixtures/agent/help/acl.txt',
+    'tests/fixtures/agent/help/local.txt',
     'tests/fixtures/agent/help/netlog.txt', 'tests/fixtures/agent/help/cache.txt',
     'tests/fixtures/shell-agent/help.txt',
     'tests/fixtures/shell-agent/help/main.txt', 'tests/fixtures/shell-agent/help/toolchain.txt',
     'tests/fixtures/shell-agent/help/mirror.txt', 'tests/fixtures/shell-agent/help/acl.txt',
+    'tests/fixtures/shell-agent/help/local.txt',
     'tests/fixtures/shell-agent/help/netlog.txt', 'tests/fixtures/shell-agent/help/cache.txt',
+    'tests/test_local_endpoints.py', 'tests/test_local.py', 'tests/test_local_forward.py',
     'tests/test_launcher.py', 'tests/test_windows_bootstrap.py', 'tests/test_windows_enter.py',
     'tests/test_macos_launcher.py', 'tests/test_release_packaging.py',
     'tests/windows/shim_tests.ps1',
@@ -637,7 +640,7 @@ def core_code(core):
     return core
 
 
-HELP_TOPICS = ('main', 'toolchain', 'mirror', 'acl', 'netlog', 'cache')
+HELP_TOPICS = ('main', 'toolchain', 'mirror', 'acl', 'local', 'netlog', 'cache')
 AGENT_HELP_HOOK = re.compile(r'^\s*(?:function\s+)?agent_help\b\s*(?:\(\s*\))?\s*\{?', re.M)
 
 

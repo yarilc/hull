@@ -1,6 +1,8 @@
 """Production proxy/relay inspection with controlled upstream byte counters."""
 import asyncio
+import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import ssl
@@ -14,6 +16,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'network'))
 # Helpers live beside this file; do not depend on the runner's start directory.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import local_endpoints
 import mux
 import proxy
 import relay
@@ -653,3 +656,273 @@ class ProviderTunnelGrantProxyTests(ProxyHarness):
                          {('allowed.test', ''), ('granted.test', GRANT['id'])})
         self.assertEqual([(entry['host'], entry['reason']) for entry in entries if entry['outcome'] == 'denied'],
                          [('example.com', 'policy-denied')])
+
+
+LOCAL_ENTRY_URLS = (
+    'http://192.168.1.50:11434',
+    'https://local.lan:8443',
+    'https://192.168.1.60:8443',
+    'http://plain.lan:8080',
+)
+
+
+class LocalEndpointProxyTests(ProxyHarness):
+    """HTTPS local endpoint tunnels, IP-literal binding and records (design D8, D10)."""
+
+    def make_proxy(self, audit):
+        self.local_entries = [local_endpoints.entry(url) for url in LOCAL_ENTRY_URLS]
+        return proxy.Proxy(None, audit, mirror_profiles={}, local=self.local_entries)
+
+    async def connect(self, host, port):
+        if (host, port) in self.instance.rules:
+            return await super().connect(host, port)
+        if (host, port) in self.instance.local:
+            return await asyncio.open_connection('127.0.0.1', self.upstream.sockets[0].getsockname()[1])
+        raise proxy.Rejected('policy-denied', host, port)
+
+    def answering(self, first, response, then_echo=True):
+        async def script(reader, writer, data):
+            while len(data) < first:
+                part = await reader.read(16384)
+                if not part:
+                    return
+                data.extend(part)
+            for index in range(0, len(response), 3):
+                writer.write(response[index:index + 3])
+                await writer.drain()
+            while part := await reader.read(16384):
+                data.extend(part)
+                if then_echo:
+                    writer.write(part)
+                    await writer.drain()
+        return script
+
+    async def read_exactly(self, stream, size):
+        result = bytearray()
+        while len(result) < size:
+            part = await asyncio.wait_for(stream.read(), 2)
+            self.assertTrue(part, 'stream ended early')
+            result.extend(part)
+        return bytes(result)
+
+    async def closed(self, stream):
+        try:
+            while await asyncio.wait_for(stream.read(), 2):
+                pass
+        except mux.StreamClosed:
+            pass
+        await stream.close()
+
+    async def local_rejected(self, authority, payload):
+        stream = await self.channel.open(authority)
+        await stream.send(payload)
+        await stream.eof()
+        try:
+            data = await asyncio.wait_for(stream.read(), 2)
+        except mux.StreamClosed:
+            data = b''
+        self.assertEqual(data, b'')
+        await stream.close()
+        self.assertEqual(bytes(self.received[-1]), b'')
+
+    async def local_accepted(self, authority, payload):
+        stream = await self.channel.open(authority)
+        for index in range(0, len(payload), 7):
+            await stream.send(payload[index:index + 7])
+        result = bytearray()
+        while len(result) < len(payload):
+            result.extend(await asyncio.wait_for(stream.read(), 2))
+        self.assertEqual(bytes(result), payload)
+        await stream.close()
+
+    async def test_dns_named_local_endpoint_binds_initial_and_retried_sni(self):
+        payload = records(message(sni(b'local.lan'))) + b'tunnel-bytes'
+        await self.local_accepted(b'local.lan:8443', payload)
+        self.assertEqual(self.audit, [])
+        self.audit.clear()
+        await self.local_rejected(b'local.lan:8443', records(message(sni(b'other.lan'))))
+        self.assertEqual(self.audit, [('tls-identity', 'local.lan', 8443)])
+        self.audit.clear()
+        first = records(message(sni(b'local.lan')))
+        self.scripts.append(self.answering(len(first), HRR))
+        stream = await self.channel.open(b'local.lan:8443')
+        await stream.send(first)
+        self.assertEqual(await self.read_exactly(stream, len(HRR)), HRR)
+        await stream.send(records(message(sni(b'other.lan'))))
+        await self.closed(stream)
+        await asyncio.sleep(.02)
+        self.assertEqual(self.audit, [('tls-retry-identity', 'local.lan', 8443)])
+        self.assertEqual(bytes(self.received[-1]), first)
+
+    async def test_ip_literal_endpoint_requires_absent_sni_and_rejects_ech_or_plaintext(self):
+        await self.local_accepted(b'192.168.1.60:8443',
+                                  records(message(extensions=b'')) + b'literal-bytes')
+        self.assertEqual(self.audit, [])
+        cases = (
+            (records(message(sni(b'192.168.1.60'))), 'tls-identity'),
+            (records(message(sni(b'example.test'))), 'tls-identity'),
+            (records(message(sni() + extension(0xfe0d, b'grease'))), 'tls-ech'),
+            (records(message(extensions=extension(0xfe0d, b''))), 'tls-ech'),
+            (records(message(extensions=extension(0xffce, b''))), 'tls-ech'),
+            (b'GET / HTTP/1.1\r\n\r\n', 'tls-malformed'),
+            (records(message(version=b'\x03\x02', extensions=b'')), 'tls-unsupported'),
+        )
+        for payload, reason in cases:
+            with self.subTest(reason=reason, size=len(payload)):
+                self.audit.clear()
+                await self.local_rejected(b'192.168.1.60:8443', payload)
+                self.assertEqual(self.audit, [(reason, '192.168.1.60', 8443)])
+        # A retried ClientHello for an IP literal must also omit server_name.
+        self.audit.clear()
+        first = records(message(extensions=b''))
+        self.scripts.append(self.answering(len(first), HRR))
+        stream = await self.channel.open(b'192.168.1.60:8443')
+        await stream.send(first)
+        self.assertEqual(await self.read_exactly(stream, len(HRR)), HRR)
+        await stream.send(records(message(sni(b'example.test'))))
+        await self.closed(stream)
+        await asyncio.sleep(.02)
+        self.assertEqual(self.audit, [('tls-retry-identity', '192.168.1.60', 8443)])
+        self.assertEqual(bytes(self.received[-1]), first)
+
+    async def test_connect_to_http_only_endpoint_is_local_scheme_and_unknown_literal_invalid(self):
+        with self.assertRaises(mux.StreamClosed) as caught:
+            await self.channel.open(b'192.168.1.50:11434')
+        self.assertEqual(caught.exception.reason, b'denied')
+        self.assertEqual(self.audit, [('local-scheme', '192.168.1.50', 11434)])
+        self.assertEqual(self.received, [])
+        self.audit.clear()
+        with self.assertRaises(mux.StreamClosed) as caught:
+            await self.channel.open(b'10.9.8.7:443')
+        self.assertEqual(caught.exception.reason, b'invalid')
+        self.assertEqual(self.audit, [('invalid-request', '10.9.8.7', 443)])
+        self.assertEqual(self.received, [])
+
+    async def test_local_name_resolving_outside_class_is_refused_with_local_address(self):
+        self.instance.connect = self.original_connect
+        for address in ('8.8.8.8', '127.0.0.1', '169.254.169.254', '10.0.0.1 8.8.8.8'):
+            self.audit.clear()
+            answers = []
+            for text in address.split():
+                family = socket.AF_INET6 if ':' in text else socket.AF_INET
+                sockaddr = (text, 8443, 0, 0) if family == socket.AF_INET6 else (text, 8443)
+                answers.append((family, socket.SOCK_STREAM, socket.IPPROTO_TCP, '', sockaddr))
+            with self.subTest(address=address), patch('socket.getaddrinfo', return_value=answers), \
+                    patch('socket.socket', side_effect=AssertionError('connected')):
+                with self.assertRaises(mux.StreamClosed) as caught:
+                    await self.channel.open(b'local.lan:8443')
+                self.assertEqual(caught.exception.reason, b'denied')
+                self.assertEqual(self.audit, [('local-address', 'local.lan', 8443)])
+        # A literal endpoint is checked against the class without DNS.
+        instance = proxy.Proxy(None, None, mirror_profiles={}, local=[])
+        instance.local[('127.0.0.1', 80)] = ('http', 'deadbeef')
+        with patch('socket.getaddrinfo', side_effect=AssertionError('resolved literal')), \
+                self.assertRaises(proxy.Rejected) as raised:
+            await instance.connect('127.0.0.1', 80)
+        self.assertEqual(raised.exception.reason, 'local-address')
+
+    async def test_local_tunnel_records_carry_the_endpoint_id_and_empty_path(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.instance.audit = proxy.Traffic(directory.name, 'synthetic-session')
+        payload = records(message(sni(b'local.lan'))) + b'local-tunnel-bytes'
+        await self.local_accepted(b'local.lan:8443', payload)
+        for _ in range(100):
+            entries = [json.loads(line) for line in self.instance.audit.path.read_text().splitlines()]
+            if len(entries) == 2:
+                break
+            await asyncio.sleep(.02)
+        endpoint_id = local_endpoints.entry('https://local.lan:8443')['id']
+        for entry in entries:
+            self.assertEqual({key: entry[key] for key in ('kind', 'id', 'method', 'host', 'port', 'path')},
+                             {'kind': 'connect', 'id': endpoint_id, 'method': 'CONNECT', 'host': 'local.lan',
+                              'port': 8443, 'path': ''})
+        self.assertEqual([entry['outcome'] for entry in entries], ['allowed', 'closed'])
+        self.assertEqual((entries[1]['bytes_out'], entries[1]['bytes_in']), (len(payload), len(payload)))
+        self.assertNotIn(b'local-tunnel-bytes', self.instance.audit.path.read_bytes())
+
+
+class LocalEndpointPrecedenceTests(LocalEndpointProxyTests):
+    """A tunnel grant on the same host and port keeps its own rules (design D11)."""
+
+    GRANT = {'id': '77778888', 'host': 'granted.test'}
+
+    def make_proxy(self, audit):
+        self.local_entries = [local_endpoints.entry(url) for url in (
+            *LOCAL_ENTRY_URLS, 'https://granted.test:443')]
+        return proxy.Proxy(None, audit, mirror_profiles={}, tunnels=[self.GRANT], local=self.local_entries)
+
+    async def test_tunnel_grant_takes_precedence_for_policy_and_record_id(self):
+        self.assertEqual(self.instance.rules, {('granted.test', 443): None})
+        self.assertEqual(self.instance.grants, {('granted.test', 443): self.GRANT['id']})
+        self.assertIn(('granted.test', 443), self.instance.local)
+        self.instance.connect = self.original_connect
+        answer = [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, '', ('10.0.0.5', 443))]
+        with patch('socket.getaddrinfo', return_value=answer), self.assertRaises(proxy.Rejected) as raised:
+            await self.instance.connect('granted.test', 443)
+        self.assertEqual(raised.exception.reason, 'unsafe-address')
+        # Through the tunnel, the grant ID is recorded, not the local endpoint ID.
+        self.instance.connect = self.connect
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.instance.audit = proxy.Traffic(directory.name, 'synthetic-session')
+        payload = records(message(sni(b'granted.test'))) + b'grant-bytes'
+        stream = await self.channel.open(b'granted.test:443')
+        await stream.send(payload)
+        result = bytearray()
+        while len(result) < len(payload):
+            result.extend(await asyncio.wait_for(stream.read(), 2))
+        self.assertEqual(bytes(result), payload)
+        await stream.close()
+        for _ in range(100):
+            entries = [json.loads(line) for line in self.instance.audit.path.read_text().splitlines()]
+            if len(entries) == 2:
+                break
+            await asyncio.sleep(.02)
+        self.assertEqual({entry['id'] for entry in entries}, {self.GRANT['id']})
+        self.assertNotEqual(local_endpoints.entry('https://granted.test:443')['id'], self.GRANT['id'])
+
+
+class LocalSnapshotManifestTests(unittest.TestCase):
+    def manifest(self, **changes):
+        value = {'sha256': 'a' * 64, 'filter': proxy.GUARD_FILTERS.get(proxy.linux_architecture(os.uname().machine)),
+                 'protocol': proxy.MUX_PROTOCOL}
+        value.update(changes)
+        return value
+
+    def test_protocol_two_manifest_is_refused(self):
+        manifest = self.manifest()
+        proxy.validate_manifest(manifest | {'policy': 'fixture-policy', 'profile': 'fixture', 'session': 'fixture',
+                                            'tls_enforcement': proxy.ENFORCEMENT,
+                                            'revision': proxy.GUARD_REVISION,
+                                            'required_abi': proxy.GUARD_REQUIRED_ABI},
+                                'fixture-policy', 'fixture', 'fixture')
+        with self.assertRaises(ValueError):
+            proxy.validate_manifest(manifest | {'policy': 'fixture-policy', 'profile': 'fixture', 'session': 'fixture',
+                                                'tls_enforcement': proxy.ENFORCEMENT,
+                                                'revision': proxy.GUARD_REVISION,
+                                                'required_abi': proxy.GUARD_REQUIRED_ABI,
+                                                'protocol': 2},
+                                    'fixture-policy', 'fixture', 'fixture')
+
+    def test_local_snapshot_digest_and_readiness_identity(self):
+        snapshot = local_endpoints.snapshot({'schema': 1, 'endpoints': [
+            local_endpoints.entry('http://192.168.1.50:11434')]})
+        from policy import canonical
+        content = canonical(snapshot)
+        digest = hashlib.sha256(content).hexdigest()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'local.json'
+            path.write_bytes(content)
+            with patch.object(proxy, 'LOCAL_CONFIG', path):
+                self.assertEqual(proxy.load_local_endpoints({'local': digest}), snapshot['endpoints'])
+                with self.assertRaises(ValueError):
+                    proxy.load_local_endpoints({'local': '0' * 64})
+                path.write_bytes(content + b' ')
+                with self.assertRaises(ValueError):
+                    proxy.load_local_endpoints({'local': digest})
+        self.assertEqual(proxy.load_local_endpoints({}), [])
+        manifest = self.manifest()
+        line = proxy.readiness_line('mirror local=' + digest, manifest)
+        self.assertIn(' local=' + digest + ' guard=' + 'a' * 64, line)
+        self.assertIn(' mux=' + str(proxy.MUX_PROTOCOL) + ' tls=' + proxy.ENFORCEMENT, line)

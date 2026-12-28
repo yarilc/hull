@@ -29,7 +29,7 @@ import hashlib
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sandbox_profile import (AGENT_FIXTURE, PROFILE as FIXTURE, REAL_PROFILE, REAL_ROOT as ROOT,  # noqa: E402
                              env as fixture_env, fixture_root, real_env)
-from revisions import TLS_ENFORCEMENT  # noqa: E402
+from revisions import MUX_PROTOCOL, TLS_ENFORCEMENT  # noqa: E402
 from guard_terminal_probe import terminal_skip_reason  # noqa: E402
 sys.path.insert(0, str(ROOT / 'setup'))
 import engine  # noqa: E402
@@ -948,13 +948,13 @@ if args and args[0]=='start':
     ready=paths[0].read_text(); case=os.environ['NETWORK_READY_CASE']
     if case=='tls': ready=re.sub(r' tls=\\S+', '', ready)
     elif case=='guard': ready=ready.replace(' guard=', ' guard=wrong')
-    elif case=='protocol': ready=ready.replace(' mux=2', ' mux=1')
+    elif case=='protocol': ready=ready.replace(' mux=@MUX@', ' mux=@PREVIOUS@')
     else: ready='wrong-policy '+ready
     paths[0].write_text(ready); break
    time.sleep(.02)
  sys.stdout.write(result.stdout); sys.stderr.write(result.stderr); sys.exit(result.returncode)
 os.execv(real,[real,*args])
-''')
+'''.replace('@MUX@', str(MUX_PROTOCOL)).replace('@PREVIOUS@', str(MUX_PROTOCOL - 1)))
         shim.chmod(0o700)
         for case in ('tls', 'guard', 'protocol', 'policy'):
             with self.subTest(identity=case):
@@ -1022,6 +1022,179 @@ echo mirror-tunnel-ok
                                 env=self.env | environment, capture_output=True, text=True, timeout=30)
         self.assert_success(listed)
         self.assertNotIn('tunnel', listed.stdout)
+
+    def test_local_endpoints_stream_https_literal_and_denials_through_production_proxy(self):
+        context, provider = self.provider_fixture()
+        fixture_id = provider[fixture_env('EGRESS_IMAGE')]
+        network = 'hull-local-' + uuid.uuid4().hex[:8]
+        subnet = '10.222.%d.0/24' % (200 + secrets.randbelow(50))
+        self.podman('network', 'create', '--subnet', subnet, network)
+        self.addCleanup(self.podman, 'network', 'rm', '--force', network)
+        peer_dir = self.base / 'local-peer'
+        peer_dir.mkdir(mode=0o700)
+        (peer_dir / 'peer.py').write_text(r"""import http.server, ssl, threading, time
+from pathlib import Path
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+    def log_message(self, *args): pass
+    def do_GET(self):
+        body = b'local-tls-ok' if self.path == '/tls' else b'local-http-ok'
+        self.send_response(200)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Connection', 'close')
+        self.end_headers()
+        self.wfile.write(body)
+    def do_POST(self):
+        size = int(self.headers.get('Content-Length', '0'))
+        changed = self.rfile.read(size)
+        assert size <= 1024 * 1024 and changed == b'body', changed
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/event-stream')
+        self.send_header('Connection', 'close')
+        self.end_headers()
+        self.wfile.write(b'data: one\n\n')
+        self.wfile.flush()
+        time.sleep(0.4)
+        self.wfile.write(b'data: two\n\n')
+        self.wfile.flush()
+
+class Server(http.server.ThreadingHTTPServer):
+    allow_reuse_address = True
+
+http = Server(('0.0.0.0', 18001), Handler)
+threading.Thread(target=http.serve_forever, daemon=True).start()
+print('local-http-ready', flush=True)
+cert = Path('/peer/cert.pem')
+while not cert.is_file() or not Path('/peer/key.pem').is_file():
+    time.sleep(0.05)
+https = Server(('0.0.0.0', 18443), Handler)
+tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+tls.load_cert_chain('/peer/cert.pem', '/peer/key.pem')
+https.socket = tls.wrap_socket(https.socket, server_side=True)
+print('local-peer-ready', flush=True)
+https.serve_forever()
+""")
+        peer_name = 'hull-local-peer-' + uuid.uuid4().hex[:8]
+        peer = self.podman('run', '--detach', '--name', peer_name, '--network', network,
+                           '--userns=keep-id', '--user', f'{os.getuid()}:{os.getgid()}',
+                           '--volume', f'{peer_dir}:/peer:rw', '--entrypoint', 'python3',
+                           IMAGE, '-I', '/peer/peer.py')
+        self.addCleanup(self.podman, 'rm', '--force', '--ignore', peer_name)
+        deadline = time.monotonic() + 30
+        ip = ''
+        while time.monotonic() < deadline:
+            ip = self.podman('inspect', '--format',
+                             '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', peer).strip()
+            if ip:
+                break
+            time.sleep(.2)
+        self.assertRegex(ip, r'^10\.222\.\d+\.\d+$')
+        generated = self.podman('run', '--rm', '--network=none', '--userns=keep-id',
+                                '--user', f'{os.getuid()}:{os.getgid()}', '--volume', f'{peer_dir}:/peer:rw',
+                                '--entrypoint', 'openssl', IMAGE, 'req', '-x509', '-newkey', 'rsa:2048',
+                                '-nodes', '-days', '1', '-subj', '/CN=' + ip,
+                                '-addext', 'subjectAltName=IP:' + ip,
+                                '-keyout', '/peer/key.pem', '-out', '/peer/cert.pem')
+        self.assertEqual(generated, '')
+        while time.monotonic() < deadline:
+            if 'local-peer-ready' in self.podman('logs', peer_name):
+                break
+            time.sleep(.2)
+        else:
+            self.fail('local peer did not become ready')
+        cert = peer_dir / 'cert.pem'
+        store = self.base / 'local-data'
+        environment_store = {'HOME': self.env['HOME'], 'XDG_DATA_HOME': str(store), 'PATH': self.env['PATH']}
+        sys.path.insert(0, str(ROOT / 'network'))
+        import local_endpoints
+        http_url = f'http://{ip}:18001'
+        https_url = f'https://{ip}:18443'
+        for url in (http_url, https_url):
+            added = subprocess.run([sys.executable, '-I', str(self.install / 'setup/local.py'), 'add', url],
+                                   cwd=self.project, env=environment_store, capture_output=True, text=True, timeout=30)
+            self.assert_success(added)
+        http_id = local_endpoints.entry(http_url)['id']
+        https_id = local_endpoints.entry(https_url)['id']
+        # Only the session proxy joins the private engine network; the agent keeps --network=none.
+        shim_dir = self.base / 'shim'
+        shim_dir.mkdir()
+        real_podman = shutil.which('podman')
+        label = REAL_PROFILE.label('egress') + '='
+        shim = shim_dir / 'podman'
+        shim.write_text('#!' + sys.executable + '\nimport os, sys\n'
+                        f'real = {real_podman!r}\n'
+                        'args = sys.argv[1:]\n'
+                        f'if args and args[0] == "create" and any(a.startswith({label!r}) for a in args):\n'
+                        f'    args[1:1] = ["--network", {network!r}]\n'
+                        'os.execv(real, ["podman", *args])\n')
+        shim.chmod(0o755)
+        environment = {real_env('NETWORK'): 'mirror', real_env('NETWORK_RUNTIME_DIR'): str(self.runtime),
+                       real_env('EGRESS_IMAGE'): fixture_id, real_env('TRUST_HOST_CA'): '1',
+                       real_env('CA_BUNDLE'): str(cert), 'XDG_DATA_HOME': str(store),
+                       'PATH': str(shim_dir) + ':' + self.env['PATH']}
+        script = f"""python3 - <<'PY'
+import socket, time
+s = socket.create_connection(('127.0.0.1', 18080), 5)
+s.settimeout(5)
+s.sendall(b'POST http://{ip}:18001/stream HTTP/1.1\\r\\nHost: {ip}:18001\\r\\nContent-Length: 4\\r\\nConnection: close\\r\\n\\r\\nbody')
+data = b''
+while b'data: one' not in data:
+    part = s.recv(4096)
+    assert part, data
+    data += part
+first_at = time.monotonic()
+head, _, body = data.partition(b'\\r\\n\\r\\n')
+assert b'200' in head and b'data: one\\n\\n' in body, data
+while b'data: two' not in data:
+    part = s.recv(4096)
+    assert part, data
+    data += part
+assert time.monotonic() - first_at > 0.1, 'response was not streamed'
+assert b'data: two\\n\\n' in data and b'connection: close' in head.lower(), data
+s.close()
+s = socket.create_connection(('127.0.0.1', 18080), 5)
+s.settimeout(5)
+s.sendall(b'GET http://example.com/ HTTP/1.1\\r\\nHost: example.com\\r\\nConnection: close\\r\\n\\r\\n')
+assert s.recv(1024).startswith(b'HTTP/1.1 403'), 'undeclared plain HTTP not denied'
+s.close()
+try:
+    socket.create_connection(('{ip}', 18001), 2)
+except OSError:
+    pass
+else:
+    raise AssertionError('direct socket to the local peer escaped')
+print('local-http-ok')
+PY
+curl --fail --silent --show-error --max-time 10 https://{ip}:18443/tls | grep -q local-tls-ok
+echo local-tls-ok
+"""
+        result = self.shell(script, **environment)
+        self.assert_success(result)
+        self.assertIn('local-http-ok', result.stdout)
+        self.assertIn('local-tls-ok', result.stdout)
+        self.assertIn('local endpoints (2):', result.stderr)
+        self.assertFalse(list(self.sessions()))
+        shown = subprocess.run([str(self.wrapper), '--hull-netlog', '--json'], cwd=self.project,
+                               env=self.env | environment, capture_output=True, text=True, timeout=30)
+        self.assert_success(shown)
+        entries = [json.loads(line) for line in shown.stdout.splitlines()]
+        http_records = [item for item in entries if item['kind'] == 'http']
+        allowed = [item for item in http_records if item['outcome'] == 'allowed']
+        self.assertEqual([(item['id'], item['method'], item['path'], item['status']) for item in allowed],
+                         [(http_id, 'POST', '', 200)])
+        denied = [item for item in http_records if item['outcome'] == 'denied']
+        self.assertEqual([(item['host'], item['port'], item['reason']) for item in denied],
+                         [('example.com', 80, 'policy-denied')])
+        connect = [item for item in entries if item['kind'] == 'connect'
+                   and item['host'] == ip and item['port'] == 18443]
+        self.assertTrue(connect)
+        self.assertEqual({item['id'] for item in connect}, {https_id})
+        summary = subprocess.run([str(self.wrapper), '--hull-netlog', '--denied'], cwd=self.project,
+                                 env=self.env | environment, capture_output=True, text=True, timeout=30)
+        self.assert_success(summary)
+        self.assertIn('plain HTTP reaches only declared local endpoints', summary.stdout)
+        self.assertIn('--hull-local add', summary.stdout)
 
     def test_project_acl_reads_are_confined_and_recorded(self):
         context, provider = self.provider_fixture()

@@ -115,7 +115,7 @@ def main(mode, trust_ca, home, config_env, command, memory, nano_cpus, pids, enf
             proxy.settimeout(5)
             proxy.sendall(b'CONNECT setup-denied.invalid:443 HTTP/1.1\r\nHost: setup-denied.invalid:443\r\n\r\n')
             response = proxy.recv(1024)
-            assert response.startswith(b'HTTP/1.1 502'), 'proxy deny-path check failed'
+            assert response.startswith(b'HTTP/1.1 403'), 'proxy deny-path check failed'
     if mode == 'mirror':
         with socket.create_connection(('127.0.0.1', 18081), timeout=5) as mirror:
             mirror.settimeout(5)

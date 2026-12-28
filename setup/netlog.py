@@ -190,22 +190,30 @@ class Reader:
 
 # The classification of denied groups (design D6 of add-acl-tunnel-grants): every
 # reason code the trusted proxy writes, and why a tunnel grant can or cannot help.
-NOT_PORT = f'not grantable: tunnel grants open port {mirror_policy.TUNNEL_PORT} only'
+NOT_PORT = (f'not grantable: tunnel grants open port {mirror_policy.TUNNEL_PORT} only; '
+            'a local or LAN service can be declared with --hull-local add')
 NOT_AUTHORITY = 'not grantable: invalid or IP-literal authority'
 NOT_ADDRESS = 'not grantable: the host resolved to a private or special address, and tunnel grants have no LAN exception'
 TLS = 'TLS rejection: a tunnel grant does not change the TLS checks'
 UPSTREAM = 'upstream unavailable, not a policy denial'
 ROUTE = 'mirror or read ACL route: see --hull-mirror, or --hull-acl add <rule>'
 UNCLASSIFIED = 'unclassified reason, no command'
+LOCAL_POLICY = ('plain HTTP reaches only declared local endpoints; a local or LAN service can be declared '
+                'with --hull-local add')
+LOCAL_REASONS = {'local-address': 'local endpoints admit only local addresses',
+                 'local-scheme': 'the endpoint is declared with the other scheme'}
+HTTP_REASONS = {'policy-denied': LOCAL_POLICY, 'invalid-request': 'invalid plain-HTTP request', **LOCAL_REASONS}
 CONNECT_REASONS = {'invalid-request': NOT_AUTHORITY, 'unsafe-address': NOT_ADDRESS,
                    'dns-failure': UPSTREAM, 'dns-unavailable': UPSTREAM, 'upstream-unavailable': UPSTREAM,
-                   'connection-failure': UPSTREAM}
+                   'connection-failure': UPSTREAM, **LOCAL_REASONS}
 
 
 def explanation(kind, port, reason):
     """Why a tunnel grant cannot admit one denied reason, or None for a grantable policy denial."""
     if kind in ('mirror', 'acl'):
         return ROUTE
+    if kind == 'http':
+        return HTTP_REASONS.get(reason, UNCLASSIFIED)
     if kind != 'connect':
         return UNCLASSIFIED
     if reason == 'policy-denied':

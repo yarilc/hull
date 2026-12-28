@@ -1,6 +1,7 @@
 """Session-owned CONNECT proxy. Only this process can resolve upstreams."""
 import asyncio
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ from mux import (Channel, CLOSE_TIMEOUT, IDLE_TIMEOUT as STREAM_IDLE, MAX_DATA, 
 import mirror
 from mirror_cache import (Cache, EPHEMERAL_CAPACITY, EPHEMERAL_ENTRIES, EPHEMERAL_OBJECT_LIMIT,
                           EPHEMERAL_TTL)
+import local_endpoints
 import mirror_policy
 from policy import PolicyError, hostname, load, resolved_addresses, revision, selected
 from revisions import (GUARD_FILTERS, GUARD_REQUIRED_ABI, GUARD_REVISION, MUX_PROTOCOL,
@@ -57,9 +59,270 @@ def authority(request):
         raise Rejected('invalid-request') from None
 
 
-def resolve(host, port, exception=None):
+class InvalidRequest(Exception):
+    pass
+
+
+FORWARD_METHODS = frozenset(('GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'))
+TOKEN = re.compile(rb"[!#$%&'*+\-.^_`|~0-9A-Za-z]+")
+DIGITS = re.compile(rb'[0-9]+')
+HEX_DIGITS = re.compile(rb'[0-9A-Fa-f]+')
+STATUS = re.compile(rb'[1-5][0-9]{2}')
+MAX_RESPONSE_HEAD = 32 * 1024
+MAX_CHUNK_LINE = 1024
+MAX_TRAILERS = 8 * 1024
+SYNTHETIC_502 = b'HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'
+
+
+def field_line(line):
+    if b':' not in line:
+        raise InvalidRequest()
+    name, _, value = line.partition(b':')
+    if not TOKEN.fullmatch(name):
+        raise InvalidRequest()
+    for byte in value:
+        if byte == 9 or (32 <= byte and byte != 127):
+            continue
+        raise InvalidRequest()
+    return name, value
+
+
+def parse_forward_head(head):
+    """Parse and validate a plain-HTTP absolute-form request head (design D7 step 1)."""
+    if not isinstance(head, (bytes, bytearray)) or not head or len(head) > MAX_HEADER or not head.endswith(b'\r\n\r\n'):
+        raise InvalidRequest()
+    lines = bytes(head[:-4]).split(b'\r\n')
+    if any(b'\r' in line or b'\n' in line for line in lines) or not lines or not lines[0]:
+        raise InvalidRequest()
+    if lines[0][:1] in (b' ', b'\t'):
+        raise InvalidRequest()
+    parts = lines[0].split(b' ')
+    if len(parts) != 3:
+        raise InvalidRequest()
+    method_bytes, target, version = parts
+    if version != b'HTTP/1.1' or any(byte < 33 or byte > 126 for byte in target):
+        raise InvalidRequest()
     try:
-        return resolved_addresses(host, port, exception)
+        method = method_bytes.decode('ascii')
+    except UnicodeDecodeError:
+        raise InvalidRequest() from None
+    if method not in FORWARD_METHODS or not target.startswith(b'http://') or b'#' in target:
+        raise InvalidRequest()
+    uri = target[len(b'http://'):].decode('ascii')
+    cut = len(uri)
+    for index, char in enumerate(uri):
+        if char in '/?':
+            cut = index
+            break
+    authority_text, suffix = uri[:cut], uri[cut:]
+    if not authority_text:
+        raise InvalidRequest()
+    try:
+        host, port, _address = local_endpoints.authority(authority_text, default_port=80)
+    except PolicyError:
+        raise InvalidRequest() from None
+    if any(ord(char) < 33 or ord(char) > 126 for char in suffix) or '#' in suffix:
+        raise InvalidRequest()
+    path_part, qmark, query_part = suffix.partition('?')
+    if path_part and not path_part.startswith('/'):
+        raise InvalidRequest()
+    if method == 'OPTIONS' and path_part == '' and not qmark:
+        origin = '*'
+    else:
+        origin = (path_part or '/') + (('?' + query_part) if qmark else '')
+    header_lines = lines[1:]
+    if len(header_lines) > 100:
+        raise InvalidRequest()
+    fields = []
+    host_values = []
+    connection_tokens = set()
+    content_length = None
+    content_length_seen = False
+    transfer_encoding = None
+    expect_seen = 0
+    for line in header_lines:
+        if not line or line[:1] in (b' ', b'\t'):
+            raise InvalidRequest()
+        name, raw_value = field_line(line)
+        lower = name.lower()
+        value = raw_value.strip(b' \t')
+        fields.append((lower, line))
+        if lower == b'host':
+            host_values.append(value)
+        elif lower in (b'upgrade', b'http2-settings'):
+            raise InvalidRequest()
+        elif lower == b'transfer-encoding':
+            if transfer_encoding is not None:
+                raise InvalidRequest()
+            transfer_encoding = value
+        elif lower == b'content-length':
+            if content_length_seen or not DIGITS.fullmatch(value):
+                raise InvalidRequest()
+            content_length_seen = True
+            content_length = int(value)
+        elif lower == b'expect':
+            expect_seen += 1
+            if expect_seen > 1 or value.lower() != b'100-continue':
+                raise InvalidRequest()
+        elif lower == b'te':
+            choices = value.split(b',')
+            if not choices or any(choice.strip(b' \t').lower() != b'trailers' for choice in choices):
+                raise InvalidRequest()
+        elif lower == b'connection':
+            for token in value.split(b','):
+                token = token.strip(b' \t')
+                if not token or not TOKEN.fullmatch(token):
+                    raise InvalidRequest()
+                connection_tokens.add(token.decode('ascii').lower())
+    if len(host_values) != 1:
+        raise InvalidRequest()
+    try:
+        host_authority = local_endpoints.authority(host_values[0].decode('ascii'), default_port=80)
+    except (UnicodeError, PolicyError):
+        raise InvalidRequest() from None
+    if host_authority[:2] != (host, port):
+        raise InvalidRequest()
+    chunked = False
+    if transfer_encoding is not None:
+        if transfer_encoding.lower() != b'chunked':
+            raise InvalidRequest()
+        chunked = True
+    if chunked and content_length is not None:
+        raise InvalidRequest()
+    if connection_tokens & {'host', 'content-length', 'transfer-encoding', 'expect', 'upgrade', 'http2-settings'}:
+        raise InvalidRequest()
+    stripped = {b'connection', b'keep-alive', b'proxy-connection', b'proxy-authorization', b'proxy-authenticate',
+                b'te', b'trailer', b'transfer-encoding', b'expect', b'host'} | {
+                    token.encode('ascii') for token in connection_tokens}
+    host_out = ('[' + host + ']' if ':' in host else host) + ':' + str(port)
+    output = [f'{method} {origin} HTTP/1.1\r\n'.encode('ascii'),
+              f'Host: {host_out}\r\n'.encode('ascii')]
+    for lower, line in fields:
+        if lower in stripped or lower.startswith(b'proxy-'):
+            continue
+        output.append(line + b'\r\n')
+    if chunked:
+        output.append(b'Transfer-Encoding: chunked\r\n')
+    output.append(b'Connection: close\r\n\r\n')
+    return {'method': method, 'host': host, 'port': port, 'origin': origin, 'head': b''.join(output),
+            'chunked': chunked, 'content_length': content_length, 'expect_continue': bool(expect_seen)}
+
+
+def parse_response_head(head):
+    if not head or len(head) > MAX_RESPONSE_HEAD or not head.endswith(b'\r\n\r\n'):
+        raise InvalidRequest()
+    lines = head[:-4].split(b'\r\n')
+    if any(b'\r' in line or b'\n' in line for line in lines) or not lines or not lines[0]:
+        raise InvalidRequest()
+    if lines[0][:1] in (b' ', b'\t'):
+        raise InvalidRequest()
+    parts = lines[0].split(b' ', 2)
+    if len(parts) < 2 or parts[0] not in (b'HTTP/1.1', b'HTTP/1.0') or not STATUS.fullmatch(parts[1]):
+        raise InvalidRequest()
+    if len(parts) == 3 and any(byte != 9 and (byte < 32 or byte == 127) for byte in parts[2]):
+        raise InvalidRequest()
+    code = int(parts[1])
+    fields = []
+    connection_tokens = set()
+    for line in lines[1:]:
+        if not line or line[:1] in (b' ', b'\t'):
+            raise InvalidRequest()
+        name, raw_value = field_line(line)
+        lower = name.lower()
+        if lower == b'connection':
+            for token in raw_value.strip(b' \t').split(b','):
+                token = token.strip(b' \t')
+                if not token or not TOKEN.fullmatch(token):
+                    raise InvalidRequest()
+                connection_tokens.add(token.decode('ascii').lower())
+        fields.append((lower, line))
+    stripped = {b'connection', b'keep-alive', b'proxy-connection'} | {
+        token.encode('ascii') for token in connection_tokens}
+    return code, lines[0], [line for lower, line in fields if lower not in stripped]
+
+
+def response_head_bytes(status_line, headers, *, close):
+    lines = [status_line, *headers]
+    if close:
+        lines.append(b'Connection: close')
+    return b'\r\n'.join(lines) + b'\r\n\r\n'
+
+
+class BodyBuffer:
+    """Bounded incremental reader over a mux stream for request-body framing."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.buffer = bytearray()
+
+    async def fill(self):
+        data = await self.stream.read()
+        if not data:
+            raise InvalidRequest()
+        self.buffer.extend(data)
+
+    async def read_line(self, limit):
+        while True:
+            index = self.buffer.find(b'\r\n')
+            if index >= 0:
+                if index > limit:
+                    raise InvalidRequest()
+                line = bytes(self.buffer[:index])
+                del self.buffer[:index + 2]
+                return line
+            if len(self.buffer) > limit + 1:
+                raise InvalidRequest()
+            await self.fill()
+
+    async def read_exactly(self, count):
+        result = bytearray()
+        while len(result) < count:
+            if self.buffer:
+                take = min(count - len(result), len(self.buffer))
+                result.extend(self.buffer[:take])
+                del self.buffer[:take]
+            else:
+                data = await self.stream.read()
+                if not data:
+                    raise InvalidRequest()
+                take = min(count - len(result), len(data))
+                result.extend(data[:take])
+                if take < len(data):
+                    self.buffer.extend(data[take:])
+        return bytes(result)
+
+    async def read_upto(self, count):
+        if not self.buffer:
+            data = await self.stream.read()
+            if not data:
+                raise InvalidRequest()
+            self.buffer.extend(data)
+        take = min(count, len(self.buffer))
+        data = bytes(self.buffer[:take])
+        del self.buffer[:take]
+        return data
+
+
+async def read_response_head(reader, buffer):
+    while True:
+        index = buffer.find(b'\r\n\r\n')
+        if index >= 0:
+            if index + 4 > MAX_RESPONSE_HEAD:
+                raise InvalidRequest()
+            head = bytes(buffer[:index + 4])
+            del buffer[:index + 4]
+            return head
+        if len(buffer) >= MAX_RESPONSE_HEAD:
+            raise InvalidRequest()
+        part = await bounded(reader.read(min(MAX_DATA, MAX_RESPONSE_HEAD - len(buffer))), IDLE_TIMEOUT)
+        if not part:
+            raise InvalidRequest()
+        buffer.extend(part)
+
+
+def resolve(host, port, exception=None, local=False):
+    try:
+        return resolved_addresses(host, port, exception, local=local)
     except PolicyError as error:
         raise Rejected(str(error), host, port) from None
 
@@ -171,11 +434,15 @@ class Counted:
 
 class Proxy:
     def __init__(self, profile, audit, *, mirror_profiles=None, mirror_client=None, mirror_cache=None, acls=(),
-                 tunnels=()):
+                 tunnels=(), local=()):
         # Every provider or mirror-enabled session accepts CONNECT (design D3 of
         # add-acl-tunnel-grants); a mirror session without tunnel grants has an
         # empty allowlist, so each CONNECT is denied and recorded.
         self.provider = profile is not None or mirror_profiles is not None
+        self.local = {}
+        for item in local:
+            scheme, host, port = local_endpoints.origin(item['url'])
+            self.local[(host, port)] = (scheme, item['id'])
         self.rules = {(d['host'], d['port']): d.get('addresses') for d in (profile or {}).get('destinations', ())}
         # A tunnel grant adds its host on port 443 without an address exception,
         # so every special-range denial applies. A destination the provider
@@ -200,9 +467,9 @@ class Proxy:
             raise TLSRejected('tls-overflow')
         self.inspection_storage += STORAGE
 
-    async def inspect(self, stream, writer, host):
+    async def inspect(self, stream, writer, expected):
         """Forward only the validated initial ClientHello; later bytes stay held in the parser."""
-        parser = ClientHello(host)
+        parser = ClientHello(expected)
         try:
             async with asyncio.timeout(INSPECTION_TIMEOUT):
                 while not parser.done:
@@ -290,19 +557,31 @@ class Proxy:
         await asyncio.wait_for(writer.drain(), 30)
 
     async def connect(self, host, port):
-        if (host, port) not in self.rules:
+        if (host, port) in self.rules:
+            exception, local = self.rules[(host, port)], False
+        elif (host, port) in self.local:
+            exception, local = None, True
+        else:
             raise Rejected('policy-denied', host, port)
         loop = asyncio.get_running_loop()
-        # A timeout cannot cancel getaddrinfo in a worker thread. Keep its slot
-        # occupied until the worker actually returns, preventing queue growth.
-        if self.dns_pending >= 16:
-            raise Rejected('dns-unavailable', host, port)
-        self.dns_pending += 1
-        future = loop.run_in_executor(None, resolve, host, port, self.rules[(host, port)])
-        def released(_):
-            self.dns_pending -= 1
-        future.add_done_callback(released)
-        addresses = await asyncio.wait_for(asyncio.shield(future), 10)
+        if local and local_endpoints.literal(host):
+            address = ipaddress.ip_address(host)
+            if not local_endpoints.local_address(address):
+                raise Rejected('local-address', host, port)
+            family = socket.AF_INET6 if address.version == 6 else socket.AF_INET
+            sockaddr = (host, port, 0, 0) if address.version == 6 else (host, port)
+            addresses = [(family, socket.SOCK_STREAM, socket.IPPROTO_TCP, sockaddr)]
+        else:
+            # A timeout cannot cancel getaddrinfo in a worker thread. Keep its slot
+            # occupied until the worker actually returns, preventing queue growth.
+            if self.dns_pending >= 16:
+                raise Rejected('dns-unavailable', host, port)
+            self.dns_pending += 1
+            future = loop.run_in_executor(None, resolve, host, port, exception, local)
+            def released(_):
+                self.dns_pending -= 1
+            future.add_done_callback(released)
+            addresses = await asyncio.wait_for(asyncio.shield(future), 10)
         for family, kind, proto, address in addresses:
             try:
                 # A kernel without the family (EAFNOSUPPORT, e.g. ipv6.disable=1)
@@ -325,12 +604,27 @@ class Proxy:
     async def tunnel(self, stream, raw_authority):
         upstream_writer = None
         counted = None
-        host, port = '', 0
+        host, port, endpoint_id = '', 0, ''
         started = time.monotonic()
         try:
-            if not re.fullmatch(rb'[A-Za-z0-9.-]+:[1-9][0-9]{0,4}', raw_authority):
-                raise Rejected('invalid-request')
-            host, port = authority(b'CONNECT ' + raw_authority + b' HTTP/1.1\r\n\r\n')
+            try:
+                if not isinstance(raw_authority, (bytes, bytearray)) or len(raw_authority) > 512:
+                    raise ValueError()
+                host, port, address = local_endpoints.authority(raw_authority.decode('ascii'))
+            except (ValueError, UnicodeError, PolicyError):
+                raise Rejected('invalid-request') from None
+            is_literal = address is not None
+            if (host, port) in self.rules:
+                # Provider rules and tunnel grants keep precedence and their own rules.
+                endpoint_id = self.grants.get((host, port), '')
+                expected = host
+            elif (host, port) in self.local:
+                scheme, endpoint_id = self.local[(host, port)]
+                if scheme != 'https':
+                    raise Rejected('local-scheme', host, port)
+                expected = None if is_literal else host
+            else:
+                raise Rejected('invalid-request' if is_literal else 'policy-denied', host, port)
             upstream_reader, upstream_writer = await self.connect(host, port)
             if stream.closed:
                 return
@@ -338,13 +632,12 @@ class Proxy:
             await stream.channel.frame(OPEN_OK, stream.ident)
             counted = Counted(upstream_reader, upstream_writer)
             upstream_reader = upstream_writer = counted
-            # A tunnel admitted only by a grant names it (egress-traffic-log); denials stay unchanged.
-            self.audit.request('connect', ident=self.grants.get((host, port), ''), method='CONNECT', host=host,
+            self.audit.request('connect', ident=endpoint_id, method='CONNECT', host=host,
                                port=port, path='', outcome='allowed', status='open', received=0, sent=0,
                                started=started)
             self.reserve()
             try:
-                parser = await self.inspect(stream, upstream_writer, host)
+                parser = await self.inspect(stream, upstream_writer, expected)
                 await self.retry_gate(stream, upstream_reader, upstream_writer, parser)
             finally:
                 parser = None
@@ -355,7 +648,12 @@ class Proxy:
         except Rejected as error:
             self.audit.denied('connect', error.reason, error.host, error.port)
             if not stream.closed:
-                reason = b'denied' if error.reason in ('policy-denied', 'invalid-request', 'unsafe-address') else b'unavailable'
+                if error.reason == 'invalid-request':
+                    reason = b'invalid'
+                elif error.reason in ('policy-denied', 'unsafe-address', 'local-scheme', 'local-address'):
+                    reason = b'denied'
+                else:
+                    reason = b'unavailable'
                 await stream.channel.frame(OPEN_ERR, stream.ident, reason)
         except (OSError, asyncio.TimeoutError):
             self.audit.denied('connect', 'connection-failure', host, port)
@@ -365,9 +663,160 @@ class Proxy:
             if upstream_writer:
                 upstream_writer.close()
             if counted is not None:
-                self.audit.request('connect', ident=self.grants.get((host, port), ''), method='CONNECT', host=host,
+                self.audit.request('connect', ident=endpoint_id, method='CONNECT', host=host,
                                    port=port, path='', outcome='closed', status='closed', received=counted.sent,
                                    sent=counted.received, started=started)
+
+    async def http_forward(self, stream, head):
+        """Forward one plain-HTTP exchange to a declared local endpoint (design D7)."""
+        began = time.monotonic()
+        method = host = endpoint_id = ''
+        port = 0
+        received = sent = 0
+        status = ''
+        recorded = False
+        upstream_writer = None
+
+        def record(outcome, status_value, reason):
+            nonlocal recorded
+            if recorded:
+                return
+            recorded = True
+            self.audit.request('http', ident=endpoint_id, method=method, host=host, port=port, path='',
+                               outcome=outcome, status=status_value, received=received, sent=sent,
+                               started=began, reason=reason)
+
+        async def deny(reason, payload, with_host=True):
+            self.audit.denied('http', reason, host if with_host else '', port if with_host else 0)
+            if not stream.closed:
+                await stream.channel.frame(OPEN_ERR, stream.ident, payload)
+
+        async def write_upstream(data):
+            nonlocal received
+            upstream_writer.write(data)
+            await bounded(upstream_writer.drain(), 30)
+            received += len(data)
+
+        async def write_client(data):
+            nonlocal sent
+            await stream.send(data)
+            sent += len(data)
+
+        try:
+            try:
+                request = parse_forward_head(head)
+            except InvalidRequest:
+                await deny('invalid-request', b'invalid', with_host=False)
+                return
+            method, host, port = request['method'], request['host'], request['port']
+            # Existing provider destinations and tunnel grants keep precedence (D11).
+            if (host, port) in self.rules or (host, port) not in self.local:
+                await deny('policy-denied', b'denied')
+                return
+            scheme, endpoint_id = self.local[(host, port)]
+            if scheme != 'http':
+                await deny('local-scheme', b'denied')
+                return
+            try:
+                upstream_reader, upstream_writer = await self.connect(host, port)
+            except Rejected as error:
+                payload = b'denied' if error.reason in (
+                    'policy-denied', 'local-address', 'local-scheme', 'unsafe-address') else (
+                    b'invalid' if error.reason == 'invalid-request' else b'unavailable')
+                await deny(error.reason, payload)
+                return
+            except (OSError, asyncio.TimeoutError):
+                await deny('connection-failure', b'unavailable')
+                return
+            if stream.closed:
+                record('failed', status, 'connection-failure')
+                return
+            stream.opened = True
+            await stream.channel.frame(OPEN_OK, stream.ident)
+            try:
+                await write_upstream(request['head'])
+                if request['expect_continue']:
+                    await write_client(b'HTTP/1.1 100 Continue\r\n\r\n')
+                body = BodyBuffer(stream)
+                if request['chunked']:
+                    while True:
+                        line = await body.read_line(MAX_CHUNK_LINE)
+                        token = line.split(b';', 1)[0]
+                        if not token or not HEX_DIGITS.fullmatch(token):
+                            raise InvalidRequest()
+                        size = int(token, 16)
+                        if size == 0:
+                            total = 0
+                            while True:
+                                trailer = await body.read_line(MAX_TRAILERS)
+                                total += len(trailer) + 2
+                                if total > MAX_TRAILERS or trailer[:1] in (b' ', b'\t'):
+                                    raise InvalidRequest()
+                                if not trailer:
+                                    break
+                                field_line(trailer)
+                            await write_upstream(b'0\r\n\r\n')
+                            break
+                        await write_upstream(f'{size:x}\r\n'.encode('ascii'))
+                        remaining = size
+                        while remaining:
+                            part = await body.read_upto(remaining)
+                            await write_upstream(part)
+                            remaining -= len(part)
+                        if await body.read_exactly(2) != b'\r\n':
+                            raise InvalidRequest()
+                        await write_upstream(b'\r\n')
+                elif request['content_length'] is not None:
+                    remaining = request['content_length']
+                    while remaining:
+                        part = await body.read_upto(remaining)
+                        await write_upstream(part)
+                        remaining -= len(part)
+                response_buffer = bytearray()
+
+                async def bad_upstream():
+                    nonlocal status
+                    try:
+                        await write_client(SYNTHETIC_502)
+                    except (StreamClosed, OSError, asyncio.TimeoutError):
+                        pass
+                    status = 502
+                    record('failed', 502, 'upstream-invalid')
+
+                while True:
+                    try:
+                        response_head = await read_response_head(upstream_reader, response_buffer)
+                        code, status_line, headers = parse_response_head(response_head)
+                    except (InvalidRequest, OSError, asyncio.TimeoutError):
+                        await bad_upstream()
+                        return
+                    if code == 101 or (100 <= code < 200 and code not in (100, 102, 103)):
+                        await bad_upstream()
+                        return
+                    if code in (100, 102, 103):
+                        await write_client(response_head_bytes(status_line, headers, close=False))
+                        continue
+                    status = code
+                    await write_client(response_head_bytes(status_line, headers, close=True))
+                    break
+                if response_buffer:
+                    chunk = bytes(response_buffer)
+                    response_buffer.clear()
+                    await write_client(chunk)
+                while True:
+                    chunk = await bounded(upstream_reader.read(MAX_DATA), IDLE_TIMEOUT)
+                    if not chunk:
+                        break
+                    await write_client(chunk)
+                await stream.eof()
+                record('allowed', status, '')
+            except InvalidRequest:
+                record('failed', status, 'invalid-request')
+            except (OSError, asyncio.TimeoutError, StreamClosed, asyncio.IncompleteReadError):
+                record('failed', status, 'connection-failure')
+        finally:
+            if upstream_writer is not None:
+                upstream_writer.close()
 
     async def dependency(self, stream, data):
         began = time.monotonic()
@@ -429,7 +878,8 @@ class Proxy:
             return
         self.active += 1
         channel = Channel(reader, writer, on_open=self.tunnel if self.provider else None, audit=self.audit,
-                          on_mirror=self.dependency if self.mirror_profiles is not None else None)
+                          on_mirror=self.dependency if self.mirror_profiles is not None else None,
+                          on_http=self.http_forward if self.provider else None)
         try:
             await channel.start()
             await channel.receiver
@@ -471,6 +921,26 @@ def open_mirror_cache(manifest, env=None, *, logs_dir=Path('/logs'), cache_dir=P
     directory.mkdir(mode=0o700, exist_ok=True)
     return Cache(directory, capacity=EPHEMERAL_CAPACITY, object_limit=EPHEMERAL_OBJECT_LIMIT,
                  entries=EPHEMERAL_ENTRIES, ttl=EPHEMERAL_TTL)
+
+
+
+LOCAL_CONFIG = Path('/config/local.json')
+
+
+def load_local_endpoints(manifest):
+    """Verify the protected local endpoint snapshot and return its entries."""
+    if 'local' not in manifest:
+        return []
+    if not re.fullmatch(r'[a-f0-9]{64}', manifest.get('local', '')):
+        raise ValueError('invalid protected local endpoint identity')
+    content = LOCAL_CONFIG.read_bytes()
+    if hashlib.sha256(content).hexdigest() != manifest['local']:
+        raise ValueError('invalid protected local endpoint identity')
+    return local_endpoints.snapshot(local_endpoints.decode(content, local_endpoints.MAX_SNAPSHOT))['endpoints']
+
+
+def readiness_line(policy_identity, manifest):
+    return f"{policy_identity} guard={manifest['sha256']} mux={MUX_PROTOCOL} tls={ENFORCEMENT} filter={manifest['filter']}\n"
 
 
 async def main(*, mirror_resolver=None, connect_fixture=None):
@@ -518,11 +988,14 @@ async def main(*, mirror_resolver=None, connect_fixture=None):
         raise ValueError('missing protected mirror snapshot')
     elif os.environ.get('EGRESS_MIRROR_CACHE') or os.environ.get('EGRESS_MIRROR_CACHE_RO'):
         raise ValueError('invalid protected mirror cache configuration')
+    local = load_local_endpoints(manifest)
+    if 'local' in manifest:
+        policy_identity += f" local={manifest['local']}"
     proxy = Proxy(profile, Traffic('/logs', os.environ['EGRESS_SESSION']),
-                  mirror_profiles=profiles, mirror_client=client, mirror_cache=cache, acls=acls, tunnels=tunnels)
+                  mirror_profiles=profiles, mirror_client=client, mirror_cache=cache, acls=acls, tunnels=tunnels,
+                  local=local)
     server = await asyncio.start_unix_server(proxy.handle, '/transport/proxy.sock', limit=MAX_HEADER)
-    Path('/transport/ready').write_text(
-        f"{policy_identity} guard={manifest['sha256']} mux={MUX_PROTOCOL} tls={ENFORCEMENT} filter={manifest['filter']}\n")
+    Path('/transport/ready').write_text(readiness_line(policy_identity, manifest))
     async with server:
         await server.serve_forever()
 
