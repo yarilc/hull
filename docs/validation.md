@@ -1,5 +1,109 @@
 # Validation record
 
+## Adoption of `hull-ref-24` and parity sync (2026-12-28)
+
+**Maintenance update.** Branch `adopt-hull-ref-24` in `hull-core` from `main`
+`f28a6b6e38b29a2eed14614eaed33518398354af`. It records the six-wrapper
+adoption of `hull-ref-24`, the family parity synchronization, the pin
+inventory check and the shared-memory updates.
+
+**Published update-check heads and hosted CI (2026-12-27).** The user pushed
+the `update-verified-pins-2026-12-27` and
+`sync-memory-after-pin-updates-2026-12-27` heads; every hosted `ci.yml` run
+completed `success` on attempt 1 (5/5):
+
+| Repository | Published `main` | Hosted CI run (`ci.yml`) | Outcome |
+| --- | --- | --- | --- |
+| `hull-core` | `2d5520fa` | `52172090407` | `completed / success`, attempt 1 |
+| `hull-jade` | `1ce7550b` | `52172100134` | `completed / success`, attempt 1 |
+| `hull-cobalt` | `e927acd0` | `52172080551` | `completed / success`, attempt 1 |
+| `hull-quartz` | `0e00701d` | `52172118134` | `completed / success`, attempt 1 |
+| `rust-toolchain` | `4e55b58a` | `52172175698` | `completed / success`, attempt 1 |
+
+The user deleted `update-verified-pins-2026-12-27` across all five
+repositories and `sync-memory-after-pin-updates-2026-12-27` in `hull-core`.
+The operator built and installed `rust-toolchain`
+`1.101.0` and ran `--hull-setup` on `hull-core`, `hull-cobalt`, `hull-jade`
+and `hull-quartz` on macOS.
+
+**Six-wrapper adoption.** Each wrapper adopted `hull-core` tag `hull-ref-24`
+(`f28a6b6e`) from `hull-ref-23` with `propagate.py --apply` (logs
+`logs/propagate-<wrapper>.log`), applied the `preserve-login-shell-path` D3
+`/etc/profile` edit and build-time check to its `Containerfile`, ported the D4
+tests to its `tests/test_image_pins.py`, aligned the five specs and the
+`persistent-state` exception digest, added the applicable `CHANGELOG.md`
+entries, and recorded the adoption in its `docs/validation.md`. All six host
+check suites passed (`logs/<wrapper>-checks.log`, `logs/<wrapper>-privacy.log`),
+with `test_login_path_edit_behaves_under_sh_and_bash ... ok` (not skipped),
+`PY39_COMPILE_OK 2`, three strict spec validations, legacy-names and package
+smoke exit 0, and `git diff --check main` exit 0. Each wrapper also passed the
+real CI-equivalent packaging dry-run (`--output-dir`, `--source-repository
+yarilc/<wrapper>`, `--source-revision` at its round-1 head (`abcbc187`,
+`c1d7f20f`, `1619d821`, `d924e65c`, `72ea0536`, `b76efd8c`) before the
+round-2 record/changelog commits, `SOURCE_DATE_EPOCH` from that commit,
+`sha256sum -c SHA256SUMS`, and `--verify-archives` with the 90- or 91-file
+trees, `--hull-version` and `--hull-help`; logs in
+`logs/<wrapper>-packaging.log`). The updated adoption record commits are
+`7aa6d4cbc61ea1e7c0b4661904a313bff4f9c58e` (`hull-amber`),
+`ca2b73e9966ea50391e2ffa7a5cff8ef37a7c4ea` (`hull-cobalt`),
+`c038d2964daa5fc9637f218b9ea6d966ca4b0d1f` (`hull-jade`),
+`4da141b20769ce7500114918bad3c8275d92c12e` (`hull-opal`),
+`b35ea5a0adb669b576978af3550f072e2670cb10` (`hull-quartz`) and
+`7d0cd6eb26b8fdcacaacc0b8c26acc579ea9511d` (`hull-slate`), and the
+parity-table links point to them:
+
+| Wrapper | Final commit on `adopt-hull-ref-24` | Packaging dry-run | Host unit result |
+| --- | --- | --- | --- |
+| `hull-amber` | `6cb791cff41a4e30d94e97261bc7266596bc7487` | Packaged at `abcbc187557e68acdcd9b48c8c0f834d07085621`; 90 files, both archives OK (`logs/hull-amber-packaging.log`) | 100 tests in 13.454 s, `OK` |
+| `hull-cobalt` | `97dc079826b1d7fe7f9af0e5d339234ed30ffa7a` | Packaged at `c1d7f20f9ae4e6d1cfa5a6e4a6434a33a0005219`; 91 files, both archives OK (`logs/hull-cobalt-packaging.log`) | 101 tests in 13.338 s, `OK` |
+| `hull-jade` | `270ad0dfb973f21fdc355f044b185d420d27119b` | Packaged at `1619d821cb1a398036ecabc2bd389dec6c50d3c9`; 90 files, both archives OK (`logs/hull-jade-packaging.log`) | 100 tests in 13.268 s, `OK` |
+| `hull-opal` | `acbffd7f8bb7fd597a3394cce7ea61ed6a09e9cd` | Packaged at `d924e65c0ae4476e8d1db043d799b2130defbc61`; 90 files, both archives OK (`logs/hull-opal-packaging.log`) | 94 tests in 13.442 s, `OK` |
+| `hull-quartz` | `2178263209c2c836b4b740efc20456284f357a5c` | Packaged at `72ea0536e7583bc76ee4e50f937c67cdc640f07a`; 91 files, both archives OK (`logs/hull-quartz-packaging.log`) | 101 tests in 13.655 s, `OK` |
+| `hull-slate` | `084bcf25fec3520c6ca74da66e1ee1d18e663232` | Packaged at `b76efd8c68a530b61ecabab3db4724c5342ad0cf`; 91 files, both archives OK (`logs/hull-slate-packaging.log`) | 100 tests in 13.489 s, `OK` |
+
+For `hull-jade` (Operator Option B), `localhost/hull-jade:latest` built from
+the edited `Containerfile` with label
+`build-inputs-hash=87a3efd74d207d9a45e3e0965e19e32cd1363e15c87aeea3a4b3cc53110fe7c9`
+and image ID `15cabcfb87f1ef6dc933c05cbfba78332f1b93eed9654c216ddf049967ce8fce`;
+the build passed the D3 check and its `/etc/profile` holds the `case` guard
+(sha256 `6f2066800ca04d8440dc7a0103876d46d6fc471be23f2690caf408f33ddfb5c8`;
+`logs/jade-build.log`, `logs/jade-image-profile.log`). Through the scratch
+runner copy `scripts/jade-run-runtime.sh` (`--userns=keep-id --user 1000:1000`,
+`project_root` set to `hull-jade`),
+`-k test_toolchain_library_sources_environment_and_read_only_mount` passed:
+1 test in 1.945 s, `OK`, at most 2 containers (runner and one session),
+asserting both `toolchains-ok` and `login-shells-ok`
+(`logs/jade-runtime-login-shell.log`). The other five wrappers' image builds
+and runner modes are deferred to the host follow-up and operator rebuilds per
+Operator Option B.
+
+**Family parity, inventory and checks.**
+
+| Check | Result |
+| --- | --- |
+| `python3 -I tools/parity.py sync` from `hull-core` | Wrote the parity table in all seven products (`logs/parity-sync.log`); parity-table sync commits were added on each wrapper's `adopt-hull-ref-24` branch (final SHAs in the table above). |
+| `python3 -I tools/parity.py check` | `table`, `block`, `section`, `specs` and `claude` aligned (`logs/parity-check.log`). |
+| `python3 -I tools/update-check.py inventory` | Exit 0; zero gaps and zero differing copies (`logs/inventory-check.log`). `tools/update-inputs.json` needed no update. |
+| Cross-repository verification | Every one of the seven repositories is on branch `adopt-hull-ref-24` with a clean tree; `git diff --check main`, `python3 -I tools/legacy-names.py <repo>` and `(cd <repo> && python3 -I .github/scripts/privacy.py check --ref HEAD)` exited 0 for each. The privacy command, repository, HEAD commit and exit status for every repository are recorded in `logs/<repo>-privacy.log` and `logs/final-all-repos-r2.log`. |
+
+No checks shared the session container engine in parallel: the wrapper host
+unit checks used stub engines and no containers, the Python 3.9 compile
+containers ran serially in each wrapper (peak 1 container), and the only
+`hull-jade` engine runs were the image build (peak 1 container) and the
+login-shell runtime case (at most 2 containers: runner and one session), all
+serial.
+
+**Unavailable and follow-up.** The image builds and runner modes for
+`hull-amber`, `hull-cobalt`, `hull-opal`, `hull-quartz` and `hull-slate` are
+deferred per Operator Option B, as are the remaining runner modes for
+`hull-jade`. Pending after closure: operator runtime-image rebuilds under
+maintenance for `hull-core` and all six wrappers;
+`bash tools/adoption-run.sh <wrapper> hull-ref-23 hull-ref-24` for all six on
+WSL and the macOS Podman Machine; the live `hull-jade` Codex default
+`/bin/sh -lc` check of `bbrelay --version` and `hull-fetch` without
+`allow_login_shell=false`; and the pre-existing `hull-quartz` README preview
+budget (166 lines against 160, recorded in `open-items.md`).
+
 ## Tag `hull-ref-24` (2026-12-27)
 
 `hull-ref-24` tags the shared work merged into `hull-core` `main` since

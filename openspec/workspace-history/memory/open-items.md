@@ -1,6 +1,6 @@
 # Open items
 
-Updated: 2026-12-27
+Updated: 2026-12-28
 
 Open follow-ups and backlog. Each item names the record or change it comes
 from. When an item closes, record the result there, then remove the item here.
@@ -13,6 +13,17 @@ Windows or macOS use or add no information: record "Open items review
 They resolve every pending host follow-up from `hull-ref-19` to the new
 reference ("Open items review (2026-12-22)"). Record them in the new release
 record.
+- **`hull-ref-24` / `preserve-login-shell-path` / `adopt-hull-ref-24` host
+  checks:** operator image rebuilds under maintenance for `hull-core` and all
+  six wrappers; `bash tools/adoption-run.sh <wrapper> hull-ref-23 hull-ref-24`
+  for all six wrappers; and the live `hull-jade` Codex default `/bin/sh -lc`
+  check of `bbrelay --version` and `hull-fetch` without
+  `allow_login_shell=false`.
+- **Pre-existing sibling preview budget:** `hull-core`'s
+  `test_render_preview_against_sibling_wrappers` fails on the current
+  `hull-quartz` `README.md` preview (166 lines against the 160-line budget;
+  pre-existing at `hull-ref-23`, observed during `release-hull-ref-24`);
+  `hull-quartz/agent/readme-notes.md` was not changed for it.
 - `tools/release-run.sh <new reference>` on WSL and on the macOS Podman
   Machine, all modes in full. Follow the [host run procedure](../../../docs/propagation.md#releases).
   They cover the whole `--guard` mode
@@ -92,6 +103,20 @@ record.
 
 ## bbrelay and its kit
 
+- **`bbrelay` archiver contract for `--planned` units:**
+  `bbrelay/share/bbrelay/skills/bbrelay-archiver/SKILL.md` (installed at
+  `.agents/skills/bbrelay-archiver/SKILL.md`) unconditionally requires running
+  `openspec-sync-specs`, `openspec-archive-change` and committing before
+  `git merge --no-ff`, without an exception for `--planned` units that have no
+  active OpenSpec change. `bbrelay/README.md` and `bbrelay/bin/bbrelay`
+  (`archiver_violations`) instead route `--planned` units through `archiver`
+  for a merge-only close, so under a strict harness (Codex as `archiver`)
+  `archiver` reports `blocked` on `--planned` units without OpenSpec changes,
+  requiring manual `bbrelay unit abandon` plus `git merge --no-ff`
+  (discovered during `release-hull-ref-24`, 2026-12-27). Fix candidate for the
+  next `bbrelay` change: clarify `--planned` units with no OpenSpec change in
+  `bbrelay-archiver/SKILL.md` and refresh the skill fingerprints via
+  `tools/fingerprints.py`.
 - **bbrelay and bbrelay-toolchain host follow-ups:** macOS/Windows
   `--hull-toolchain restore`, Windows PowerShell 5.1 / 7
   `tests/build_ps1_tests.ps1` (including the Windows-only UNC case), and the
@@ -115,18 +140,6 @@ record.
   `/mnt/c`; and the Windows half of "Two hosts, one archive" (`tools/pack.py`
   under Windows Python with `core.autocrlf=true`) (`bbrelay`
   `docs/validation.md` and `add-bbrelay`).
-- **Pending `actionlint`:** check
-  `toolchain-kit/.github/workflows/{ci,release}.yml` in a session with the
-  pinned `docker.io/rhysd/actionlint:1.7.7` image (from "Add bbrelay and
-  bbrelay-toolchain privacy baselines (2026-12-26)").
-- **Next `hull-ref-*`:** carry every change pending wrapper adoption since
-  `hull-ref-23`: `align-core-specs-and-docs` (`4a689224`), which fixed
-  `help/toolchain.txt`, `README.md`, `tools/render_docs.py` agent-neutral YOLO
-  wording (updating the rendered wrapper `docs/security.md`, including
-  `hull-quartz/docs/security.md`, at adoption), and
-  `docs/macos.md`/`docs/windows.md` tunnel ACL paths, and synced reference
-  specs; the `bbrelay-toolchain` toolchain-guide row; and the `kit-ref-8`
-  privacy checker.
 
 ## Update checks and watches
 
