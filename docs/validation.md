@@ -20,8 +20,8 @@ completed `success` on attempt 1 (5/5):
 | `hull-quartz` | `0e00701d` | `52172118134` | `completed / success`, attempt 1 |
 | `rust-toolchain` | `4e55b58a` | `52172175698` | `completed / success`, attempt 1 |
 
-The user deleted both `update-verified-pins-2026-12-27` and
-`sync-memory-after-pin-updates-2026-12-27` across all five repositories.
+The user deleted `update-verified-pins-2026-12-27` across all five
+repositories and `sync-memory-after-pin-updates-2026-12-27` in `hull-core`.
 The operator built and installed `rust-toolchain`
 `1.101.0` and ran `--hull-setup` on `hull-core`, `hull-cobalt`, `hull-jade`
 and `hull-quartz` on macOS.
@@ -38,9 +38,11 @@ with `test_login_path_edit_behaves_under_sh_and_bash ... ok` (not skipped),
 `PY39_COMPILE_OK 2`, three strict spec validations, legacy-names and package
 smoke exit 0, and `git diff --check main` exit 0. Each wrapper also passed the
 real CI-equivalent packaging dry-run (`--output-dir`, `--source-repository
-yarilc/<wrapper>`, `--source-revision` at its branch head, `SOURCE_DATE_EPOCH`
-from that commit, `sha256sum -c SHA256SUMS`, and `--verify-archives` with the
-90- or 91-file trees, `--hull-version` and `--hull-help`; logs
+yarilc/<wrapper>`, `--source-revision` at its round-1 head (`abcbc187`,
+`c1d7f20f`, `1619d821`, `d924e65c`, `72ea0536`, `b76efd8c`) before the
+round-2 record/changelog commits, `SOURCE_DATE_EPOCH` from that commit,
+`sha256sum -c SHA256SUMS`, and `--verify-archives` with the 90- or 91-file
+trees, `--hull-version` and `--hull-help`; logs in
 `logs/<wrapper>-packaging.log`). The updated adoption record commits are
 `7aa6d4cbc61ea1e7c0b4661904a313bff4f9c58e` (`hull-amber`),
 `ca2b73e9966ea50391e2ffa7a5cff8ef37a7c4ea` (`hull-cobalt`),
@@ -52,12 +54,12 @@ parity-table links point to them:
 
 | Wrapper | Final commit on `adopt-hull-ref-24` | Packaging dry-run | Host unit result |
 | --- | --- | --- | --- |
-| `hull-amber` | `6cb791cff41a4e30d94e97261bc7266596bc7487` | 90 files, both archives OK (`logs/hull-amber-packaging.log`) | 100 tests in 13.454 s, `OK` |
-| `hull-cobalt` | `97dc079826b1d7fe7f9af0e5d339234ed30ffa7a` | 91 files, both archives OK (`logs/hull-cobalt-packaging.log`) | 101 tests in 13.338 s, `OK` |
-| `hull-jade` | `270ad0dfb973f21fdc355f044b185d420d27119b` | 90 files, both archives OK (`logs/hull-jade-packaging.log`) | 100 tests in 13.268 s, `OK` |
-| `hull-opal` | `acbffd7f8bb7fd597a3394cce7ea61ed6a09e9cd` | 90 files, both archives OK (`logs/hull-opal-packaging.log`) | 94 tests in 13.442 s, `OK` |
-| `hull-quartz` | `2178263209c2c836b4b740efc20456284f357a5c` | 91 files, both archives OK (`logs/hull-quartz-packaging.log`) | 101 tests in 13.655 s, `OK` |
-| `hull-slate` | `084bcf25fec3520c6ca74da66e1ee1d18e663232` | 91 files, both archives OK (`logs/hull-slate-packaging.log`) | 100 tests in 13.489 s, `OK` |
+| `hull-amber` | `6cb791cff41a4e30d94e97261bc7266596bc7487` | Packaged at `abcbc187557e68acdcd9b48c8c0f834d07085621`; 90 files, both archives OK (`logs/hull-amber-packaging.log`) | 100 tests in 13.454 s, `OK` |
+| `hull-cobalt` | `97dc079826b1d7fe7f9af0e5d339234ed30ffa7a` | Packaged at `c1d7f20f9ae4e6d1cfa5a6e4a6434a33a0005219`; 91 files, both archives OK (`logs/hull-cobalt-packaging.log`) | 101 tests in 13.338 s, `OK` |
+| `hull-jade` | `270ad0dfb973f21fdc355f044b185d420d27119b` | Packaged at `1619d821cb1a398036ecabc2bd389dec6c50d3c9`; 90 files, both archives OK (`logs/hull-jade-packaging.log`) | 100 tests in 13.268 s, `OK` |
+| `hull-opal` | `acbffd7f8bb7fd597a3394cce7ea61ed6a09e9cd` | Packaged at `d924e65c0ae4476e8d1db043d799b2130defbc61`; 90 files, both archives OK (`logs/hull-opal-packaging.log`) | 94 tests in 13.442 s, `OK` |
+| `hull-quartz` | `2178263209c2c836b4b740efc20456284f357a5c` | Packaged at `72ea0536e7583bc76ee4e50f937c67cdc640f07a`; 91 files, both archives OK (`logs/hull-quartz-packaging.log`) | 101 tests in 13.655 s, `OK` |
+| `hull-slate` | `084bcf25fec3520c6ca74da66e1ee1d18e663232` | Packaged at `b76efd8c68a530b61ecabab3db4724c5342ad0cf`; 91 files, both archives OK (`logs/hull-slate-packaging.log`) | 100 tests in 13.489 s, `OK` |
 
 For `hull-jade` (Operator Option B), `localhost/hull-jade:latest` built from
 the edited `Containerfile` with label
