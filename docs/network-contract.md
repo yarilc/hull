@@ -22,7 +22,14 @@ session also runs the CONNECT frontend at `127.0.0.1:18080` and sets the
 uppercase and lowercase HTTP/HTTPS proxy variables with the loopback bypass
 `localhost,127.0.0.1,::1`; in `mirror` mode its allowlist holds only the
 project's tunnel grants, so without them every CONNECT is denied and recorded.
-Offline mode starts without either channel.
+Offline mode starts without either channel. Metadata rewriting accepts npm
+metadata up to 64 MiB and PyPI, Cargo and verified indexes up to 8 MiB,
+decoding upstream `gzip` for rewritten metadata and refusing other codings.
+npm metadata is parsed strictly member by member (rejecting malformed input
+and duplicate names), with at most one large index held at a time so
+concurrent rewrites stay inside the egress proxy's 256 MiB budget; failures
+return HTTP `502` with `mirror-index-too-large`, `invalid-mirror-index`,
+`unsupported-mirror-index-encoding` or `mirror-index-busy` in the traffic log.
 
 A nested container or build step uses `--network=host` to join the session
 engine's network namespace and reach the confined listener. The private

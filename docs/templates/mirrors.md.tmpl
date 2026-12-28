@@ -40,6 +40,8 @@ At launch, the launcher snapshots the active profiles (changes during a running 
 | Cargo | `cargo --config /opt/hull-egress/client/cargo.toml` | Sparse index with local crate downloads |
 | Go | `GOPROXY` (and `GOSUMDB`) | Enforces segment-bounded `module_prefixes` and optional separate `sumdb` origin (`https://sum.golang.org/`) |
 
+**Index limits:** rewriting accepts npm metadata up to 64 MiB and PyPI, Cargo and verified indexes up to 8 MiB. Upstreams may answer rewritten metadata with `gzip`, which the mirror decodes incrementally; other encodings are refused. Larger, malformed, unsupported or busy indexes return HTTP `502` and the traffic log records `mirror-index-too-large`, `invalid-mirror-index`, `unsupported-mirror-index-encoding` or `mirror-index-busy`.
+
 For the full profile JSON schema (including LAN `addresses` scopes, split `artifact_bases`, and Go `sumdb`), see [docs/setup.md](setup.md#dependency-mirror-profiles) and [docs/network-contract.md](network-contract.md).
 
 ### Trusted cross-session mirror cache

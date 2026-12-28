@@ -98,9 +98,9 @@ Work in `hull-core` only, on the branch `support-large-mirror-indexes`.
 
 ## 4. Documentation
 
-- [ ] 4.1 In `docs/templates/mirrors.md.tmpl`, after the ecosystems table, add the "Index limits" paragraph of design D8. Run `python3 -I tools/render_docs.py`, then `python3 -I tools/render_docs.py --check`. Verify that only `docs/mirrors.md` changes among the rendered files, and that `python3 -B tools/parallel_tests.py test_render_docs test_propagate` passes.
-- [ ] 4.2 In `docs/network-contract.md`, "Dependency mirror", add the two sentences of D8. Leave the parity table and every wrapper row unchanged. Verify with `python3 -I tools/parity.py check` that it reports every check aligned.
-- [ ] 4.3 Under `CHANGELOG.md` `## [Unreleased]`, add a `### Fixed` entry (create the heading in that section if it is absent). It says:
+- [x] 4.1 In `docs/templates/mirrors.md.tmpl`, after the ecosystems table, add the "Index limits" paragraph of design D8. Run `python3 -I tools/render_docs.py`, then `python3 -I tools/render_docs.py --check`. Verify that only `docs/mirrors.md` changes among the rendered files, and that `python3 -B tools/parallel_tests.py test_render_docs test_propagate` passes.
+- [x] 4.2 In `docs/network-contract.md`, "Dependency mirror", add the two sentences of D8. Leave the parity table and every wrapper row unchanged. Verify with `python3 -I tools/parity.py check` that it reports every check aligned.
+- [x] 4.3 Under `CHANGELOG.md` `## [Unreleased]`, add a `### Fixed` entry (create the heading in that section if it is absent). It says:
   - npm metadata up to 64 MiB, and PyPI and Cargo metadata up to 8 MiB, now pass through the mirror, so `npm install next` or `typescript` and `--hull-mirror verify` for `registry.npmjs.org` work;
   - upstream `gzip` is accepted for rewritten metadata;
   - malformed npm metadata (duplicate names, a byte order mark, trailing data) is refused with `invalid-mirror-index`;
@@ -108,7 +108,7 @@ Work in `hull-core` only, on the branch `support-large-mirror-indexes`.
   - installations rebuild the egress proxy image through setup and requalify once.
 
   Verify with `git diff -- CHANGELOG.md` that only that entry is added, in the existing style.
-- [ ] 4.4 Commit group 4, after `privacy.py staged`, as `Document mirror index limits`. Verify that `git status` is clean.
+- [x] 4.4 Commit group 4, after `privacy.py staged`, as `Document mirror index limits`. Verify that `git status` is clean.
 
 ## 5. Live and runtime checks
 
