@@ -2,7 +2,8 @@
 
 import asyncio
 import base64
-from contextlib import asynccontextmanager
+from contextlib import ExitStack, asynccontextmanager
+import gzip
 import hashlib
 import io
 import json
@@ -15,7 +16,9 @@ import subprocess
 import tarfile
 import tempfile
 import time
+import tracemalloc
 import unittest
+import zlib
 from unittest.mock import patch
 from urllib.parse import urljoin
 from xml.etree import ElementTree
@@ -24,6 +27,7 @@ from sandbox_profile import ROOT  # noqa: F401  (loads the shared network module
 import mirror
 from mirror import (CHUNK, Client, HEADER_LIMIT, MAX_OBJECT, Rejected, Request, forward_response, index_data,
                     parse_request, parse_response, rewrite_index, route, upstream_request)
+import mirror_metadata
 from mirror_cache import Cache
 from mirror_policy import acl_entry, profile
 from mirror_settings import settings
@@ -37,11 +41,39 @@ PROFILES = {'rocky': profile({
     'upstreams': [{'id': 'os', 'ecosystem': 'rpm', 'base_url': 'https://repo.test/releases/os/'}],
 })}
 TARGET = '/mirror/rocky/os/repodata/repomd.xml'
+JAVASCRIPT_PROFILES = {'javascript': profile(PROFILES['rocky'] | {
+    'name': 'javascript', 'upstreams': [{
+        'id': 'index', 'ecosystem': 'npm', 'base_url': 'https://repo.test/',
+        'artifact_bases': [{'base_url': 'https://files.test/packages/'}],
+    }],
+})}
+NPM_DESTINATION = route('/mirror/javascript/index/demo', JAVASCRIPT_PROFILES)
 
 
 def request(method='GET', target=TARGET, fields=()):
     lines = [f'{method} {target} HTTP/1.1', 'Host: 127.0.0.1:18081', *fields]
     return ('\r\n'.join(lines) + '\r\n\r\n').encode('ascii')
+
+
+def npm_link(raw):
+    return mirror.metadata_link(raw, NPM_DESTINATION)
+
+
+def legacy_npm(data, link):
+    value = json.loads(data)
+    versions = value.get('versions') if isinstance(value, dict) else None
+    if not isinstance(versions, dict):
+        raise ValueError('invalid npm registry metadata')
+    approved = {}
+    for version, item in versions.items():
+        dist = item.get('dist') if isinstance(item, dict) else None
+        if not isinstance(dist, dict):
+            continue
+        mapped = link(dist.get('tarball'))
+        if mapped:
+            approved[version] = item | {'dist': dist | {'tarball': mapped[0]}}
+    value['versions'] = approved
+    return json.dumps(value, separators=(',', ':'), allow_nan=False).encode()
 
 
 class RequestTests(unittest.TestCase):
@@ -257,6 +289,685 @@ class RequestTests(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(PolicyError, 'unsafe-address'):
                         resolved_addresses('repo.test', 443, scope)
+
+
+class NpmMetadataTests(unittest.TestCase):
+    APPROVED = 'https://files.test/packages/demo/-/demo-1.0.0.tgz'
+
+    @staticmethod
+    def limit_link(raw):
+        return ('http://local/tarball.tgz', 'tarball.tgz') if raw == 'ok' else None
+
+    def test_differential_output_matches_legacy(self):
+        approved = self.APPROVED
+        scoped = 'https://files.test/packages/@scope/demo/-/demo-1.0.0.tgz'
+        cases = [
+            ('scoped names', json.dumps({
+                'name': '@scope/demo', 'dist-tags': {'latest': '1.0.0'},
+                'versions': {
+                    '1.0.0': {'name': '@scope/demo', 'version': '1.0.0',
+                              'dist': {'tarball': scoped, 'integrity': 'sha512-scoped'}},
+                    '2.0.0': {'dist': {'tarball': 'https://other.test/demo-2.tgz'}},
+                },
+            }, ensure_ascii=False).encode()),
+            ('dropped versions', json.dumps({
+                'versions': {
+                    '1.0.0': {'dist': {'tarball': approved}},
+                    '2.0.0': {'dist': []},
+                    '3.0.0': 'not-an-object',
+                    '4.0.0': {'dist': {'tarball': 'https://unapproved.test/4.tgz'}},
+                },
+            }, ensure_ascii=False).encode()),
+            ('non-ASCII names and text', json.dumps({
+                'name': '@scopé/démo', '作者': 'café',
+                'versions': {'1.0.0-é': {
+                    'dist': {'tarball': approved},
+                    'note': '日本語 😀',
+                }},
+            }, ensure_ascii=False).encode()),
+            ('nested arrays and booleans', json.dumps({
+                'versions': {'1.0.0': {
+                    'dist': {'tarball': approved},
+                    'meta': [[1, 2], {'x': [True, False, None]}, []],
+                }},
+                'keywords': ['one', '二', {'nested': [3.5, 4]}],
+            }, ensure_ascii=False).encode()),
+            ('exponents and signs', (
+                b'{"name":"demo","ratio":1e3,"small":-2.5E-2,"integer":1000,'
+                b'"versions":{"1.0.0":{"dist":{"tarball":"' + approved.encode() + b'"}},'
+                b'"2.0.0":{"dist":{"tarball":"https://other.test/2.tgz"}}}}'
+            )),
+            ('escaped surrogates and escapes', (
+                b'{"name":"demo","note":"\\ud83d\\ude00 \\u00e9",'
+                b'"versions":{"1.0.0":{"dist":{"tarball":"' + approved.encode() + b'"}}}}'
+            )),
+            ('members around versions', json.dumps({
+                'name': 'demo', 'before': {'a': 1},
+                'versions': {'1.0.0': {'dist': {'tarball': approved}}},
+                'dist-tags': {'latest': '1.0.0'}, 'after': ['x', 'y'],
+            }).encode()),
+            ('empty versions', json.dumps({
+                'name': 'demo', 'versions': {}, 'dist-tags': {},
+            }).encode()),
+            ('all JSON whitespace', (
+                b' \t\r\n{\r\n"name"\t:\n"demo"\r,\t"versions" : '
+                b'{ \n"1.0.0" : { \r"dist"\t: { \n"tarball" : "'
+                + approved.encode() +
+                b'"\r}\t}\n}\r}\t\n'
+            )),
+        ]
+        self.assertGreaterEqual(len(cases), 8)
+        for name, data in cases:
+            with self.subTest(case=name):
+                self.assertEqual(mirror_metadata.npm(data, npm_link), legacy_npm(data, npm_link))
+                self.assertEqual(b''.join(mirror_metadata.npm_pieces(data, npm_link)),
+                                 legacy_npm(data, npm_link))
+
+    def test_strict_rejections(self):
+        cases = [
+            ('trailing garbage', b'{"versions":{}} x'),
+            ('second root value', b'{"versions":{}} {}'),
+            ('invalid escape', b'{"versions":{},"x":"\\q"}'),
+            ('raw control character', b'{"versions":{},"x":"a\x01b"}'),
+            ('NaN', b'{"versions":{},"x":NaN}'),
+            ('Infinity', b'{"versions":{},"x":Infinity}'),
+            ('negative Infinity', b'{"versions":{},"x":-Infinity}'),
+            ('number overflow', b'{"versions":{},"x":1e999}'),
+            ('unclosed object', b'{"versions":{}'),
+            ('unclosed string', b'{"versions":{},"x":"abc}'),
+            ('excessive nesting', b'{"versions":{},"x":' + b'[' * 100000 + b']' * 100000 + b'}'),
+            ('non-object root', b'[]'),
+            ('string root', b'"demo"'),
+            ('number root', b'1'),
+            ('missing versions', b'{"name":"demo"}'),
+            ('non-object versions array', b'{"versions":[]}'),
+            ('non-object versions null', b'{"versions":null}'),
+            ('duplicate top-level name', b'{"versions":{},"name":"a","name":"b"}'),
+            ('duplicate version name', b'{"versions":{"1.0.0":{},"1.0.0":{}}}'),
+            ('duplicate escaped version name', b'{"versions":{"1.0.0":{},"1.0.\\u0030":{}}}'),
+            ('invalid UTF-8', b'{"versions":{},"x":"\xff"}'),
+            ('encoded surrogate', b'{"versions":{},"x":"\xed\xa0\x80"}'),
+            ('UTF-8 BOM', b'\xef\xbb\xbf{"versions":{}}'),
+            ('UTF-16', '{"versions":{}}'.encode('utf-16')),
+        ]
+        for name, data in cases:
+            with self.subTest(case=name):
+                with self.assertRaises((ValueError, RecursionError)):
+                    mirror_metadata.npm(data, npm_link)
+                with self.assertRaisesRegex(Rejected, '^invalid-mirror-index$'):
+                    rewrite_index(data, {'content-type': 'application/json'}, NPM_DESTINATION)
+
+    def test_limits_and_invalid_below_limit(self):
+        cases = [
+            ({'MAX_MEMBER': 128}, json.dumps({
+                'versions': {'1.0.0': {'dist': {'tarball': 'ok'}, 'blob': 'x' * 200}},
+            }).encode()),
+            ({'MAX_MEMBER': 128}, json.dumps({
+                'versions': {}, 'blob': 'x' * 200,
+            }).encode()),
+            ({'MAX_MEMBER': 128}, json.dumps({
+                'versions': {'v' * 200: {'dist': {'tarball': 'ok'}}},
+            }).encode()),
+            ({'MAX_MEMBER': 128}, json.dumps({
+                'versions': {}, ('n' * 200): 'x',
+            }).encode()),
+            ({'MAX_MEMBERS': 2}, json.dumps({
+                'versions': {'1': {}, '2': {}, '3': {}},
+            }).encode()),
+            ({'MAX_MEMBERS': 2}, json.dumps({
+                'versions': {}, 'a': 1, 'b': 2,
+            }).encode()),
+        ]
+        for patches, data in cases:
+            with self.subTest(patches=patches):
+                with ExitStack() as stack:
+                    for name, value in patches.items():
+                        stack.enter_context(patch.object(mirror_metadata, name, value))
+                    with self.assertRaises(mirror_metadata.IndexTooLarge):
+                        mirror_metadata.npm(data, self.limit_link)
+                    with self.assertRaisesRegex(Rejected, '^mirror-index-too-large$'):
+                        rewrite_index(data, {'content-type': 'application/json'}, NPM_DESTINATION)
+        invalid = b'{"versions":{},"x":"\\q","pad":"' + b'a' * 200 + b'"}'
+        with patch.object(mirror_metadata, 'MAX_MEMBER', 128):
+            with self.assertRaises(ValueError) as caught:
+                mirror_metadata.npm(invalid, self.limit_link)
+            self.assertNotIsInstance(caught.exception, mirror_metadata.IndexTooLarge)
+            with self.assertRaisesRegex(Rejected, '^invalid-mirror-index$'):
+                rewrite_index(invalid, {'content-type': 'application/json'}, NPM_DESTINATION)
+
+    def test_number_at_window_boundary_decodes_whole(self):
+        data = b'{"versions":{},"n":1234567890123456789012345}'
+        with patch.object(mirror_metadata, 'WINDOW', 4):
+            self.assertEqual(mirror_metadata.npm(data, npm_link), legacy_npm(data, npm_link))
+            self.assertEqual(json.loads(mirror_metadata.npm(data, npm_link))['n'], 1234567890123456789012345)
+
+    def test_heap_and_hash_match_legacy(self):
+        description = ('café 日本語 😀 ' * 50) + ('a' * 7600)
+        versions = {}
+        for number in range(4000):
+            artifact = f'https://files.test/packages/demo/-/demo-{number}.tgz'
+            versions[str(number)] = {
+                'name': 'demo', 'version': str(number), 'description': description,
+                'dist': {'tarball': artifact, 'integrity': 'sha512-' + 'x' * 40},
+            }
+        data = json.dumps({'name': 'demo', 'versions': versions}, ensure_ascii=False,
+                          separators=(',', ':')).encode('utf-8')
+        self.assertGreater(len(data), 24 << 20)
+
+        def link(raw):
+            return ('http://local/tarball.tgz', 'tarball.tgz') if isinstance(raw, str) else None
+
+        tracemalloc.start()
+        try:
+            digest = hashlib.sha256()
+            total = 0
+            for piece in mirror_metadata.npm_pieces(data, link):
+                digest.update(piece)
+                total += len(piece)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        legacy = legacy_npm(data, link)
+        self.assertEqual(total, len(legacy))
+        self.assertEqual(digest.hexdigest(), hashlib.sha256(legacy).hexdigest())
+        self.assertLess(peak, 16 << 20)
+
+
+class TrackingLock(asyncio.Lock):
+    def __init__(self):
+        super().__init__()
+        self.holders = 0
+        self.max_holders = 0
+        self.acquires = 0
+
+    async def acquire(self):
+        result = await super().acquire()
+        if result:
+            self.holders += 1
+            self.acquires += 1
+            self.max_holders = max(self.max_holders, self.holders)
+        return result
+
+    def release(self):
+        self.holders -= 1
+        super().release()
+
+
+class LargeIndexTests(unittest.IsolatedAsyncioTestCase):
+    APPROVED = 'https://files.test/packages/demo/-/demo-0.tgz'
+
+    @classmethod
+    def packument(cls, count=2, description='x'):
+        versions = {}
+        for number in range(count):
+            versions[str(number)] = {
+                'name': 'demo', 'version': str(number), 'description': description,
+                'dist': {'tarball': f'https://files.test/packages/demo/-/demo-{number}.tgz',
+                         'integrity': 'sha512-' + 'x' * 16},
+            }
+        return json.dumps({'name': 'demo', 'versions': versions}, separators=(',', ':')).encode()
+
+    @staticmethod
+    def value_fetch(body, headers=None, length=True):
+        @asynccontextmanager
+        async def fetch(request, destination):
+            reader = asyncio.StreamReader()
+            reader.feed_data(body)
+            reader.feed_eof()
+            fields = {'content-type': 'application/json'} if headers is None else headers
+            yield reader, (200, fields, len(body) if length else None, False)
+        return fetch
+
+    @staticmethod
+    def chunked_wire(parts):
+        return b''.join(f'{len(part):x}\r\n'.encode() + part + b'\r\n' for part in parts) + b'0\r\n\r\n'
+
+    @staticmethod
+    def reader_bytes(raw, bytewise=False):
+        reader = asyncio.StreamReader()
+        if bytewise:
+            for byte in raw:
+                reader.feed_data(bytes([byte]))
+        else:
+            reader.feed_data(raw)
+        reader.feed_eof()
+        return reader
+
+    def test_rewrite_concurrency_constant_is_eight(self):
+        self.assertEqual(mirror.MAX_CONCURRENT_REWRITES, 8)
+        self.assertEqual(Client().rewrite_limit._value, 8)
+
+    def test_upstream_request_encoding_by_destination(self):
+        pypi = {'python': profile(PROFILES['rocky'] | {'name': 'python', 'upstreams': [{
+            'id': 'index', 'ecosystem': 'pypi', 'base_url': 'https://repo.test/',
+            'artifact_bases': [{'base_url': 'https://files.test/packages/'}],
+        }]})}
+        rust = {'rust': profile(PROFILES['rocky'] | {'name': 'rust', 'upstreams': [{
+            'id': 'index', 'ecosystem': 'cargo', 'base_url': 'https://repo.test/sparse/',
+            'artifact_bases': [{'base_url': 'https://files.test/'}],
+        }]})}
+        maven = {'mvn': profile(PROFILES['rocky'] | {'name': 'mvn', 'upstreams': [{
+            'id': 'central', 'ecosystem': 'maven', 'base_url': 'https://repo.test/m2/',
+        }]})}
+        gomod = {'gomod': profile(PROFILES['rocky'] | {'name': 'gomod', 'upstreams': [{
+            'id': 'proxy', 'ecosystem': 'go', 'base_url': 'https://proxy.test/',
+            'module_prefixes': ['golang.org/x/text'],
+        }]})}
+        cases = [
+            (True, route('/mirror/python/index/simple/demo/', pypi)),
+            (True, route('/mirror/javascript/index/demo', JAVASCRIPT_PROFILES)),
+            (True, route('/mirror/javascript/index/@scope%2fdemo', JAVASCRIPT_PROFILES)),
+            (True, route('/mirror/rust/index/config.json', rust)),
+            (False, route('/mirror/javascript/index/demo/-/demo-1.0.0.tgz', JAVASCRIPT_PROFILES)),
+            (False, route('/mirror/python/index/artifacts/0/demo-1.0.0.whl', pypi)),
+            (False, route('/mirror/rust/index/artifacts/0/any.crate', rust)),
+            (False, route('/mirror/rust/index/se/rd/serde', rust)),
+            (False, route(TARGET, PROFILES)),
+            (False, route('/mirror/mvn/central/org/example/maven-metadata.xml', maven)),
+            (False, route('/mirror/gomod/proxy/golang.org/x/text/@v/list', gomod)),
+            (False, route('/mirror/gomod/proxy/sumdb/sum.golang.org/latest', gomod)),
+            (False, mirror.acl_route(ACL_TARGET, ACLS)),
+        ]
+        for compressed, destination in cases:
+            with self.subTest(url=destination.url):
+                value = upstream_request(Request('GET', '', {}), destination)
+                if compressed:
+                    self.assertIn(b'\r\nAccept-Encoding: gzip, identity\r\n', value)
+                else:
+                    self.assertIn(b'\r\nAccept-Encoding: identity\r\n', value)
+                    self.assertNotIn(b'Accept-Encoding: gzip', value)
+
+    async def test_index_data_identity_gzip_and_chunked(self):
+        payload = b'payload for mirror index decoding'
+        compressed = gzip.compress(payload)
+        cases = [
+            ('identity length', payload, {}, False, len(payload)),
+            ('identity chunked', payload, {}, True, None),
+            ('gzip length', compressed, {'content-encoding': 'gzip'}, False, len(compressed)),
+            ('GZIP chunked', compressed, {'content-encoding': 'GZIP'}, True, None),
+        ]
+        for name, body, headers, chunked, length in cases:
+            with self.subTest(case=name):
+                wire = self.chunked_wire([body[:3], body[3:]]) if chunked else body
+                reader = self.reader_bytes(wire, bytewise=True)
+                result = await index_data(reader, (200, headers, length, chunked))
+                self.assertEqual(bytes(result), payload)
+
+    async def test_index_data_gzip_bomb_and_limits(self):
+        compressor = zlib.compressobj(9, zlib.DEFLATED, 16 + zlib.MAX_WBITS)
+        parts = []
+        zero = b'\0' * (1 << 20)
+        for _ in range(100):
+            parts.append(compressor.compress(zero))
+        parts.append(compressor.flush())
+        compressed = b''.join(parts)
+        self.assertLess(len(compressed), 200 << 10)
+        reader = self.reader_bytes(compressed)
+        tracemalloc.start()
+        try:
+            with self.assertRaisesRegex(Rejected, '^mirror-index-too-large$'):
+                await index_data(reader, (200, {'content-encoding': 'gzip'}, len(compressed), False),
+                                 limit=mirror.MAX_WHOLE_INDEX)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        self.assertLess(peak, mirror.MAX_WHOLE_INDEX + (2 << 20))
+
+        stalled = asyncio.StreamReader()
+        with self.assertRaisesRegex(Rejected, '^mirror-index-too-large$'):
+            await asyncio.wait_for(index_data(stalled, (200, {}, 101, False), limit=100), 0.5)
+        for coding in ('br', 'deflate', 'zstd', 'x-gzip', 'gzip, identity', 'identity, gzip'):
+            with self.subTest(coding=coding), self.assertRaisesRegex(
+                    Rejected, '^unsupported-mirror-index-encoding$'):
+                await asyncio.wait_for(index_data(asyncio.StreamReader(),
+                                                  (200, {'content-encoding': coding}, None, False), limit=100), 0.5)
+        valid = gzip.compress(b'payload')
+        for name, raw in (('truncated', valid[:-4]), ('corrupt', b'\x1f\x8bnotgzip'),
+                          ('trailing', valid + b'x'), ('second member', valid + gzip.compress(b'other'))):
+            with self.subTest(case=name), self.assertRaisesRegex(Rejected, '^invalid-mirror-index$'):
+                await index_data(self.reader_bytes(raw), (200, {'content-encoding': 'gzip'}, len(raw), False))
+
+    async def test_transfer_npm_gzip_two_pass_and_headers(self):
+        destination = route('/mirror/javascript/index/demo', JAVASCRIPT_PROFILES)
+        body = self.packument(count=3, description='x' * 120)
+        expected = legacy_npm(body, lambda raw: mirror.metadata_link(raw, destination))
+        compressed = gzip.compress(body)
+        client = Client()
+        client.fetch = self.value_fetch(compressed, {'content-type': 'application/json',
+                                                     'content-encoding': 'gzip'})
+        chunks = []
+
+        async def sink(chunk):
+            chunks.append(chunk)
+
+        with patch.object(mirror, 'SMALL_INDEX', 64), patch.object(mirror, 'MAX_INDEX', 4096):
+            await client.transfer(Request('GET', '', {}), destination, sink)
+        reply = b''.join(chunks)
+        head, output = reply.split(b'\r\n\r\n', 1)
+        self.assertTrue(head.startswith(b'HTTP/1.1 200 '))
+        self.assertIn(b'Content-Length: ' + str(len(expected)).encode(), head)
+        self.assertNotIn(b'content-encoding', head.lower())
+        self.assertEqual(output, expected)
+
+    async def test_transfer_rejections_have_no_sink_call(self):
+        destination = route('/mirror/javascript/index/demo', JAVASCRIPT_PROFILES)
+        invalid = b'{"versions":{}} trailing'
+        oversized = self.packument(count=3, description='x' * 100)
+        approved = self.APPROVED
+        expanded_body = json.dumps({'versions': {'1.0.0': {
+            'dist': {'tarball': approved}, 'text': '😀' * 50,
+        }}}, ensure_ascii=False, separators=(',', ':')).encode()
+        cases = [
+            ('invalid', invalid, {}, {}, '^invalid-mirror-index$'),
+            ('oversized', oversized, {}, {'MAX_INDEX': 64, 'SMALL_INDEX': 32}, '^mirror-index-too-large$'),
+            ('rewritten oversized', expanded_body, {},
+             {'MAX_INDEX': len(expanded_body) + 10, 'SMALL_INDEX': len(expanded_body)},
+             '^mirror-index-too-large$'),
+            ('unsupported coding', b'{}', {'content-encoding': 'br'}, {},
+             '^unsupported-mirror-index-encoding$'),
+        ]
+        for name, body, headers, patches, error in cases:
+            with self.subTest(case=name):
+                client = Client()
+                client.fetch = self.value_fetch(body, headers)
+                chunks = []
+
+                async def sink(chunk):
+                    chunks.append(chunk)
+
+                with ExitStack() as stack:
+                    for key, value in patches.items():
+                        stack.enter_context(patch.object(mirror, key, value))
+                    with self.assertRaisesRegex(Rejected, error):
+                        await client.transfer(Request('GET', '', {}), destination, sink)
+                self.assertEqual(chunks, [])
+
+    async def test_transfer_head_range_and_mismatch(self):
+        destination = route('/mirror/javascript/index/demo', JAVASCRIPT_PROFILES)
+        body = self.packument()
+        client = Client()
+        client.fetch = self.value_fetch(body)
+        head_chunks = []
+
+        async def sink(chunk):
+            head_chunks.append(chunk)
+
+        await client.transfer(Request('HEAD', '', {}), destination, sink)
+        head = b''.join(head_chunks)
+        self.assertTrue(head.startswith(b'HTTP/1.1 200 '))
+        self.assertTrue(head.endswith(b'\r\n\r\n'))
+        self.assertNotIn(b'versions', head)
+
+        def unexpected(*_args):
+            raise AssertionError('range request must not fetch')
+
+        client.fetch = unexpected
+        with self.assertRaisesRegex(Rejected, '^mirror-index-range-denied$'):
+            await client.transfer(Request('GET', '', {'range': 'bytes=0-1'}), destination, AsyncSink())
+
+        calls = []
+
+        def pieces(data, link):
+            calls.append(data)
+            yield b'abc' if len(calls) == 1 else b'abcd'
+
+        client.fetch = self.value_fetch(b'{}')
+        mismatch_chunks = []
+
+        async def mismatch_sink(chunk):
+            mismatch_chunks.append(chunk)
+
+        with patch.object(mirror_metadata, 'npm_pieces', pieces):
+            with self.assertRaisesRegex(Rejected, '^mirror-index-rewrite-mismatch$'):
+                await client.transfer(Request('GET', '', {}), destination, mismatch_sink)
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(mismatch_chunks[0].startswith(b'HTTP/1.1 200 '))
+
+    async def test_eight_concurrent_large_npm_requests(self):
+        body = self.packument(count=3, description='x' * 200)
+        destination = route('/mirror/javascript/index/demo', JAVASCRIPT_PROFILES)
+        client = Client()
+        client.large_index = TrackingLock()
+
+        @asynccontextmanager
+        async def fetch(request, destination):
+            await asyncio.sleep(0)
+            reader = self.reader_bytes(body)
+            yield reader, (200, {'content-type': 'application/json'}, len(body), False)
+
+        client.fetch = fetch
+
+        async def one():
+            chunks = []
+
+            async def sink(chunk):
+                chunks.append(chunk)
+                await asyncio.sleep(0)
+
+            await client.transfer(Request('GET', '', {}), destination, sink)
+            return b''.join(chunks)
+
+        with patch.object(mirror, 'SMALL_INDEX', 64), patch.object(mirror, 'MAX_INDEX', 1 << 20):
+            results = await asyncio.wait_for(asyncio.gather(*(one() for _ in range(8))), 5)
+        self.assertTrue(all(item.startswith(b'HTTP/1.1 200 ') for item in results))
+        self.assertEqual(client.large_index.max_holders, 1)
+        self.assertGreaterEqual(client.large_index.acquires, 1)
+        self.assertFalse(client.large_index.locked())
+
+    async def test_small_request_proceeds_while_large_sink_waits(self):
+        large_body = self.packument(count=1, description='x' * 300)
+        small_body = self.packument(count=1, description='x')
+        large_destination = route('/mirror/javascript/index/large', JAVASCRIPT_PROFILES)
+        small_destination = route('/mirror/javascript/index/small', JAVASCRIPT_PROFILES)
+        client = Client()
+
+        @asynccontextmanager
+        async def fetch(request, destination):
+            body = large_body if destination.suffix == 'large' else small_body
+            reader = self.reader_bytes(body)
+            yield reader, (200, {'content-type': 'application/json'}, len(body), False)
+
+        client.fetch = fetch
+        started = asyncio.Event()
+        release = asyncio.Event()
+        large_chunks = []
+
+        async def slow_sink(chunk):
+            if not started.is_set():
+                started.set()
+                await release.wait()
+            large_chunks.append(chunk)
+
+        with patch.object(mirror, 'SMALL_INDEX', 300), patch.object(mirror, 'MAX_INDEX', 10000):
+            large_task = asyncio.create_task(client.transfer(Request('GET', '', {}), large_destination, slow_sink))
+            await asyncio.wait_for(started.wait(), 2)
+            self.assertTrue(client.large_index.locked())
+            small_chunks = []
+
+            async def small_sink(chunk):
+                small_chunks.append(chunk)
+
+            await asyncio.wait_for(client.transfer(Request('GET', '', {}), small_destination, small_sink), 2)
+            self.assertTrue(b''.join(small_chunks).startswith(b'HTTP/1.1 200 '))
+            self.assertTrue(client.large_index.locked())
+            release.set()
+            await asyncio.wait_for(large_task, 2)
+        self.assertFalse(client.large_index.locked())
+
+    async def test_large_index_waiter_times_out_and_releases_lock(self):
+        body = self.packument(count=3, description='x' * 200)
+        destination = route('/mirror/javascript/index/demo', JAVASCRIPT_PROFILES)
+        client = Client()
+        client.fetch = self.value_fetch(body)
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def slow_sink(chunk):
+            if not entered.is_set():
+                entered.set()
+                await release.wait()
+
+        with patch.object(mirror, 'SMALL_INDEX', 100), patch.object(mirror, 'MAX_INDEX', 10000), \
+                patch.object(mirror, 'INDEX_TIMEOUT', 0.1):
+            holder = asyncio.create_task(client.transfer(Request('GET', '', {}), destination, slow_sink))
+            await asyncio.wait_for(entered.wait(), 2)
+            waiter_chunks = []
+
+            async def waiter_sink(chunk):
+                waiter_chunks.append(chunk)
+
+            waiter = asyncio.create_task(client.transfer(Request('GET', '', {}), destination, waiter_sink))
+            with self.assertRaisesRegex(Rejected, '^mirror-index-busy$'):
+                await asyncio.wait_for(waiter, 2)
+            self.assertEqual(waiter_chunks, [])
+            release.set()
+            await asyncio.wait_for(holder, 2)
+        self.assertFalse(client.large_index.locked())
+
+    async def test_cancelling_large_request_releases_lock_and_slot(self):
+        body = self.packument(count=3, description='x' * 200)
+        destination = route('/mirror/javascript/index/demo', JAVASCRIPT_PROFILES)
+        client = Client()
+        client.fetch = self.value_fetch(body)
+        entered = asyncio.Event()
+
+        async def slow_sink(chunk):
+            if not entered.is_set():
+                entered.set()
+                await asyncio.Event().wait()
+
+        with patch.object(mirror, 'SMALL_INDEX', 100), patch.object(mirror, 'MAX_INDEX', 10000):
+            holder = asyncio.create_task(client.transfer(Request('GET', '', {}), destination, slow_sink))
+            await asyncio.wait_for(entered.wait(), 2)
+            self.assertTrue(client.large_index.locked())
+            self.assertEqual(client.rewrite_limit._value, mirror.MAX_CONCURRENT_REWRITES - 1)
+            waiter = asyncio.create_task(client.transfer(Request('GET', '', {}), destination, AsyncSink()))
+            for _ in range(100):
+                if client.rewrite_limit._value == mirror.MAX_CONCURRENT_REWRITES - 2:
+                    break
+                await asyncio.sleep(0.01)
+            self.assertEqual(client.rewrite_limit._value, mirror.MAX_CONCURRENT_REWRITES - 2)
+            waiter.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await waiter
+            self.assertEqual(client.rewrite_limit._value, mirror.MAX_CONCURRENT_REWRITES - 1)
+            self.assertTrue(client.large_index.locked())
+            holder.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await holder
+            self.assertFalse(client.large_index.locked())
+            self.assertEqual(client.rewrite_limit._value, mirror.MAX_CONCURRENT_REWRITES)
+
+    async def test_small_pypi_result_over_small_index_takes_lock_before_send(self):
+        pypi = {'python': profile(PROFILES['rocky'] | {'name': 'python', 'upstreams': [{
+            'id': 'index', 'ecosystem': 'pypi', 'base_url': 'https://repo.test/',
+            'artifact_bases': [{'base_url': 'https://files.test/packages/'}],
+        }]})}
+        destination = route('/mirror/python/index/simple/demo/', pypi)
+        html = b'<a href="https://files.test/packages/demo-1.0.0.whl">demo</a>'
+        self.assertLess(len(html), 100)
+        client = Client()
+        client.fetch = self.value_fetch(html, {'content-type': 'text/html'})
+        client.large_index = TrackingLock()
+        chunks = []
+        lock_states = []
+
+        async def sink(chunk):
+            chunks.append(chunk)
+            lock_states.append(client.large_index.locked())
+
+        with patch.object(mirror, 'SMALL_INDEX', 100), patch.object(mirror, 'MAX_INDEX', 10000):
+            await client.transfer(Request('GET', '', {}), destination, sink)
+        self.assertGreaterEqual(len(chunks), 2)
+        self.assertTrue(len(b''.join(chunks)) > 100)
+        self.assertTrue(all(lock_states))
+        self.assertEqual(client.large_index.acquires, 1)
+        self.assertFalse(client.large_index.locked())
+
+    async def test_eight_concurrent_requests_within_scaled_memory_bound(self):
+        body = self.packument(count=100, description='x' * 150)
+        destination = route('/mirror/javascript/index/demo', JAVASCRIPT_PROFILES)
+        client = Client()
+        client.large_index = TrackingLock()
+
+        @asynccontextmanager
+        async def fetch(request, destination):
+            await asyncio.sleep(0)
+            reader = self.reader_bytes(body)
+            yield reader, (200, {'content-type': 'application/json'}, len(body), False)
+
+        client.fetch = fetch
+
+        async def one():
+            async def sink(chunk):
+                await asyncio.sleep(0)
+
+            await client.transfer(Request('GET', '', {}), destination, sink)
+
+        with patch.object(mirror, 'SMALL_INDEX', 16 << 10), patch.object(mirror, 'MAX_INDEX', 128 << 10):
+            limit, small = mirror.MAX_INDEX, mirror.SMALL_INDEX
+            tracemalloc.start()
+            try:
+                await asyncio.wait_for(asyncio.gather(*(one() for _ in range(8))), 10)
+                _, peak = tracemalloc.get_traced_memory()
+            finally:
+                tracemalloc.stop()
+        bound = 8 * (3 * limit + 3 * small)
+        self.assertLess(peak, bound)
+        self.assertEqual(client.large_index.max_holders, 1)
+
+    async def test_verify_large_gzip_npm_probe(self):
+        body = self.packument(count=1000, description='x' * 4300)
+        self.assertGreater(len(body), 4 << 20)
+        compressed = gzip.compress(body)
+        client = Client()
+        seen = []
+
+        @asynccontextmanager
+        async def fetch(request, destination):
+            seen.append((upstream_request(request, destination), destination.url))
+            yield self.reader_bytes(compressed), (200, {'content-type': 'application/json',
+                                                        'content-encoding': 'gzip'}, len(compressed), False)
+
+        client.fetch = fetch
+        value = profile(PROFILES['rocky'] | {'name': 'javascript', 'upstreams': [{
+            'id': 'index', 'ecosystem': 'npm', 'base_url': 'https://repo.test/',
+        }]})
+        await client.verify(value, value['upstreams'][0])
+        self.assertEqual(len(seen), 1)
+        self.assertIn(b'\r\nAccept-Encoding: gzip, identity\r\n', seen[0][0])
+        self.assertEqual(seen[0][1], 'https://repo.test/npm')
+
+    async def test_verify_rpm_maven_and_go_probes_stay_identity(self):
+        rpm = PROFILES['rocky']
+        maven = profile(PROFILES['rocky'] | {'name': 'mvn', 'upstreams': [{
+            'id': 'central', 'ecosystem': 'maven', 'base_url': 'https://repo.test/m2/',
+        }]})
+        gomod = profile(PROFILES['rocky'] | {'name': 'gomod', 'upstreams': [{
+            'id': 'proxy', 'ecosystem': 'go', 'base_url': 'https://proxy.test/',
+            'module_prefixes': ['golang.org/x/text'],
+        }]})
+        bodies = {
+            'rpm': b'<repomd xmlns="http://linux.duke.edu/metadata/repo"/>',
+            'maven': b'<metadata/>',
+            'go': b'v1.0.0\n',
+        }
+        seen = []
+        client = Client()
+
+        @asynccontextmanager
+        async def fetch(request, destination):
+            seen.append(upstream_request(request, destination))
+            body = bodies[destination.upstream['ecosystem']]
+            yield self.reader_bytes(body), (200, {'content-type': 'application/octet-stream'}, len(body), False)
+
+        client.fetch = fetch
+        for value in (rpm, maven, gomod):
+            await client.verify(value, value['upstreams'][0])
+        self.assertEqual(len(seen), 3)
+        for request_bytes in seen:
+            self.assertIn(b'\r\nAccept-Encoding: identity\r\n', request_bytes)
+            self.assertNotIn(b'Accept-Encoding: gzip', request_bytes)
 
 
 class UpstreamTests(unittest.IsolatedAsyncioTestCase):
@@ -1362,6 +2073,44 @@ class TrafficLogTests(unittest.IsolatedAsyncioTestCase):
         [entry] = await self.run_requests([request('GET', ACL_TARGET)], traffic, fail=True)
         self.assertEqual((entry['outcome'], entry['status'], entry['reason'], entry['path']),
                          ('failed', 502, 'acl-redirect-denied', '/v2/guide/index.html'))
+
+    async def test_proxy_dependency_invalid_metadata_is_502(self):
+        from proxy import Proxy, Traffic
+        invalid = b'{"versions":{}} trailing'
+        client = Client()
+        client.fetch = LargeIndexTests.value_fetch(invalid)
+
+        class Channel:
+            def __init__(self):
+                self.frames = []
+
+            async def frame(self, *args):
+                self.frames.append(args)
+
+        class Stream:
+            def __init__(self):
+                self.ident = 1
+                self.opened = False
+                self.channel = Channel()
+                self.sent = bytearray()
+                self.remote_done = asyncio.Event()
+                self.remote_done.set()
+
+            async def send(self, data):
+                self.sent.extend(data)
+
+            async def eof(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as directory:
+            traffic = Traffic(Path(directory), 'synthetic-session')
+            proxy = Proxy(None, traffic, mirror_profiles=JAVASCRIPT_PROFILES, mirror_client=client)
+            stream = Stream()
+            await proxy.dependency(stream, request('GET', '/mirror/javascript/index/demo'))
+            self.assertTrue(bytes(stream.sent).startswith(b'HTTP/1.1 502 '))
+            entries = [json.loads(line) for line in traffic.path.read_text().splitlines()]
+            self.assertEqual(entries[-1]['status'], 502)
+            self.assertEqual(entries[-1]['reason'], 'invalid-mirror-index')
 
     def test_size_limit_ends_with_one_truncation_marker(self):
         from proxy import Traffic

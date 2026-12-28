@@ -11,6 +11,7 @@ import sys
 from typing import Optional
 from urllib.parse import unquote, urljoin, urlsplit
 from xml.etree import ElementTree
+import zlib
 
 from mirror_policy import SEGMENT, acl_authority, acl_match, acl_origin, acl_path, is_name
 from policy import PolicyError, resolved_addresses, revision
@@ -18,11 +19,14 @@ import mirror_metadata
 
 HEADER_LIMIT = 8192
 MAX_OBJECT = 4 << 30
-MAX_INDEX = 4 << 20
+MAX_INDEX = 64 << 20
+MAX_WHOLE_INDEX = 8 << 20
+SMALL_INDEX = 4 << 20
 CHUNK = 16 * 1024
 HEADER_TIMEOUT = 10
 BODY_TIMEOUT = 300
-INDEX_TIMEOUT = 20
+INDEX_TIMEOUT = 60
+INDEX_STEP = 256 << 10
 CONNECT_TIMEOUT = 15
 TOKEN = re.compile(r"[A-Za-z0-9!#$%&'*+.^_`|~-]+")
 NUMBER = re.compile(r'[0-9]{1,12}')
@@ -399,8 +403,9 @@ def acl_redirect(destination, location):
 
 def upstream_request(request, destination):
     url = urlsplit(destination.url)
+    encoding = 'gzip, identity' if rewritten_metadata(destination) else 'identity'
     fields = [f'{request.method} {url.path} HTTP/1.1', f'Host: {url.netloc}',
-              'Connection: close', 'Accept-Encoding: identity']
+              'Connection: close', f'Accept-Encoding: {encoding}']
     fields.extend(f'{key}: {value}' for key, value in request.headers.items())
     return ('\r\n'.join(fields) + '\r\n\r\n').encode('ascii')
 
@@ -500,6 +505,20 @@ async def forward_response(request, reader, sink, response=None, cache_file=None
 def is_npm_tarball(destination):
     return (destination.upstream.get('ecosystem') == 'npm'
             and '/-/' in destination.suffix and destination.suffix.endswith('.tgz'))
+
+
+def rewritten_metadata(destination):
+    ecosystem = destination.upstream.get('ecosystem')
+    return (not destination.upstream.get('artifact') and (
+        ecosystem == 'pypi'
+        or (ecosystem == 'npm' and not is_npm_tarball(destination))
+        or (ecosystem == 'cargo' and destination.suffix == 'config.json')))
+
+
+def index_limit(destination):
+    if destination.upstream.get('ecosystem') == 'npm' and rewritten_metadata(destination):
+        return MAX_INDEX
+    return MAX_WHOLE_INDEX
 
 
 def is_rpm_artifact(destination):
@@ -690,17 +709,74 @@ def metadata_link(raw, destination):
     return None
 
 
-async def index_data(reader, response):
-    _, _, length, chunked = response
+async def index_data(reader, response, *, limit=MAX_WHOLE_INDEX, on_large=None):
+    _, headers, length, chunked = response
+    encoding = headers.get('content-encoding', 'identity')
+    encoding = encoding.strip().lower() if isinstance(encoding, str) else encoding
+    if encoding not in ('identity', 'gzip'):
+        raise Rejected('unsupported-mirror-index-encoding')
+    if length is not None and length > limit:
+        raise Rejected('mirror-index-too-large')
     data = bytearray()
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + INDEX_TIMEOUT
+    large = False
+    decoder = zlib.decompressobj(16 + zlib.MAX_WBITS) if encoding == 'gzip' else None
+    eof = False
+    source = body_chunks(reader, length, chunked).__aiter__()
 
-    async def read():
-        async for chunk in body_chunks(reader, length, chunked):
-            if len(data) + len(chunk) > MAX_INDEX:
+    async def keep(output):
+        nonlocal large, deadline
+        if len(data) + len(output) > limit:
+            raise Rejected('mirror-index-too-large')
+        if on_large is not None and not large and len(data) + len(output) > SMALL_INDEX:
+            before = deadline - loop.time()
+            await on_large()
+            deadline = loop.time() + (before if before > 0 else 0)
+            large = True
+        data.extend(output)
+
+    while True:
+        remaining = deadline - loop.time()
+        if remaining <= 0:
+            raise asyncio.TimeoutError()
+        try:
+            chunk = await asyncio.wait_for(source.__anext__(), remaining)
+        except StopAsyncIteration:
+            break
+        if encoding == 'identity':
+            await keep(chunk)
+            continue
+        if eof:
+            raise Rejected('invalid-mirror-index')
+        feed = chunk
+        while feed:
+            if decoder.eof:
+                raise Rejected('invalid-mirror-index')
+            room = limit - len(data) + 1
+            maximum = min(INDEX_STEP, room)
+            if maximum <= 0:
                 raise Rejected('mirror-index-too-large')
-            data.extend(chunk)
-
-    await asyncio.wait_for(read(), INDEX_TIMEOUT)
+            try:
+                output = decoder.decompress(feed, maximum)
+            except zlib.error:
+                raise Rejected('invalid-mirror-index') from None
+            if output:
+                await keep(output)
+            if decoder.eof:
+                if decoder.unused_data or decoder.unconsumed_tail:
+                    raise Rejected('invalid-mirror-index')
+                eof = True
+                feed = b''
+                break
+            tail = decoder.unconsumed_tail
+            if not tail:
+                break
+            if not output:
+                raise Rejected('invalid-mirror-index')
+            feed = tail
+    if decoder is not None and not eof:
+        raise Rejected('invalid-mirror-index')
     return data
 
 
@@ -732,6 +808,40 @@ class Client:
         self.ca_identity = ca_identity
         self.pending = set()
         self.rewrite_limit = asyncio.Semaphore(MAX_CONCURRENT_REWRITES)
+        self.large_index = asyncio.Lock()
+
+    async def acquire_large_index(self):
+        async def acquire():
+            await self.large_index.acquire()
+            return True
+
+        task = asyncio.create_task(acquire())
+        try:
+            done, _ = await asyncio.wait({task}, timeout=INDEX_TIMEOUT)
+        except BaseException:
+            task.cancel()
+            try:
+                acquired = await task
+            except (asyncio.CancelledError, Exception):
+                acquired = False
+            if acquired:
+                self.large_index.release()
+            raise
+        if task in done:
+            if task.cancelled():
+                raise asyncio.CancelledError()
+            error = task.exception()
+            if error is not None:
+                raise error
+            return
+        task.cancel()
+        try:
+            acquired = await task
+        except asyncio.CancelledError:
+            acquired = False
+        if acquired:
+            self.large_index.release()
+        raise Rejected('mirror-index-busy')
 
     async def connect(self, destination):
         url = urlsplit(destination.url)
@@ -809,12 +919,13 @@ class Client:
         except KeyError:
             raise Rejected('mirror-index-probe-unavailable') from None
         destination = Route(profile['name'], revision(profile), upstream, suffix)
+        metadata = rewritten_metadata(destination)
         async with self.fetch(Request('GET', '', {}), destination) as (reader, response):
             status, headers, _, _ = response
             if status != 200:
                 raise Rejected(f'mirror-index-http-{status}')
-            data = await index_data(reader, response)
-            if adapter in ('pypi', 'npm', 'cargo'):
+            data = await index_data(reader, response, limit=index_limit(destination))
+            if metadata:
                 rewrite_index(data, headers, destination)
                 return
             if adapter == 'go':
@@ -832,7 +943,7 @@ class Client:
                         sum_status, _, _, _ = sum_response
                         if sum_status != 200:
                             raise Rejected(f'mirror-sumdb-http-{sum_status}')
-                        sum_data = await index_data(sum_reader, sum_response)
+                        sum_data = await index_data(sum_reader, sum_response, limit=index_limit(sumdb_dest))
                         try:
                             sum_text = sum_data.decode('utf-8')
                         except UnicodeDecodeError:
@@ -854,10 +965,7 @@ class Client:
         if destination.local_status is not None:
             await sink(response_head((destination.local_status, {}, 0, False)))
             return
-        ecosystem = destination.upstream['ecosystem']
-        metadata = (not destination.upstream.get('artifact') and (ecosystem == 'pypi' or
-                    (ecosystem == 'npm' and not is_npm_tarball(destination)) or
-                    (ecosystem == 'cargo' and destination.suffix == 'config.json')))
+        metadata = rewritten_metadata(destination)
         if metadata and 'range' in request.headers:
             raise Rejected('mirror-index-range-denied')
         key = cache_key(request, destination, ca_identity=self.ca_identity) if cache is not None else None
@@ -877,11 +985,72 @@ class Client:
                     await sink(response_head((200, headers, None, False)))
                     return
                 async with self.rewrite_limit:
-                    data = rewrite_index(await index_data(reader, response), response[1], destination)
-                if len(data) > MAX_INDEX:
-                    raise Rejected('mirror-index-too-large')
-                await sink(response_head((200, headers, len(data), False)))
-                await sink(data)
+                    large_held = False
+
+                    async def on_large():
+                        nonlocal large_held
+                        if not large_held:
+                            await self.acquire_large_index()
+                            large_held = True
+
+                    try:
+                        data = await index_data(reader, response, limit=index_limit(destination),
+                                                on_large=on_large)
+                        if destination.upstream.get('ecosystem') == 'npm':
+                            def pieces():
+                                try:
+                                    for piece in rewrite_pieces(data, destination):
+                                        yield piece
+                                except mirror_metadata.IndexTooLarge:
+                                    raise Rejected('mirror-index-too-large') from None
+                                except (ValueError, RecursionError):
+                                    raise Rejected('invalid-mirror-index') from None
+
+                            total = 0
+                            last_slice = 0
+                            for piece in pieces():
+                                total += len(piece)
+                                if total > MAX_INDEX:
+                                    raise Rejected('mirror-index-too-large')
+                                if large_held and total - last_slice >= (1 << 20):
+                                    await asyncio.sleep(0)
+                                    last_slice = total
+                            await sink(response_head((200, headers, total, False)))
+                            sent = 0
+
+                            async def send_pieces():
+                                nonlocal sent
+                                buffer = bytearray()
+                                for piece in pieces():
+                                    buffer.extend(piece)
+                                    while len(buffer) >= 64 << 10:
+                                        chunk = bytes(buffer[:64 << 10])
+                                        del buffer[:64 << 10]
+                                        await sink(chunk)
+                                        sent += len(chunk)
+                                if buffer:
+                                    chunk = bytes(buffer)
+                                    await sink(chunk)
+                                    sent += len(chunk)
+
+                            await asyncio.wait_for(send_pieces(), BODY_TIMEOUT)
+                            if sent != total:
+                                raise Rejected('mirror-index-rewrite-mismatch')
+                        else:
+                            result = rewrite_index(data, response[1], destination)
+                            if len(result) > MAX_INDEX:
+                                raise Rejected('mirror-index-too-large')
+                            if len(result) > SMALL_INDEX and not large_held:
+                                result = None
+                                await on_large()
+                                result = rewrite_index(data, response[1], destination)
+                                if len(result) > MAX_INDEX:
+                                    raise Rejected('mirror-index-too-large')
+                            await sink(response_head((200, headers, len(result), False)))
+                            await sink(result)
+                    finally:
+                        if large_held:
+                            self.large_index.release()
             else:
                 ttl = cache_ttl(response, cache.ttl) if (key is not None and cache is not None) else None
                 if ttl is None:
@@ -891,9 +1060,14 @@ class Client:
                         await forward_response(request, reader, sink, response, handle)
 
 
+def rewrite_pieces(data, destination):
+    def link(raw):
+        return metadata_link(raw, destination)
+
+    return mirror_metadata.npm_pieces(data, link)
+
+
 def rewrite_index(data, headers, destination):
-    if headers.get('content-encoding', 'identity').lower() != 'identity':
-        raise Rejected('unsupported-mirror-index-encoding')
     try:
         def link(raw):
             return metadata_link(raw, destination)
@@ -907,5 +1081,7 @@ def rewrite_index(data, headers, destination):
         if not isinstance(value, dict) or value.get('auth-required') is True:
             raise Rejected('invalid-cargo-config')
         return json.dumps({'dl': cargo_download(value.get('dl'), destination)}, separators=(',', ':')).encode()
+    except mirror_metadata.IndexTooLarge:
+        raise Rejected('mirror-index-too-large') from None
     except (ValueError, RecursionError):
         raise Rejected('invalid-mirror-index') from None

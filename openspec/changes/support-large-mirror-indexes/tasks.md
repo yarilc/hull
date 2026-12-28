@@ -38,12 +38,12 @@ Work in `hull-core` only, on the branch `support-large-mirror-indexes`.
 
 ## 1. Branch and planning commit
 
-- [ ] 1.1 Confirm that `hull-core` is clean on `main` at `f75a26da`, apart from the untracked `openspec/changes/support-large-mirror-indexes/`, then run `git switch -c support-large-mirror-indexes main`. Stage only the change directory, run `python3 -I -B .github/scripts/privacy.py staged`, and commit it as `Propose support-large-mirror-indexes`. Verify that `openspec validate support-large-mirror-indexes --strict` reports no error or warning, that `git status` is clean, and that `git log --oneline -2` shows the commit on top of `f75a26da`.
-- [ ] 1.2 Export a `main` baseline with `git archive main` into the scratch directory. Run `tests.test_dependency_mirror` there on the host and in `localhost/docgen:1.1.0`, and record the counts and the failing IDs with their session reasons. Verify that the log holds both runs.
+- [x] 1.1 Confirm that `hull-core` is clean on `main` at `f75a26da`, apart from the untracked `openspec/changes/support-large-mirror-indexes/`, then run `git switch -c support-large-mirror-indexes main`. Stage only the change directory, run `python3 -I -B .github/scripts/privacy.py staged`, and commit it as `Propose support-large-mirror-indexes`. Verify that `openspec validate support-large-mirror-indexes --strict` reports no error or warning, that `git status` is clean, and that `git log --oneline -2` shows the commit on top of `f75a26da`.
+- [x] 1.2 Export a `main` baseline with `git archive main` into the scratch directory. Run `tests.test_dependency_mirror` there on the host and in `localhost/docgen:1.1.0`, and record the counts and the failing IDs with their session reasons. Verify that the log holds both runs.
 
 ## 2. Strict npm rewriter (`mirror_metadata.py`)
 
-- [ ] 2.1 Red tests in `tests/test_dependency_mirror.py`, new class `NpmMetadataTests`:
+- [x] 2.1 Red tests in `tests/test_dependency_mirror.py`, new class `NpmMetadataTests`:
   - a `legacy_npm(data, link)` oracle that copies today's `mirror_metadata.npm()`;
   - a differential case: for at least eight synthetic documents, `npm()` returns bytes equal to `legacy_npm()`. The documents cover scoped names, dropped versions, a non-object `dist` or item, non-ASCII text in names, values and keys, nested arrays, numbers with exponents, escaped surrogates, members before and after `versions`, empty `versions`, and every JSON whitespace character between tokens;
   - a strictness table that expects `ValueError` from `npm()` and `invalid-mirror-index` from `rewrite_index()`: trailing garbage, a second root value, an invalid escape, raw control characters, `NaN`, `Infinity`, `-Infinity`, `1e999`, an unclosed object, an unclosed string, nesting of depth 100,000, a non-object root, a missing or non-object `versions`, a duplicate top-level name, a duplicate version name (also when written with an escape, such as `"1.0.\u0030"`), invalid UTF-8, an encoded surrogate, a UTF-8 byte order mark, and UTF-16;
@@ -51,12 +51,12 @@ Work in `hull-core` only, on the branch `support-large-mirror-indexes`.
   - a window case: a number member at the initial window boundary decodes whole. Patch `WINDOW` small, so that the boundary falls inside the number.
 
   Verify that the new cases fail on the unchanged code (red), and that the existing cases are unchanged.
-- [ ] 2.2 Implement design D3 in `network/mirror_metadata.py`. Add `MAX_MEMBER = 4 << 20`, `MAX_MEMBERS = 100_000`, `WINDOW = 16 << 10`, `class IndexTooLarge(ValueError)`, a module `DECODER`, `value_at()`, the two-level object reader with digest sets, and `npm_pieces(data, link)`. Make `npm(data, link)` return `b''.join(npm_pieces(data, link))`. Use the standard library only, and nothing newer than Python 3.9. Leave `pypi()`, `SimplePage` and `absolute_link()` unchanged. Verify that 2.1 passes on the host, and that `python3 -B -m py_compile network/mirror_metadata.py` passes in both Python 3.9 images.
-- [ ] 2.3 Add a heap test: build a synthetic packument of about 32 MiB with at least 4,000 versions and non-ASCII text before tracing. Under `tracemalloc`, consume `npm_pieces()` while only summing lengths and hashing. Verify that the peak stays below 16 MiB, and that the hash equals that of `legacy_npm()` computed after tracing stops. Record the measured peak and time.
+- [x] 2.2 Implement design D3 in `network/mirror_metadata.py`. Add `MAX_MEMBER = 4 << 20`, `MAX_MEMBERS = 100_000`, `WINDOW = 16 << 10`, `class IndexTooLarge(ValueError)`, a module `DECODER`, `value_at()`, the two-level object reader with digest sets, and `npm_pieces(data, link)`. Make `npm(data, link)` return `b''.join(npm_pieces(data, link))`. Use the standard library only, and nothing newer than Python 3.9. Leave `pypi()`, `SimplePage` and `absolute_link()` unchanged. Verify that 2.1 passes on the host, and that `python3 -B -m py_compile network/mirror_metadata.py` passes in both Python 3.9 images.
+- [x] 2.3 Add a heap test: build a synthetic packument of about 32 MiB with at least 4,000 versions and non-ASCII text before tracing. Under `tracemalloc`, consume `npm_pieces()` while only summing lengths and hashing. Verify that the peak stays below 16 MiB, and that the hash equals that of `legacy_npm()` computed after tracing stops. Record the measured peak and time.
 
 ## 3. Bounded reading, `gzip` and the large-index lock (`mirror.py`)
 
-- [ ] 3.1 Red tests, new class `LargeIndexTests` and additions to the existing classes:
+- [x] 3.1 Red tests, new class `LargeIndexTests` and additions to the existing classes:
   - **`upstream_request()`.** `Accept-Encoding: gzip, identity` for a PyPI simple page, an npm packument (plain and scoped), and Cargo `config.json`. `Accept-Encoding: identity` for an npm tarball, a PyPI or Cargo artifact route, a Cargo index entry, RPM, Maven, Go, `sumdb` and an ACL route. The existing exact-request cases keep their bytes.
   - **`index_data()`.**
     - It decodes identity, `gzip` and `GZIP` bodies, chunked or with a `Content-Length`. Fed in 1-byte chunks, it produces the same bytes.
@@ -81,7 +81,7 @@ Work in `hull-core` only, on the branch `support-large-mirror-indexes`.
   - **`verify()`.** An npm probe of more than 4 MiB, sent with `gzip`, passes. RPM, Maven and Go probes are unchanged.
 
   Verify that the new cases fail on the unchanged code.
-- [ ] 3.2 Implement design D1, D2, D4, D5 and D6 in `network/mirror.py`:
+- [x] 3.2 Implement design D1, D2, D4, D5 and D6 in `network/mirror.py`:
   - the constants;
   - `rewritten_metadata()` and `index_limit()`;
   - the encoding choice in `upstream_request()`;
@@ -93,8 +93,8 @@ Work in `hull-core` only, on the branch `support-large-mirror-indexes`.
   - `verify()` with `index_limit()`.
 
   Keep `MAX_CONCURRENT_REWRITES = 8`. Verify that 3.1 and every older case of `tests.test_dependency_mirror` pass on the host where the session allows it and in `localhost/docgen:1.1.0`, and that `git diff --stat` touches only `network/mirror.py`, `network/mirror_metadata.py` and `tests/test_dependency_mirror.py`.
-- [ ] 3.3 Run `tests.test_dependency_mirror` in both Python 3.9 images, and `python3 -B -m py_compile network/mirror.py network/mirror_metadata.py` there. Verify that every case passes, or that a failure also fails on the `main` baseline of 1.2 for a named session reason.
-- [ ] 3.4 Commit groups 2 and 3, after `python3 -I -B .github/scripts/privacy.py staged`, as `Serve large mirror indexes within the proxy memory budget`. Verify that `git status` is clean.
+- [x] 3.3 Run `tests.test_dependency_mirror` in both Python 3.9 images, and `python3 -B -m py_compile network/mirror.py network/mirror_metadata.py` there. Verify that every case passes, or that a failure also fails on the `main` baseline of 1.2 for a named session reason.
+- [x] 3.4 Commit groups 2 and 3, after `python3 -I -B .github/scripts/privacy.py staged`, as `Serve large mirror indexes within the proxy memory budget`. Verify that `git status` is clean.
 
 ## 4. Documentation
 
