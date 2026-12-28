@@ -1,5 +1,32 @@
 # Validation record
 
+## Publication and live host sync: hull-jade no-daemon and bbrelay-leave (2026-12-28)
+
+**Published CI on the record pushes.** Every hosted `ci.yml` run below
+completed `success` on attempt 1:
+
+| Repository | Published `main` | Hosted CI run (`ci.yml`) | Outcome |
+| --- | --- | --- | --- |
+| `bbrelay-toolchain` | `a2279562` | `52301879976` | `completed / success`, attempt 1 |
+| `hull-core` | `29413dba` | `52302042465` | `completed / success`, attempt 1 |
+| `hull-jade` | `eacbd35f` (`Merge disable-codex-daemon-in-all-modes`) | `52318773668` (`verify`, 12/12 steps) | `completed / success`, attempt 1 |
+
+**Live `bbrelay-leave` verification.** `bbrelay-leave` (`bbrelay` `v0.3.0`)
+was verified live `5/5` on Apple Silicon macOS: `hull-amber` (`claude-code`,
+`planner`), `hull-slate` (`opencode`, `runner`), `hull-quartz` (`pi`,
+`verifier`), `hull-jade` (`codex`, `archiver`) and `hull-cobalt`
+(`antigravity-cli`, `coordinator`). Each session left cleanly via
+`bbrelay-leave`, and `bbrelay status` confirmed every role `free`.
+
+**Live `hull-jade` no-daemon verification.** On Apple Silicon macOS, the
+operator verified `disable-codex-daemon-in-all-modes` (`hull-jade` `main`
+`eacbd35f`): `--hull-setup` refreshed without an image rebuild, the three
+leftover daemon directories under persistent `CODEX_HOME`
+(`app-server-daemon`, `packages/app-server-daemon` and
+`app-server-control`) were removed by hand, and an `unrestricted` session
+started Codex without the background-server warning and ran live as
+`bbrelay` `archiver` (`hull-jade/docs/validation.md`).
+
 ## Publication sync for hull-ref-24 and bbrelay 0.3.0 (2026-12-28)
 
 **Published `hull-ref-24` and adoptions.** The annotated tag `hull-ref-24`

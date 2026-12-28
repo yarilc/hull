@@ -20,6 +20,13 @@ record.
   on each host, and
   `bash tools/adoption-run.sh <wrapper> hull-ref-23 hull-ref-24` for all six
   wrappers.
+- **`hull-jade` `disable-codex-daemon-in-all-modes` remaining host checks:**
+  group-5 runtime checks (`tests/run-runtime.sh` and `--wrapper`) on WSL and
+  the macOS Podman Machine at the next product release run; explicit `exec`
+  and native-sandbox check in `unrestricted`; and an explicit
+  stale-qualification refusal check on a managed restricted installation
+  (`hull-jade/docs/validation.md`, "Host validation and CI:
+  `disable-codex-daemon-in-all-modes` (2026-12-28)").
 - **Pre-existing sibling preview budget:** `hull-core`'s
   `test_render_preview_against_sibling_wrappers` fails on the current
   `hull-quartz` `README.md` preview (166 lines against the 160-line budget;
@@ -119,10 +126,9 @@ record.
   `docs/validation.md`.
 - **Open `bbrelay` Windows and macOS follow-ups:** `actionlint` on
   `bbrelay/.github/workflows/{ci,release}.yml`; a real multi-harness group
-  run covering one unit through a failed round to archive, a live
-  multi-harness check of `bbrelay-leave` (shipped in `bbrelay` `v0.3.0`),
-  idle wake-ups per hour of each harness, the 3600 s and 260 s timeout
-  checks, "No permission prompt on the CLI" and "No automatic loading" in
+  run covering one unit through a failed round to archive, idle wake-ups per
+  hour of each harness, the 3600 s and 260 s timeout checks, "No permission
+  prompt on the CLI" and "No automatic loading" in
   Claude Code, Pi and Codex sessions, and "Explicit invocation in Codex"
   (`$bbrelay-*`); Q2 `bbrelay
   wait` latency for writes from a process on the macOS host and through WSL
