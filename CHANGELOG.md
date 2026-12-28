@@ -63,6 +63,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Large mirror metadata.** npm metadata up to 64 MiB, and PyPI and Cargo
+  metadata up to 8 MiB, now pass through the mirror, so `npm install next` or
+  `typescript` and `--hull-mirror verify` for `registry.npmjs.org` work. The
+  mirror accepts upstream `gzip` for rewritten metadata, refuses malformed
+  npm metadata (duplicate names, a byte order mark, trailing data) with
+  `invalid-mirror-index`, and serializes concurrent large indexes, which wait
+  for each other and can fail with `mirror-index-busy`. Installations rebuild
+  the egress proxy image through setup and requalify once.
 - **Login shells keep the session `PATH`.** `sh -l` and `bash -l` keep the
   default toolchains and `hull-fetch`, and the image's profile still sets
   Debian's default `PATH` when the inherited one is empty or holds a relative

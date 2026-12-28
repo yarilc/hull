@@ -1,5 +1,264 @@
 # Validation record
 
+## Change: `support-large-mirror-indexes` (2026-12-28)
+
+**Start and session.** Branch `support-large-mirror-indexes` from `main`
+`f75a26daf8c4714306e1e4139ac3a359f0615f8e`, with commits `c12e3d3`
+(proposal), `3ce05e2` (implementation), `d3b8b74` (documentation) and
+`25e6e92` (Python 3.9 deadline handling). Host: Linux
+`7.2.11-300.fc45.aarch64` `aarch64`, Debian 12, host Python 3.11.2, workspace
+on `virtiofs`, `/hull-scratch` on `xfs`; rootless Podman client 4.3.1 with
+server 6.2.1 over `CONTAINER_HOST=tcp://127.0.0.1:2375`, `cgroupfs` cgroup
+manager, and no `newuidmap` (no nested rootless engine). Available images
+included `localhost/docgen:1.1.0` (`4ce4647d9189`, Python 3.12.3),
+`localhost/al2023-systemd:1.1.0` (`2f5d3803c584`, Python 3.9.25), Rocky Linux 9
+`459155a169a0` (Python 3.9.25), `localhost/powershell:1.1.0`,
+`docker.io/koalaman/shellcheck`, `docker.io/davidanson/markdownlint-cli2`, and
+the images built for the runtime checks: `localhost/hull-core:latest`
+(`8404548eb80e`, label `build-inputs-hash=3aff025297ae469b784dcba07716a604c6fc1a93f343838e330295e6d66befd8`),
+`localhost/hull-core-guard-toolchain:development` (`48948d331ffa`) and
+`localhost/hull-core-egress:latest` (`7ffc3ccdbfde`). The pinned proxy base
+`docker.io/library/python@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254`
+(`1360d2b6b9cd`), node base `dae47219c5f0` and alpine base `d465dffe275a` were
+pulled. Network access reached `registry.npmjs.org`, `pypi.org` and the
+registries. Unit runs passed `-B`, unset `XDG_*`, removed `/usr/local/bin`
+from `PATH`, and used private `0700` scratch directories. The docgen image has
+no Git, so a portable copy of Git 2.39.5 with templates was mounted at
+`/pgit`.
+
+**Design spike.** The `Spike (before the change)` section of
+`openspec/changes/support-large-mirror-indexes/design.md` records the real
+index sizes, the 152 to 204 MiB whole-document parse heap and the prototype;
+the limits, rewrite layout and memory formula are derived from it.
+
+**Red and green runs.**
+
+| Run | Result |
+| --- | --- |
+| `main` baseline `tests.test_dependency_mirror` on host | 48 tests in 0.593 s, `OK (skipped=1)` (`baseline-host-mirror.log`). |
+| `main` baseline `tests.test_dependency_mirror` in `localhost/docgen:1.1.0` | 48 tests in 0.418 s, `OK (skipped=1)` (`baseline-docgen-mirror.log`). |
+| Red `NpmMetadataTests` on unchanged code | 5 tests, `FAILED (failures=6, errors=18)` with subtest entries counted (`red-npm-tests.log`). |
+| Red `LargeIndexTests` on unchanged code | 16 tests, `FAILED (failures=7, errors=12)` with subtest entries counted (`red-large-tests.log`). |
+| Green `NpmMetadataTests` and `LargeIndexTests` on host | 5 tests `OK` and 16 tests `OK` (`green-npm-tests.log`, `green-large-tests.log`). |
+| Green full module on host and in `localhost/docgen:1.1.0` | 69 tests in 1.997 s `OK (skipped=1)` on host; 69 tests in 1.610 s `OK (skipped=1)` in docgen (`full-host-dependency-mirror.log`, `full-docgen-dependency-mirror.log`). |
+| Python 3.9.25 in Rocky Linux 9 `459155a169a0` | 59 host-runnable tests in 1.565 s `OK`; `py_compile` of `network/mirror.py`, `network/mirror_metadata.py` and `tests/test_dependency_mirror.py` exit 0 (`host-runnable-459155a169a0.log`, `pycompile-all-39.log`). |
+| Python 3.9.25 in `localhost/al2023-systemd:1.1.0` | 59 tests in 1.263 s `OK (skipped=8)`, the skips being the absent `openssl` for the controlled HTTPS fixture; the same three files compile exit 0 (`host-runnable-localhost_al2023-systemd_1.1.0.log`, `pycompile-all-39.log`). |
+
+The remaining proxy and mux cases of `tests.test_dependency_mirror` require
+`asyncio.timeout` from Python 3.11; unchanged `network/mux.py:23` uses it,
+so the baseline and branch fail there in the Python 3.9 images for the same
+session reason. The 59 host-runnable cases cover every new npm rewriter,
+large-index, gzip and bounded-reader case.
+
+**Heap, concurrency and live measurements.**
+
+| Measurement | Result |
+| --- | --- |
+| Heap test (2.3) | Synthetic npm packument input 35,352,698 B, output 39,457,808 B; `tracemalloc` peak 544,133 B (about 0.52 MiB) in 0.339 s; SHA-256 matched the legacy rewriter, prefix `ce318c0c` (`measure-indexes.log`). |
+| Concurrency test (3.1) | 8 concurrent npm requests with `SMALL_INDEX=16,384` and `MAX_INDEX=131,072`; body 30,898 B; `tracemalloc` peak 474,705 B, current 87,892 B, bound 3,538,944 B (`8 * (3 * limit + 3 * small)`), maximum lock holders 1, 0.181 s, within bound (`measure-indexes.log`). |
+| Live check (5.1) | Both `Client().verify()` probes passed on host and in Rocky Linux 9 (`npm-live` 1.630 s and 1.383 s; `pypi-live` 0.090 s and 0.085 s). All transfer responses were HTTP 200 with `Content-Length` equal to the body length and no `Content-Encoding`; all 4,108 `next` tarball routes resolved to approved URLs. |
+
+| Live transfer | Host bytes, peak, seconds | Rocky bytes, peak, seconds | SHA-256 prefix |
+| --- | --- | --- | --- |
+| `next` abbreviated | 26,009,169; 28,870,413; 3.120 | 26,009,169; 29,626,741; 1.731 | `da6bee2b` |
+| `npm` full | 26,505,198; 29,103,261; 5.269 | 26,505,198; 29,223,902; 3.625 | `d6d325b3` |
+| `numpy` JSON | 2,933,759; 19,227,710; 0.407 | 2,933,759; 20,294,984; 0.310 | `4dca0539` |
+| `numpy` HTML | 2,275,145; 10,199,762; 0.584 | 2,275,145; 9,828,997; 0.373 | `5b61a933` |
+
+**Runner modes and 256 MiB proxy load (5.2).** They ran from a scratch copy of
+`tests/run-runtime.sh` with `--user 1000:1000` and `project_root` set to the
+checkout. The Dockerfile proxy image, runtime image and guard toolchain image
+were prepared with `podman pull` and `podman build --pull=never` using the
+`build-ca` secret. The proxy load ran in the built egress image with
+`--memory=256m`; a separate `--memory=256m` run confirmed `memory.max` was
+`268435456` (`proxy-cgroup-memory.log`).
+
+Passed:
+
+- Proxy load with 8 concurrent 63,204,698 B npm requests through a local TLS
+  fixture: all bodies matched SHA-256 `da32e41675f073cc6ee7b7c912b46c7a2f5de5c039e46f33cd497ef7b0bf6349`,
+  exit 0, proxy not killed; idle `memory_current` 36,216,832 B, `memory_peak`
+  37,257,216 B and RSS 27,533,312 B; at load `memory_peak` 140,070,912 B
+  (about 133.6 MiB, below 256 MiB), `memory_current` 46,809,088 B and RSS
+  36,737,024 B (`proxy-load-256m.log`).
+- `--network-policy`: 17 tests in 0.453 s, `OK`, exit 0
+  (`mode-network-policy.log`).
+- `--qualification -k QualificationContracts`: 54 tests in 12.995 s, `OK`,
+  exit 0 (`mode-qualification-contracts.log`);
+  `test_record_publication_is_atomic_and_refuses_unsafe_paths` also passed
+  (`mode-qualification-contracts-runtime-safe.log`).
+
+Failed in this session's environment:
+
+- `--network` ran 28 tests in 175.752 s: 3 failure entries from two test IDs
+  and 3 skips (`mode-network.log`). `test_proxy_budgets_at_maximum_streams_and_slow_inspection`
+  failed reading `memory.peak` as `max` because the rootless `cgroupfs`
+  manager applies no cgroup limits. `test_proxy_resource_exhaustion_is_bounded_and_fails_closed`
+  failed both subtests: the `pids` probe reported the process budget was not
+  enforced and the `memory` probe returned 42 because the engine reported
+  that the `cgroupfs` manager applies no cgroup limits. These are engine
+  limitations, not mirror behavior.
+- `test_ordinary_report_check_interruption_preserves_shutdown_budget` failed
+  with `AssertionError: False is not true : ordinary check did not reach
+  metadata inspection` before the marker file was created
+  (`mode-qualification-contracts-runtime-safe.log`).
+
+Unavailable:
+
+- The remaining `QualificationRuntime` cases (installed mirror, offline and
+  provider qualification, cancelled and TLS gates, and concurrent gates) need
+  a nested rootless engine (`newuidmap` is absent) and more containers than the
+  two-container session limit; the full `--qualification` mode was therefore
+  not run.
+- `--network` skipped `test_image_recipe_check_runs_without_network` and
+  `test_offline_session_engine_has_no_external_path` because
+  `localhost/hull-core-engine:latest` was not prepared, and skipped
+  `test_mirror_repository_refresh_in_nested_systemd_and_builds` because it
+  needs registered RPM targets and the session engine loopback.
+
+**Selection and repository checks (6.1 to 6.4).** `python3 -I
+tools/select-tests.py main HEAD` reported 12 changed paths at tier default,
+images `localhost/hull-core:latest` and
+`localhost/hull-core-guard-toolchain:development`, unit modules:
+
+`test_acl test_alignment test_cache test_dependency_mirror test_launcher test_macos_launcher test_mirror_profiles test_mux test_netlog test_network_policy test_propagate test_release_packaging test_render_docs test_session test_setup test_tls_proxy test_update_check test_verify_published_release test_wrapper`
+
+the Python 3.9 compile of the three files (passing, above), checks
+`git diff --check`, `render_docs.py --check`, `legacy-names.py` and
+`openspec validate support-large-mirror-indexes --strict`, and runner modes
+`--qualification`, `--network-policy` and `--network`. The printed `map
+sha256` was
+`cb047a9eefdcef2cdc775d60e9a3c0f0b225b730ad78e720bc8b85a438baa66b`
+(`select-tests-main-head.log`).
+
+| Group 6.1 check | Result |
+| --- | --- |
+| Selected modules on host | Non-launcher modules: 670 tests in 171.273 s, `FAILED (failures=2, errors=2, skipped=1)`; `test_launcher` and `test_wrapper` with `TMPDIR` on `/hull-scratch`: 183 tests in 122.033 s, `FAILED (failures=4, skipped=1)`; total 853 tests. The 8 failing entries are `test_render_preview_against_sibling_wrappers` (`hull-quartz` README 166 lines against 160), two `test_setup` `Bad file descriptor` errors, `test_selinux_smoke_labels_only_its_disposable_workspace`, and the two `test_launcher` IDs with subtests (`test_process_rlimit_step_wraps_the_entry_program` and `test_selinux_launch_labels_only_the_directories_it_creates`). All are baseline or session reasons. |
+| Selected modules in `localhost/docgen:1.1.0` | 853 tests in 109.120 s, `FAILED (failures=3, skipped=4)`: the two `test_launcher` SELinux-label subtest entries and the `test_setup` SELinux-label smoke failure, all also failing on the `main` baseline (`modules-docgen-git.log`). |
+| Full host suite | Branch: 1,408 tests in 279.085 s, `FAILED (failures=272, errors=2, skipped=104)`. Baseline archive of `main`: 1,387 tests in 271.649 s, `FAILED (failures=277, errors=2, skipped=111)`. Every branch failure ID is in the baseline except the `hull-quartz` sibling preview, which the archive skips because it has no sibling checkouts; the same failure is recorded on `main` in the `hull-ref-24` record. The baseline adds 5 `test_powershell_tool` and 1 `test_propagate` `old_tag_inventory` failures because the archive has no `.git`. Of the branch host failures, 270 entries in `test_launcher` and `test_wrapper` are guest-cache refusals with `TMPDIR` on `virtiofs`; the separate `TMPDIR=/hull-scratch` run reduces those modules to the 4 SELinux/rlimit entries above. No failure is caused by the change. |
+| Full docgen suite | Branch: 1,408 tests in 140.133 s, `FAILED (failures=3, skipped=107)`; baseline archive: 1,387 tests in 136.163 s, `FAILED (failures=9, skipped=111)`. The 3 branch failures are in the baseline; the baseline adds the same 6 archive-without-`.git` failures. |
+
+**Static checks (6.2).** `python3 -I tools/render_docs.py --check`,
+`python3 -I tools/parity.py check` (`table`, `block`, `section`, `specs` and
+`claude` aligned), `python3 -I tools/legacy-names.py .`,
+`openspec validate support-large-mirror-indexes --strict` (`Change
+'support-large-mirror-indexes' is valid`, no warning) and `git diff --check
+main` all exited 0 (`static-checks.log`). The Markdown relative
+link/anchor and GFM table-code check reported 0 problems on the 931 changed
+lines across the 8 changed Markdown files, including this record
+(`markdown-links-tables.log`). Default `markdownlint-cli2` reports 4,058
+findings on the branch and 3,914 on `main`: `CHANGELOG.md` (32) and
+`docs/network-contract.md` (45) are unchanged; this record adds 21 `MD013`
+line-length entries in `docs/validation.md` (3,797 against 3,776) and
+`docs/mirrors.md` gains one `MD013` for the new paragraph (62 against 61).
+The new OpenSpec change Markdown adds `MD013` and existing `MD032` findings
+plus the delta-spec layout findings `MD022`/`MD041` and `MD033` for the
+`<date>` placeholder in `tasks.md`; globally the only new rule kinds are
+`MD022`, `MD033` and `MD041` (`markdownlint-branch.log`,
+`markdownlint-main-baseline.log`).
+
+**OpenSpec archive check (6.3).** In a scratch copy of `openspec/` (not in
+the repository), `openspec archive support-large-mirror-indexes --yes`
+updated `dependency-mirror` with `+ 3` requirements: "Large npm metadata
+within the proxy memory budget" (471 characters), "Strict validation of
+rewritten npm metadata" (483 characters) and "Compressed metadata from
+upstreams" (449 characters), all at most 500 characters. `openspec validate
+dependency-mirror --type spec --strict` in the scratch copy and on the main
+spec reports only the existing warning for requirement 0, "Operator-managed
+mirror library" (548 characters), and no error (`openspec-archive-check.log`).
+
+**Scope (6.4).** `git diff --name-only main...HEAD` touches only
+`network/mirror.py`, `network/mirror_metadata.py`,
+`tests/test_dependency_mirror.py`, `docs/templates/mirrors.md.tmpl`,
+`docs/mirrors.md`, `docs/network-contract.md`, `CHANGELOG.md`,
+`docs/validation.md` and the `openspec/changes/support-large-mirror-indexes/`
+directory.
+
+**Maintenance and shared engine.** Setup rebuilds the egress proxy image from
+the changed network files, and each installation requalifies once after that
+rebuild because its proxy image identity changes. Host unit suites used stub
+engines and no containers. The docgen checks used one container each except
+the branch and baseline full docgen suites, which ran concurrently as two
+containers; the image pulls, builds, Python 3.9 compile checks and runner
+modes ran serially, one runner or build at a time, and the runner modes
+shared the session engine.
+
+**Follow-up after closure (pending).**
+
+- After the user pushes `hull-core` `main`, check hosted CI on the exact
+  commit.
+- Run the unavailable runtime modes and the 256 MiB proxy load at the next
+  product release's host runs on WSL and on the macOS Podman Machine, and
+  revisit the skipped `--network` cases there.
+- Run `bash tools/mirror-validate.sh` on native Linux, WSL and the Windows
+  Podman Machine with an npm profile for `registry.npmjs.org`, checking
+  `--hull-mirror verify` and `npm install next typescript` in a mirror
+  session.
+- Adopt the next reference tag in the six wrappers, each with its checklist.
+- Sync the delta into `openspec/specs/dependency-mirror/spec.md`, archive the
+  change, merge the branch into `main`, and update the shared memory through
+  a `hull-core` commit.
+
+### Verification fixes (round 2, 2026-12-28)
+
+Verification of `8dd6390` found three critical defects; all were fixed on
+branch `support-large-mirror-indexes` in the following commit, with
+regression tests covering each one.
+
+**Fixes.**
+- `network/mirror_metadata.py`: `value_at()` now tests
+  `position + consumed < end`, so truncated values at EOF raise `ValueError`
+  instead of reading past `data` and raising `IndexError`. Tests cover
+  `b'{"a":123'`, `b'{"versions":{"1.0.0":123'`, a padded EOF value and a
+  value ending on a patched window boundary with `position > 0`.
+- `_json_error_is_truncated()` now recognizes valid `\uXXXX` and surrogate
+  pair escapes split at `WINDOW` (including `\`- or `u`-positioned errors
+  and a complete four-hex-digit escape before the closing quote), partial
+  number and literal tokens at the end, and the single-backslash escape
+  prefix, while still rejecting invalid `\uZZZZ` and `\u12` escapes as
+  `invalid-mirror-index` rather than `IndexTooLarge`. A regression sweeps
+  `WINDOW` across every boundary of a mixed document and across
+  `WINDOW - 12` to `WINDOW + 2` at the real window size, comparing bytes to
+  `legacy_npm()`; another checks the reported `value_at()` reproducer.
+- `network/mirror.py`: npm `response_head` and body `sink()` calls run in
+  one `BODY_TIMEOUT`-bounded coroutine, and PyPI/Cargo `response_head` and
+  body `sink()` calls run in one `BODY_TIMEOUT`-bounded coroutine.
+  `index_data()` awaits a shielded read task, cancels and awaits it on caller
+  cancellation (suppressing `CancelledError` and cleanup exceptions) before
+  re-raising `CancelledError`. Regression tests stall header and body sinks
+  for npm and PyPI with the large-index lock held, verify timeout and clean
+  release of `large_index` and `rewrite_limit`, and verify cancellation waits
+  for `on_large()` cleanup.
+- `tests/test_dependency_mirror.py`: five regression tests added (truncated
+  EOF values, full window sweep, invalid unicode escapes at every window,
+  cancellation cleanup, stalled sinks).
+
+**Round-2 runs.**
+- Red before the fixes: the five new test methods ran in 3.218 s with three
+  failures and twelve subtest errors (the `IndexError`, window sweep, cleanup
+  and stalled-sink cases); after the fixes the same five tests passed in
+  0.326 s.
+- `tests.test_dependency_mirror`: host 74 tests in 2.815 s `OK (skipped=1)`;
+  `localhost/docgen:1.1.0` 74 tests in 1.773 s `OK (skipped=1)`.
+- Python 3.9.25: Rocky Linux 9 `459155a169a0` 64 host-runnable tests in
+  1.636 s `OK`; `localhost/al2023-systemd:1.1.0` 64 tests in 1.373 s
+  `OK (skipped=8)`; `py_compile` of `network/mirror.py`,
+  `network/mirror_metadata.py` and `tests/test_dependency_mirror.py` exit 0
+  in both images.
+- `python3 -B tools/parallel_tests.py test_dependency_mirror
+  test_network_policy test_mux test_mirror_profiles test_render_docs
+  test_propagate test_alignment test_privacy`: host 308 tests in 65.707 s
+  `FAILED (failures=1, skipped=1)`, the single failure being the pre-existing
+  `hull-quartz` README preview budget (`166 not less than or equal to 160`);
+  `localhost/docgen:1.1.0` 308 tests in 22.269 s `OK (skipped=3)`.
+- Static checks: `python3 -I tools/render_docs.py --check`,
+  `python3 -I tools/parity.py check` (all five aligned),
+  `python3 -I tools/legacy-names.py .`,
+  `openspec validate support-large-mirror-indexes --strict` and
+  `git diff --check main` exited 0; the Markdown link/anchor and table check
+  over the changed lines passed with 0 problems; `privacy.py staged` before
+  the commit and `privacy.py check --ref HEAD` after it exited 0.
+
 ## Publication and live host sync: hull-jade no-daemon and bbrelay-leave (2026-12-28)
 
 **Published CI on the record pushes.** Every hosted `ci.yml` run below
