@@ -145,8 +145,8 @@ class SessionHelper(unittest.TestCase):
         (self.install / 'network/bin').mkdir(parents=True)
         (self.install / 'agent').mkdir()
         for name in ('session.py', 'revisions.py', 'agent_profile.py', 'agent_budgets.py', 'policy.py',
-                     'mirror_policy.py', 'mirror_settings.py', 'proxy_hardening.py', 'platform_check.py',
-                     'relay.py', 'mux.py', 'resolv.conf', 'qualification_proxy.py',
+                     'mirror_policy.py', 'local_endpoints.py', 'mirror_settings.py', 'proxy_hardening.py',
+                     'platform_check.py', 'relay.py', 'mux.py', 'resolv.conf', 'qualification_proxy.py',
                      'qualification_probe.py', 'qualification_runtime.py', 'hull-fetch'):
             shutil.copyfile(NETWORK / name, self.install / 'network' / name)
         shutil.copyfile(ROOT / 'agent/profile.json', self.install / 'agent/profile.json')
@@ -1057,6 +1057,35 @@ class SessionHelper(unittest.TestCase):
         self.assertEqual([volume for volume in volumes if volume.endswith(':rw')],
                          [f'{self.session}/transport:/transport:rw', f'{self.session}/logs:/logs:rw'])
 
+    def test_local_snapshot_is_passed_to_control_only_when_present(self):
+        sys.path.insert(0, str(NETWORK))
+        import local_endpoints
+        from policy import canonical
+        snapshot = local_endpoints.snapshot({'schema': 1, 'endpoints': [
+            local_endpoints.entry('http://192.168.1.50:11434')]})
+        (self.session / 'local.json').write_bytes(canonical(snapshot))
+        result = self.start(env=self.ready_env(), text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        control = [call for call in self.calls() if call[:2] == ['control', 'snapshot']][0]
+        self.assertEqual(control[control.index('--local-config') + 1], str(self.session / 'local.json'))
+        # A probe takes no local snapshot; its control call has no --local-config.
+        shutil.rmtree(self.session)
+        self.session.mkdir(mode=0o700)
+        qualification = self.base / 'qualification-local'
+        qualification.mkdir(mode=0o700)
+        (qualification / 'input.json').write_text('{"mirror": true}\n')
+        (qualification / 'cert.pem').write_text('fixture certificate\n')
+        (qualification / 'connect.json').write_text('{}\n')
+        probe = ('start', *self.network(), '--mode', 'mirror', '--proxy-image', 'd' * 64,
+                 '--runtime', str(self.runtime), '--session', str(self.session), '--guard-digest', DIGEST,
+                 '--probe', '--token', TOKEN, '--tls', '--workspace', str(self.base / 'workspace'),
+                 '--qualification-input', str(qualification / 'input.json'))
+        self.log.unlink()
+        result = self.helper(*probe, env=self.ready_env(), text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        control = [call for call in self.calls() if call[:2] == ['control', 'snapshot']][0]
+        self.assertNotIn('--local-config', control)
+
     def test_mirror_tls_probe_requires_the_gate_connect_fixture(self):
         # design D5 of add-acl-tunnel-grants: the mirror qualification proxy gets the
         # gate's isolated fixture destination, never a policy file or a project grant.
@@ -1272,6 +1301,105 @@ class ProfileWithoutMethodsTests(unittest.TestCase):
         names, prefixes = toolchains.profile_protection(profile)
         self.assertEqual(names, {profile.config_dir_env.lower()})
         self.assertEqual(prefixes, (profile.env_prefix.lower() + '_',))
+
+
+
+class LocalSnapshotTests(unittest.TestCase):
+    """control.py --local-config validation, manifest binding and identity."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix='local-snapshot-', dir=test_setting('TEST_TMPDIR'))
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        self.install = self.base / 'installed'
+        (self.install / 'network/bin').mkdir(parents=True)
+        for source in NETWORK.glob('*.py'):
+            shutil.copyfile(source, self.install / 'network' / source.name)
+        shutil.copyfile(NETWORK / 'resolv.conf', self.install / 'network/resolv.conf')
+        (self.install / 'agent/policies').mkdir(parents=True)
+        shutil.copyfile(ROOT / 'agent/profile.json', self.install / 'agent/profile.json')
+        shutil.copyfile(ROOT / 'agent/policies/default.json', self.install / 'agent/policies/default.json')
+        (self.install / PROFILE.wrapper).write_text('protected fixture')
+        (self.install / 'launcher').mkdir()
+        (self.install / 'launcher/core.sh').write_text('protected fixture')
+        (self.install / 'agent/launcher.sh').write_text('protected fixture')
+        import struct
+        from revisions import ELF_MACHINES, linux_architecture
+        elf = bytearray(64)
+        elf[:6] = b'\x7fELF\x02\x01'
+        struct.pack_into('<H', elf, 18, ELF_MACHINES[linux_architecture(os.uname().machine)])
+        struct.pack_into('<Q', elf, 32, 64)
+        struct.pack_into('<HH', elf, 54, 56, 0)
+        guard = self.install / 'network/bin/hull-egress-guard'
+        guard.write_bytes(elf)
+        guard.chmod(0o500)
+        (guard.parent / 'hull-egress-guard.sha256').write_text(
+            hashlib.sha256(elf).hexdigest() + '  hull-egress-guard\n')
+        self.workspace = self.base / 'workspace'
+        self.workspace.mkdir()
+        self.runtime = self.base / 'runtime'
+        self.runtime.mkdir(mode=0o700)
+        sys.path.insert(0, str(NETWORK))
+        import local_endpoints
+        from policy import canonical
+        self.local_snapshot = local_endpoints.snapshot({'schema': 1, 'endpoints': [
+            local_endpoints.entry('http://192.168.1.50:11434')]})
+        self.canonical = canonical(self.local_snapshot)
+
+    def snapshot(self, session, *extra):
+        (session / 'mirror.json').write_text('{"schema": 1, "profiles": {}}')
+        return subprocess.run([
+            sys.executable, '-I', str(self.install / 'network/control.py'), 'snapshot',
+            '--installation', str(self.install), '--writable', str(self.workspace), '--mode', 'mirror',
+            '--proxy-image', 'sha256:' + 'a' * 64, '--runtime', str(self.runtime),
+            '--session', str(session), '--mirror-config', str(session / 'mirror.json'), *extra,
+        ], capture_output=True, text=True)
+
+    def test_manifest_and_identity_without_and_with_endpoints(self):
+        session = self.runtime / 'session-plain'
+        session.mkdir(mode=0o700)
+        result = self.snapshot(session)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        manifest = json.loads((session / 'config/manifest.json').read_text())
+        self.assertNotIn('local', manifest)
+        self.assertNotIn(' local=', result.stdout)
+        self.assertFalse((session / 'config/local.json').exists())
+        session = self.runtime / 'session-local'
+        session.mkdir(mode=0o700)
+        (session / 'local.json').write_bytes(self.canonical)
+        result = self.snapshot(session, '--local-config', str(session / 'local.json'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        digest = hashlib.sha256(self.canonical).hexdigest()
+        manifest = json.loads((session / 'config/manifest.json').read_text())
+        self.assertEqual(manifest['local'], digest)
+        self.assertTrue(result.stdout.rstrip().endswith(' local=' + digest), result.stdout)
+        copied = session / 'config/local.json'
+        self.assertEqual(copied.read_bytes(), self.canonical)
+        self.assertEqual(copied.stat().st_mode & 0o777, 0o400)
+
+    def test_tampered_oversized_and_outside_local_snapshots_are_refused(self):
+        cases = {}
+        session = self.runtime / 'session-tampered'
+        session.mkdir(mode=0o700)
+        tampered = dict(self.local_snapshot, endpoints=[
+            {'id': '00000000', 'url': self.local_snapshot['endpoints'][0]['url']}])
+        (session / 'local.json').write_text(json.dumps(tampered))
+        cases['tampered'] = (session, '--local-config', str(session / 'local.json'))
+        session = self.runtime / 'session-oversized'
+        session.mkdir(mode=0o700)
+        (session / 'local.json').write_bytes(b'x' * 65537)
+        cases['oversized'] = (session, '--local-config', str(session / 'local.json'))
+        session = self.runtime / 'session-outside'
+        session.mkdir(mode=0o700)
+        other = self.base / 'other-local.json'
+        other.write_bytes(self.canonical)
+        cases['outside'] = (session, '--local-config', str(other))
+        for name, (session, flag, path) in cases.items():
+            with self.subTest(name=name):
+                result = self.snapshot(session, flag, path)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('network policy preflight failed', result.stderr)
+                self.assertFalse((session / 'config/manifest.json').exists())
 
 
 if __name__ == '__main__':

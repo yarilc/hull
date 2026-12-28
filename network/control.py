@@ -15,6 +15,7 @@ import ipaddress
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from policy import PolicyError, canonical, load, overlaps, revision, selected, trusted_path
 import agent_profile
+import local_endpoints
 import mirror_policy
 from revisions import (ELF_MACHINES, GUARD_FILTERS, GUARD_REQUIRED_ABI, GUARD_REVISION, MUX_PROTOCOL,
                        TLS_ENFORCEMENT, linux_architecture)
@@ -149,6 +150,7 @@ def main():
     parser.add_argument('--mirror-cache')
     parser.add_argument('--mirror-cache-readonly', action='store_true')
     parser.add_argument('--acl-config')
+    parser.add_argument('--local-config')
     parser.add_argument('--ca-bundle')
     args = parser.parse_args()
     for writable in args.writable:
@@ -160,6 +162,7 @@ def main():
     for name in (profile.wrapper, 'launcher/core.sh', 'agent/launcher.sh', 'network/control.py', 'network/policy.py', 'network/agent_profile.py', 'network/session.py',
                  'network/revisions.py', 'network/relay.py', 'network/mux.py', 'network/resolv.conf',
                  'network/mirror_policy.py', 'network/mirror.py', 'network/mirror_cache.py',
+                 'network/local_endpoints.py',
                  'network/mirror_settings.py', 'network/mirror_metadata.py', agent_profile.POLICY):
         try:
             trusted_path(installation / name, args.writable)
@@ -296,6 +299,19 @@ def main():
             raise PolicyError('trusted mirror cache requires the mirror snapshot')
         elif mode == 'mirror':
             raise PolicyError('missing mirror snapshot')
+        if args.local_config:
+            # Local endpoints are global and independent of the mirror snapshot.
+            path = trusted_path(args.local_config, args.writable)
+            if path != session / 'local.json':
+                raise PolicyError('invalid local endpoint snapshot location')
+            with path.open('rb') as handle:
+                data = handle.read(local_endpoints.MAX_SNAPSHOT + 1)
+            endpoints = local_endpoints.snapshot(local_endpoints.decode(data, local_endpoints.MAX_SNAPSHOT))
+            content = canonical(endpoints)
+            (session / 'config/local.json').write_bytes(content)
+            (session / 'config/local.json').chmod(0o400)
+            identity['local'] = hashlib.sha256(content).hexdigest()
+            policy_identity += ' local=' + identity['local']
         (session / 'config/manifest.json').write_text(json.dumps(guard_identity | identity, sort_keys=True) + '\n')
         (session / 'config/manifest.json').chmod(0o400)
         print(policy_identity)

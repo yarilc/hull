@@ -204,17 +204,31 @@ def public_address(value):
                      address in ipaddress.ip_network('64:ff9b::/96')))
 
 
-def resolved_addresses(host, port, exception=None):
-    """Resolve once and verify the whole answer before any address is used."""
+def resolved_addresses(host, port, exception=None, *, local=False):
+    """Resolve once and verify the whole answer before any address is used.
+
+    ``local=True`` admits only the fixed local address class of declared local
+    endpoints (design D4) and refuses the whole answer with ``local-address``
+    when any record falls outside it.
+    """
+    if local:
+        from local_endpoints import local_address
     try:
         records = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM, proto=socket.IPPROTO_TCP)
     except OSError:
         fail('dns-failure')
     addresses = []
     for family, kind, proto, _, address in records:
-        ip = ipaddress.ip_address(address[0])
-        if family not in (socket.AF_INET, socket.AF_INET6) or (
-                str(ip) not in exception if exception else not public_address(str(ip))):
+        try:
+            ip = ipaddress.ip_address(address[0])
+        except ValueError:
+            fail('local-address' if local else 'unsafe-address')
+        if family not in (socket.AF_INET, socket.AF_INET6):
+            fail('local-address' if local else 'unsafe-address')
+        if local:
+            if not local_address(str(ip)):
+                fail('local-address')
+        elif str(ip) not in exception if exception else not public_address(str(ip)):  # noqa: E501
             fail('unsafe-address')
         item = (family, kind, proto, address)
         if item not in addresses:

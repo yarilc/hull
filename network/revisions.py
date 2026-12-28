@@ -6,7 +6,10 @@ they differ from these values.
 """
 GUARD_REVISION = 'abi3-seccomp-mux-v2'
 GUARD_REQUIRED_ABI = 3
-MUX_PROTOCOL = 2
+MUX_PROTOCOL = 3
+# The transport revision the compiled guard's --version reports. The guard passes
+# descriptor 3 opaquely and is independent of frame kinds; MUX_PROTOCOL may be higher.
+GUARD_MUX = 2
 # Bumped whenever destination-binding behavior changes, so older proxies fail readiness.
 TLS_ENFORCEMENT = 'tls-clienthello-sni-v2'
 

@@ -6,7 +6,7 @@ from revisions import MUX_PROTOCOL
 
 MAGIC = b'HULL-EGRESS\x00' + bytes((MUX_PROTOCOL,))
 HEADER = struct.Struct('!BII')
-OPEN, OPEN_OK, OPEN_ERR, DATA, HALF_CLOSE, CLOSE, WINDOW_UPDATE, MIRROR_OPEN = range(1, 9)
+OPEN, OPEN_OK, OPEN_ERR, DATA, HALF_CLOSE, CLOSE, WINDOW_UPDATE, MIRROR_OPEN, HTTP_OPEN = range(1, 10)
 MAX_STREAMS = 64
 MAX_MIRROR_STREAMS = 48
 MAX_DATA = 16 * 1024
@@ -29,7 +29,9 @@ class ProtocolError(Exception):
 
 
 class StreamClosed(Exception):
-    pass
+    def __init__(self, reason=None):
+        super().__init__(reason)
+        self.reason = reason
 
 
 class Stream:
@@ -56,7 +58,7 @@ class Stream:
     async def wait_ready(self):
         await bounded(self.ready.wait(), 15)
         if self.error or self.closed:
-            raise StreamClosed()
+            raise StreamClosed(self.error)
 
     async def send(self, data):
         view = memoryview(data)
@@ -134,10 +136,11 @@ class Stream:
 
 
 class Channel:
-    def __init__(self, reader, writer, on_open=None, audit=None, *, on_mirror=None):
+    def __init__(self, reader, writer, on_open=None, audit=None, *, on_mirror=None, on_http=None):
         self.reader, self.writer, self.on_open = reader, writer, on_open
         self.on_mirror = on_mirror
-        self.accepting = on_open is not None or on_mirror is not None
+        self.on_http = on_http
+        self.accepting = on_open is not None or on_mirror is not None or on_http is not None
         self.audit = audit
         self.streams = {}
         self.tasks = set()
@@ -211,7 +214,7 @@ class Channel:
         if (self.accepting or self.closed or len(self.streams) >= MAX_STREAMS or
                 len(self.closers) >= MAX_STREAMS):
             raise StreamClosed()
-        if kind not in (OPEN, MIRROR_OPEN) or not 0 < len(authority) <= MAX_OPEN or self.next_id > 0xffffffff:
+        if kind not in (OPEN, MIRROR_OPEN, HTTP_OPEN) or not 0 < len(authority) <= MAX_OPEN or self.next_id > 0xffffffff:
             raise ProtocolError()
         if kind == MIRROR_OPEN and self.mirror_full():
             raise StreamClosed()
@@ -252,13 +255,13 @@ class Channel:
     async def dispatch(self, kind, ident, payload):
         if not ident:
             raise ProtocolError()
-        if kind in (OPEN, MIRROR_OPEN):
+        if kind in (OPEN, MIRROR_OPEN, HTTP_OPEN):
             if not self.accepting or ident != self.last_id + 1 or len(self.streams) >= MAX_STREAMS:
                 raise ProtocolError()
             if len(self.tasks) >= MAX_STREAMS or len(self.closers) >= MAX_STREAMS:
                 raise ProtocolError()
             self.last_id = ident
-            handler = self.on_open if kind == OPEN else self.on_mirror
+            handler = self.on_open if kind == OPEN else self.on_mirror if kind == MIRROR_OPEN else self.on_http
             if kind == MIRROR_OPEN and self.mirror_full():
                 handler = None
             stream = Stream(self, ident, kind=kind)
@@ -285,7 +288,7 @@ class Channel:
                 if kind == OPEN_OK:
                     stream.opened = True
                 else:
-                    if payload not in (b'denied', b'unavailable'):
+                    if payload not in (b'denied', b'unavailable', b'invalid'):
                         raise ProtocolError()
                     stream.error = payload
                 stream.ready.set()
@@ -344,8 +347,9 @@ class Channel:
                 async with asyncio.timeout(FRAME_TIMEOUT):
                     raw = first + await self.reader.readexactly(HEADER.size - 1)
                     kind, ident, size = HEADER.unpack(raw)
-                    limits = {OPEN: (1, MAX_OPEN), MIRROR_OPEN: (1, MAX_OPEN), OPEN_OK: (0, 0), OPEN_ERR: (1, 11),
-                              DATA: (1, MAX_DATA), HALF_CLOSE: (0, 0), CLOSE: (0, 0), WINDOW_UPDATE: (4, 4)}
+                    limits = {OPEN: (1, MAX_OPEN), MIRROR_OPEN: (1, MAX_OPEN), HTTP_OPEN: (1, MAX_OPEN),
+                              OPEN_OK: (0, 0), OPEN_ERR: (1, 11), DATA: (1, MAX_DATA), HALF_CLOSE: (0, 0),
+                              CLOSE: (0, 0), WINDOW_UPDATE: (4, 4)}
                     if kind not in limits or not limits[kind][0] <= size <= limits[kind][1]:
                         raise ProtocolError()
                     payload = await self.reader.readexactly(size) if size else b''

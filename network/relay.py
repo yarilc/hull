@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from mux import Channel, MAX_MIRROR_STREAMS, MAX_STREAMS, MIRROR_OPEN, ProtocolError, StreamClosed, bridge
+from mux import Channel, HTTP_OPEN, MAX_MIRROR_STREAMS, MAX_STREAMS, MIRROR_OPEN, ProtocolError, StreamClosed, bridge
 
 
 class Relay:
@@ -29,16 +29,32 @@ class Relay:
             request = await asyncio.wait_for(reader.readuntil(b'\r\n\r\n'), 10)
             if len(request) > 8192:
                 raise ProtocolError()
-            # The trusted proxy independently validates the exact authority.
+            # The trusted proxy independently validates the exact request head.
             parts = request.split(b'\r\n', 1)[0].split(b' ')
-            if len(parts) != 3 or parts[0] != b'CONNECT' or parts[2] not in (b'HTTP/1.0', b'HTTP/1.1'):
+            if len(parts) != 3:
                 raise ProtocolError()
-            stream = await self.channel.open(parts[1])
-            writer.write(b'HTTP/1.1 200 Connection established\r\n\r\n')
-            await writer.drain()
-            established = True
+            if parts[0] == b'CONNECT':
+                if parts[2] not in (b'HTTP/1.0', b'HTTP/1.1'):
+                    raise ProtocolError()
+                stream = await self.channel.open(parts[1])
+                writer.write(b'HTTP/1.1 200 Connection established\r\n\r\n')
+                await writer.drain()
+                established = True
+            else:
+                stream = await self.channel.open(request, kind=HTTP_OPEN)
+                # The trusted proxy writes the response; the relay adds no status line.
+                established = True
             await bridge(stream, reader, writer)
-        except (ProtocolError, StreamClosed, OSError, asyncio.TimeoutError,
+        except StreamClosed as error:
+            if not established:
+                status = {b'denied': b'403 Forbidden', b'invalid': b'400 Bad Request'}.get(
+                    error.reason, b'502 Bad Gateway')
+                writer.write(b'HTTP/1.1 ' + status + b'\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
+                try:
+                    await writer.drain()
+                except OSError:
+                    pass
+        except (ProtocolError, OSError, asyncio.TimeoutError,
                 asyncio.LimitOverrunError, asyncio.IncompleteReadError):
             if not established:
                 writer.write(b'HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')

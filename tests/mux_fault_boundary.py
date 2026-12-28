@@ -7,7 +7,7 @@ import struct
 import threading
 import time
 
-MAGIC = b'HULL-EGRESS\x00\x02'
+MAGIC = b'HULL-EGRESS\x00\x03'
 HEADER = struct.Struct('!BII')
 
 
@@ -108,7 +108,7 @@ class FaultBoundary:
             kind, ident, size = HEADER.unpack(self.read(self.client, HEADER.size))
             payload = self.read(self.client, size)
             with self.proxy_lock:
-                if kind == 1:
+                if kind in (1, 9):
                     self.mapping[ident] = self.next_id
                     self.reverse[self.next_id] = ident
                     self.next_id += 1

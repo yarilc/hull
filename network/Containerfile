@@ -1,6 +1,6 @@
 FROM docker.io/library/python@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254
 
 # Standard library only; no dependency installation at agent startup.
-COPY policy.py proxy.py mux.py mirror.py mirror_policy.py mirror_cache.py mirror_metadata.py tls_client_hello.py revisions.py /opt/hull-egress/
+COPY policy.py proxy.py mux.py mirror.py mirror_policy.py mirror_cache.py mirror_metadata.py local_endpoints.py tls_client_hello.py revisions.py /opt/hull-egress/
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 ENTRYPOINT ["python3", "/opt/hull-egress/proxy.py"]
