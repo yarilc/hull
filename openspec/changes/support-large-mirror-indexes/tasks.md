@@ -112,19 +112,19 @@ Work in `hull-core` only, on the branch `support-large-mirror-indexes`.
 
 ## 5. Live and runtime checks
 
-- [ ] 5.1 Live check, only if the session reaches `registry.npmjs.org` and `pypi.org`. Run a scratch script on the host and in the Rocky Linux 9 image. With `--network` allowed and the workspace read-only, it:
+- [x] 5.1 Live check, only if the session reaches `registry.npmjs.org` and `pypi.org`. Run a scratch script on the host and in the Rocky Linux 9 image. With `--network` allowed and the workspace read-only, it:
   - builds an npm and a PyPI profile in memory;
   - runs `Client().verify()` for both;
   - runs `Client().transfer()` for the abbreviated `next` packument, the full `npm` packument, and the PyPI `numpy` page in JSON and HTML. It uses a sink that counts and hashes, and records status, `Content-Length`, the absence of `Content-Encoding`, the time and the `tracemalloc` peak;
   - checks that every `dist.tarball` of the `next` result routes back, through `route()`, to an approved URL.
 
   Verify that each step passes and record the numbers. Otherwise record the live check as unavailable with the reason.
-- [ ] 5.2 Runner modes `--network-policy`, `--network` and `--qualification`, as `tools/select-tests.py` prints them. Prepare the images as `session-environment.md` "Runner modes" describes, and run the modes from a copy of `tests/run-runtime.sh` under the scratch directory, with `--user 1000:1000`. If the egress proxy image builds, also start it with `--memory=256m` and the D7 load in a scratch harness: eight concurrent npm requests of 60 MiB through a local TLS fixture. Record the proxy's peak `memory.peak` or `podman stats` value and its idle resident memory. Verify that every mode that can run passes and that the proxy is not killed. Record each mode or case that cannot run, with its reason.
+- [x] 5.2 Runner modes `--network-policy`, `--network` and `--qualification`, as `tools/select-tests.py` prints them. Prepare the images as `session-environment.md` "Runner modes" describes, and run the modes from a copy of `tests/run-runtime.sh` under the scratch directory, with `--user 1000:1000`. If the egress proxy image builds, also start it with `--memory=256m` and the D7 load in a scratch harness: eight concurrent npm requests of 60 MiB through a local TLS fixture. Record the proxy's peak `memory.peak` or `podman stats` value and its idle resident memory. Verify that every mode that can run passes and that the proxy is not killed. Record each mode or case that cannot run, with its reason.
 
 ## 6. Records and closure checks
 
-- [ ] 6.1 Run `python3 -I tools/select-tests.py main HEAD` and keep its output with its `map sha256`. Run every unit module it prints, at least `test_dependency_mirror`, `test_mirror_profiles`, `test_network_policy`, `test_session`, `test_tls_proxy`, `test_mux`, `test_render_docs`, `test_propagate`, `test_alignment`, `test_privacy` and the `github-releases` area modules. Use `python3 -B tools/parallel_tests.py` on the host and in `localhost/docgen:1.1.0`. Then run the full unit suite, `python3 -B tools/parallel_tests.py`, the same way. Compare every failure with the `main` baseline. Verify that each failure also exists there with a session reason, and fix any failure caused by the change in the change.
-- [ ] 6.2 Run the repository checks and verify that each exits 0:
+- [x] 6.1 Run `python3 -I tools/select-tests.py main HEAD` and keep its output with its `map sha256`. Run every unit module it prints, at least `test_dependency_mirror`, `test_mirror_profiles`, `test_network_policy`, `test_session`, `test_tls_proxy`, `test_mux`, `test_render_docs`, `test_propagate`, `test_alignment`, `test_privacy` and the `github-releases` area modules. Use `python3 -B tools/parallel_tests.py` on the host and in `localhost/docgen:1.1.0`. Then run the full unit suite, `python3 -B tools/parallel_tests.py`, the same way. Compare every failure with the `main` baseline. Verify that each failure also exists there with a session reason, and fix any failure caused by the change in the change.
+- [x] 6.2 Run the repository checks and verify that each exits 0:
   - `python3 -I tools/render_docs.py --check`;
   - `python3 -I tools/parity.py check`;
   - `python3 -I tools/legacy-names.py .`;
@@ -133,9 +133,9 @@ Work in `hull-core` only, on the branch `support-large-mirror-indexes`.
   - a Markdown link and table check over the changed Markdown files.
 
   Run markdownlint (`davidanson/markdownlint-cli2`) over `CHANGELOG.md`, `docs/network-contract.md`, `docs/mirrors.md`, `docs/validation.md` and the change Markdown, on the branch and on `main`. Verify that the branch adds no finding beyond the kinds the records accept, or record markdownlint as unavailable.
-- [ ] 6.3 In a scratch copy of `openspec/`, archive the change and verify that `dependency-mirror` gets 3 added requirements, that each requirement text is at most 500 characters, and that `openspec validate dependency-mirror --type spec --strict` reports only the warning that `main` already reports: the first requirement, "Operator-managed mirror library", is longer than 500 characters. Do not archive in the repository.
-- [ ] 6.4 Check that `git diff --stat main...HEAD` touches only `network/mirror.py`, `network/mirror_metadata.py`, `tests/test_dependency_mirror.py`, `docs/templates/mirrors.md.tmpl`, `docs/mirrors.md`, `docs/network-contract.md`, `CHANGELOG.md`, `docs/validation.md` and `openspec/changes/support-large-mirror-indexes/`.
-- [ ] 6.5 At the top of `docs/validation.md`, below the title, add a dated record headed ## Change: `support-large-mirror-indexes` (<date>). It holds actual evidence:
+- [x] 6.3 In a scratch copy of `openspec/`, archive the change and verify that `dependency-mirror` gets 3 added requirements, that each requirement text is at most 500 characters, and that `openspec validate dependency-mirror --type spec --strict` reports only the warning that `main` already reports: the first requirement, "Operator-managed mirror library", is longer than 500 characters. Do not archive in the repository.
+- [x] 6.4 Check that `git diff --stat main...HEAD` touches only `network/mirror.py`, `network/mirror_metadata.py`, `tests/test_dependency_mirror.py`, `docs/templates/mirrors.md.tmpl`, `docs/mirrors.md`, `docs/network-contract.md`, `CHANGELOG.md`, `docs/validation.md` and `openspec/changes/support-large-mirror-indexes/`.
+- [x] 6.5 At the top of `docs/validation.md`, below the title, add a dated record headed ## Change: `support-large-mirror-indexes` (<date>). It holds actual evidence:
   - the starting state (`main` at `f75a26da`) and the session (host, kernel, Python, file system, Podman, available images, network access);
   - the spike of the design, by reference;
   - the red and green runs with counts on the host, in `localhost/docgen:1.1.0` and in both Python 3.9 images, against the `main` baseline;
@@ -147,8 +147,8 @@ Work in `hull-core` only, on the branch `support-large-mirror-indexes`.
   - a "Follow-up after closure (pending)" list.
 
   Keep passed, failed and unavailable evidence apart. Verify with the Markdown checks of 6.2.
-- [ ] 6.6 Commit the record, after `python3 -I -B .github/scripts/privacy.py staged`, as `Record support-large-mirror-indexes`. Run `git diff --check main` and `python3 -I -B .github/scripts/privacy.py check --ref HEAD`. Verify that both pass, that `git status` is clean, and that `main` still points at `f75a26da`.
-- [ ] 6.7 Check the contents of `.scratch/support-large-mirror-indexes/`, then remove it. Verify that it no longer exists. Stop here: the runner does not sync specs, archive, merge, tag, propagate, update the shared memory, delete the branch or push.
+- [x] 6.6 Commit the record, after `python3 -I -B .github/scripts/privacy.py staged`, as `Record support-large-mirror-indexes`. Run `git diff --check main` and `python3 -I -B .github/scripts/privacy.py check --ref HEAD`. Verify that both pass, that `git status` is clean, and that `main` still points at `f75a26da`.
+- [x] 6.7 Check the contents of `.scratch/support-large-mirror-indexes/`, then remove it. Verify that it no longer exists. Stop here: the runner does not sync specs, archive, merge, tag, propagate, update the shared memory, delete the branch or push.
 
 ## Follow-up after closure
 
