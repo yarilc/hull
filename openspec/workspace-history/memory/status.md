@@ -27,10 +27,10 @@ Updated: 2026-12-28
   `hull-core` `2d5520fa` (CI run `52172090407`), `hull-jade` `1ce7550b`
   (`52172100134`), `hull-cobalt` `e927acd0` (`52172080551`), `hull-quartz`
   `0e00701d` (`52172118134`) and `rust-toolchain` `4e55b58a` (`52172175698`),
-  all `completed / success` on attempt 1 (5/5). The user deleted branch
-  `update-verified-pins-2026-12-27` across all five repositories;
-  `sync-memory-after-pin-updates-2026-12-27` remains present locally in
-  `hull-core`. The operator built and installed `rust-toolchain` `1.101.0` and
+  all `completed / success` on attempt 1 (5/5). The user deleted both
+  `update-verified-pins-2026-12-27` and
+  `sync-memory-after-pin-updates-2026-12-27` across all five repositories.
+  The operator built and installed `rust-toolchain` `1.101.0` and
   ran `--hull-setup` on `hull-core`, `hull-cobalt`, `hull-jade` and
   `hull-quartz` on macOS. The changes were archived in `hull-core`
   `c108a273` and `hull-quartz` `416937cf`; the synced `hull-quartz`
