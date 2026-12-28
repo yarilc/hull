@@ -6,7 +6,10 @@
 `083800ab13819afc585365959d0d7a21f714f418`, with commits `b9bd830`
 (proposal), `263adb3` (validator, store and command), `90abb29` (snapshot,
 multiplex stream kind and relay), `e31719e` (plain-HTTP forwarding, local
-HTTPS tunnels and qualification), `92a6e44` (documentation) and this record.
+HTTPS tunnels and qualification), `92a6e44` (documentation) and `2ddc49c`
+(record). Round 2, after the verifier's findings, adds `809119a` (bounded
+request-integer parsing with plain-HTTP peer-evidence qualification) and
+`39e11fc` (README fold), plus this refreshed record.
 Host: Linux `7.2.11-300.fc45.aarch64` `aarch64`, host Python 3.11.2, workspace
 on `virtiofs`, rootless Podman client 4.3.1 (`cgroupfs` manager, no
 `newuidmap`), `localhost/docgen:1.1.0` (Python 3.12.3) and
@@ -15,16 +18,17 @@ on `virtiofs`, rootless Podman client 4.3.1 (`cgroupfs` manager, no
 and `localhost/hull-core-engine:latest`) were not prepared in the session.
 Unit runs used `-B`, unset `XDG_CACHE_HOME`, `XDG_DATA_HOME` and
 `XDG_STATE_HOME`, removed `/usr/local/bin` from `PATH`, and private `0700`
-`HULL_TEST_TMPDIR` directories under `.scratch/add-local-egress-endpoints/runner/`.
+`HULL_TEST_TMPDIR` directories (under `.scratch/add-local-egress-endpoints/runner/`
+on the host, on the container's own private storage inside the images).
 
-**Selection.** `python3 -I tools/select-tests.py main HEAD` reported 81 changed
-paths at tier default; map sha256
-`491c8cfa1268c5fdb292e67e10141f7d951987db7bd0e941213cb76d1c2eb412`. All new
+**Selection.** `python3 -I tools/select-tests.py main HEAD` reported 84
+changed paths at tier default at the final round-2 head; map sha256
+`491c8cfa1268c5fdb292e67e10141f7d951987db7bd0e941213cb76d1c2eb412` (the map
+is unchanged from round 1). All new
 source, help, test and documentation paths were mapped; the six changed
 fixture help copies under `tests/fixtures/` are classified `full` by the
-existing map and therefore print `Selects everything` as before. The recorded
-selection output is in `.scratch/add-local-egress-endpoints/runner/select-tests-final.log`
-before the runner scratch directory is removed. The selected unit pipeline is
+existing map and therefore print `Selects everything` as before. The selected
+unit pipeline is
 the whole unit discovery because of those fixture paths; all other selected
 checks were also run below.
 
@@ -32,45 +36,75 @@ checks were also run below.
 
 | Run | Result |
 | --- | --- |
-| Host Python 3.11.2 full unit discovery (`python3 -B tools/parallel_tests.py`) | 1493 tests in 302.687 s, `FAILED (failures=8, errors=2, skipped=105)`. No change-caused failure remains after excluding the pre-sync spec and pre-existing host issues below. |
-| Host targeted modules (`test_local`, `test_local_endpoints`, `test_local_forward`, `test_mux`, `test_tls_client_hello`, `test_tls_proxy`, `test_session`, `test_netlog`, `test_qualification`, `test_network_policy`, `test_guard`, `test_qualification`, `test_render_docs`, `test_propagate`, `test_areas`, `test_alignment`, `test_image_pins`, `test_macos_launcher`, `test_setup_wrapper`) | Every targeted module passed except the two pre-sync `tools/spec-classes.json` checks and the baseline host failures named below. |
-| `localhost/docgen:1.1.0` Python 3.12.3 (`test_local_endpoints`, `test_local`, `test_network_policy`, `test_netlog`, `test_session`, `test_tls_client_hello`, `test_local_forward`) | 144 tests in 28.594 s, `OK`. |
-| `localhost/al2023-systemd:1.1.0` Python 3.9.25 (`test_local_endpoints`, `test_local`, `test_network_policy`, `test_netlog`) | 71 tests in 5.411 s, 1 error: `AsyncProxyTests.test_invalid_transport_handshake_is_rejected_without_dns` sees a connection reset in Python 3.9; the same test errors on `main` baseline in the same image. |
+| Host Python 3.11.2 full unit discovery (`python3 -B tools/parallel_tests.py`) | 1497 tests in 317.358 s, `FAILED (failures=8, errors=2, skipped=105)`. Every round-2 regression test passed; the failures and errors are exactly the pre-sync spec checks and the pre-existing host issues named below. |
+| Host targeted modules (`test_local`, `test_local_endpoints`, `test_local_forward`, `test_mux`, `test_tls_client_hello`, `test_tls_proxy`, `test_session`, `test_netlog`, `test_qualification`, `test_network_policy`, `test_guard`, `test_render_docs`, `test_propagate`, `test_areas`, `test_alignment`, `test_image_pins`, `test_macos_launcher`, `test_setup_wrapper`) | Within the full discovery above, every targeted module passed except the two pre-sync `tools/spec-classes.json` checks and the baseline host failures named below. |
+| `localhost/docgen:1.1.0` Python 3.12.3 (`test_local_endpoints`, `test_local`, `test_network_policy`, `test_netlog`, `test_session`, `test_tls_client_hello`, `test_local_forward`, `test_qualification`, `test_mux`) | 243 tests in 32.268 s, `OK` (skipped=8). |
+| `localhost/al2023-systemd:1.1.0` Python 3.9.25 (`test_local_endpoints`, `test_local`, `test_network_policy`, `test_netlog`, `test_local_forward`, `test_qualification`) | 160 tests in 12.595 s, 1 error, 8 skipped. The error is `test_runtime_fixture_installs_every_qualified_file`: `PurePath.parents` slicing is unsupported on Python 3.9. The identical test on a disposable `main` worktree errors the same way in the same image, so it is pre-existing, not change-caused. |
 | Python 3.9.25 `test_session.LocalSnapshotTests` | 2 tests, `OK`. |
-| Python 3.9.25 syntax check of 32 changed Python files (`compile()` in `localhost/al2023-systemd:1.1.0`) | `py39-compile-ok 32`; no `match`, runtime `X | Y` annotations or `asyncio.timeout` in host modules. |
+| Python 3.9.25 syntax check of 39 changed Python files (`compile()` in `localhost/al2023-systemd:1.1.0`) | `py39-compile-ok 39`; no `match`, runtime `X | Y` annotations or `asyncio.timeout` in the host modules. `network/mux.py` and `network/proxy.py` route their timeout context managers through `asyncio.timeout` on Python 3.11+ and a local fallback on Python 3.9, so the forward and qualification tests run on all three interpreters. |
 
 Baseline host issues in this session (reproduced on `main` at `083800ab` in
 the same environment, not caused by this change): `test_render_docs`
 `test_render_preview_against_sibling_wrappers` sees 166 README lines for
-sibling `hull-quartz` (limit 160; this change's README section adds lines);
-`test_setup` has two `OSError: [Errno 9] Bad file descriptor` cases and one
+sibling `hull-quartz` (limit 160); the `main` template renders the same 166
+lines for the same checkout, and after the round-2 fold this change's template
+(91 lines, as on `main`) renders every sibling preview at exactly its
+baseline count, so the overflow is the pre-existing one (`hull-core`'s own
+README renders 111 lines); `test_setup` has two `OSError: [Errno 9] Bad file
+descriptor` cases and one
 SELinux smoke expectation; `test_launcher` has four process-rlimit/SELinux
-labeling cases. The full discovery also includes the two expected pre-sync
+labeling assertions (two tests, each in the isolated and shared layouts). The
+full discovery also includes the two expected pre-sync
 failures: `test_alignment.SpecAlignmentCheckout.test_checkout_specs_are_aligned`
 and `test_parity.SpecClasses.test_every_reference_capability_has_one_class`
 report that product capability `local-egress-endpoints` has no main spec yet;
 the runner does not edit `openspec/specs/` and spec sync/archive is the
 follow-up below.
 
+**Round 2 (verifier findings).** All four findings are fixed on the branch.
+`parse_content_length()` and `parse_chunk_size()` bound the accepted digits
+(twenty decimal, sixteen hexadecimal) before `int()` and convert every parse
+error to `InvalidRequest`, keeping Python 3.9, 3.11 and 3.12 identical; a
+`Content-Length` of 5000 ASCII digits inside the 8 KiB head is refused with
+`400`/`invalid-request`, recorded in both `traffic.jsonl` and `denials.jsonl`,
+and opens no upstream connection, and an oversized chunk-size hex line is
+refused the same way. The qualification fixture persists
+`/logs/qualification-http.json` before it starts listening and records every
+non-TLS or failed-handshake connection with its byte count without crashing
+its listener thread, while the two TLS counters and the mirror evidence stay
+intact, so any unexpected peer connection, with or without bytes, is caught.
+The gate now requires that file to exist, be readable and hold exactly zero
+connections and zero bytes, and requires the trusted proxy's `http`
+`policy-denied` denial record for `qualification.invalid:8443` in
+`traffic.jsonl` (or `denials.jsonl`), independently of the TLS counters; gate
+unit tests cover the missing, unreadable, nonzero, wrong-kind and
+denials-only cases, and the probe test asserts a single connection with a
+chunked 403 read. All of these tests passed on host Python 3.11.2, on Python
+3.12.3 and on Python 3.9.25.
+
 **Static and repository checks.** `bash tools/shellcheck.sh .` passed (pinned
 ShellCheck image pulled, exit 0); `bash tools/powershell.sh .` passed
 PSScriptAnalyzer and `tests/windows/shim_tests.ps1` with `78 cases, 0 failed`
 (includes `--hull-local` forwarding and help with the machine stopped);
+`python3 -I tools/render_docs.py` regenerated every rendered file and
 `python3 -I tools/render_docs.py --check` passed; `python3 -I tools/parity.py
 check` reported all sections aligned;
 `python3 -I tools/legacy-names.py .` passed; `openspec validate
 add-local-egress-endpoints --strict` reported the change valid;
 `git diff --check main` was clean; `python3 -I -B
 .github/scripts/package_release.py --report-smoke` exited 0 with its
-release-smoke note; `podman run … docker.io/rhysd/actionlint:1.7.7` passed the
-two workflows; `git diff --stat main -- network/guard.c
-network/guard_landlock.h network/guard_seccomp.h` was empty. `tools/render_docs.py`
-generated all rendered help and documentation; no rendered file was hand-edited.
+release-smoke note; `podman run … docker.io/rhysd/actionlint:1.7.7` reports
+one pre-existing `SC2016` info at `.github/workflows/ci.yml:51`, unchanged
+baseline tooling evidence (the branch touches no file under
+`.github/workflows/`); `git diff --stat main -- network/guard.c
+network/guard_landlock.h network/guard_seccomp.h openspec/specs/` and every
+sibling wrapper checkout was empty. No rendered file was hand-edited and no
+artifact names an AI model.
 The `test_local_forward` fixture drives 50 MiB `Expect: 100-continue` POST,
 chunked canonical re-encoding and dropped trailers, pipelining cut-off, SSE
 event-by-event delivery, HEAD, interim/101 response handling, 32 KiB response
-head refusal, and bounded streaming with `tracemalloc`; all passed on host and
-Python 3.12.
+head refusal, and bounded streaming with `tracemalloc`; all passed on host,
+Python 3.12 and Python 3.9.
 
 **Runtime and qualification acceptance (task 6.2).** Unavailable in this
 session: `bash tests/run-runtime.sh --network` and
@@ -90,10 +124,10 @@ qualification revision is `local-enforcement-v3` with the new
 `http-forward-denied` check, and the multiplex protocol is revision 3
 (`HTTP_OPEN`, while the unchanged guard reports `GUARD_MUX = 2`).
 
-**Checks that shared an engine.** ShellCheck and PowerShell lint ran
-concurrently on the shared Podman engine (at most two containers). Docgen and
-Python 3.9 container runs were sequential; the full host unit run used no
-containers.
+**Checks that shared an engine.** The Python 3.12 and Python 3.9 unit runs
+shared the Podman engine concurrently (two containers), as did ShellCheck and
+PowerShell lint; the actionlint, Python 3.9 snapshot and `main`-baseline-proof
+containers ran alone; the full host unit run used no containers.
 
 **Follow-up after closure (pending).**
 - Sync the change specs into `openspec/specs/` and archive the change; the two
