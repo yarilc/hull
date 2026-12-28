@@ -12,7 +12,7 @@ import time
 from urllib.parse import urlsplit
 
 from mux import (Channel, CLOSE_TIMEOUT, IDLE_TIMEOUT as STREAM_IDLE, MAX_DATA, OPEN_OK, OPEN_ERR,
-                 StreamClosed, ProtocolError, bridge, bounded)
+                 StreamClosed, ProtocolError, bridge, bounded, _asyncio_timeout)
 import mirror
 from mirror_cache import (Cache, EPHEMERAL_CAPACITY, EPHEMERAL_ENTRIES, EPHEMERAL_OBJECT_LIMIT,
                           EPHEMERAL_TTL)
@@ -71,7 +71,29 @@ STATUS = re.compile(rb'[1-5][0-9]{2}')
 MAX_RESPONSE_HEAD = 32 * 1024
 MAX_CHUNK_LINE = 1024
 MAX_TRAILERS = 8 * 1024
+MAX_CONTENT_LENGTH_DIGITS = 20
+MAX_CHUNK_SIZE_DIGITS = 16
 SYNTHETIC_502 = b'HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'
+
+
+def parse_content_length(value):
+    """Parse a bounded decimal Content-Length without version-dependent limits."""
+    if len(value) > MAX_CONTENT_LENGTH_DIGITS or not DIGITS.fullmatch(value):
+        raise InvalidRequest()
+    try:
+        return int(value)
+    except ValueError:
+        raise InvalidRequest() from None
+
+
+def parse_chunk_size(token):
+    """Parse a bounded hexadecimal chunk size without allocating huge integers."""
+    if not token or len(token) > MAX_CHUNK_SIZE_DIGITS or not HEX_DIGITS.fullmatch(token):
+        raise InvalidRequest()
+    try:
+        return int(token, 16)
+    except ValueError:
+        raise InvalidRequest() from None
 
 
 def field_line(line):
@@ -156,10 +178,10 @@ def parse_forward_head(head):
                 raise InvalidRequest()
             transfer_encoding = value
         elif lower == b'content-length':
-            if content_length_seen or not DIGITS.fullmatch(value):
+            if content_length_seen:
                 raise InvalidRequest()
             content_length_seen = True
-            content_length = int(value)
+            content_length = parse_content_length(value)
         elif lower == b'expect':
             expect_seen += 1
             if expect_seen > 1 or value.lower() != b'100-continue':
@@ -471,7 +493,7 @@ class Proxy:
         """Forward only the validated initial ClientHello; later bytes stay held in the parser."""
         parser = ClientHello(expected)
         try:
-            async with asyncio.timeout(INSPECTION_TIMEOUT):
+            async with _asyncio_timeout(INSPECTION_TIMEOUT):
                 while not parser.done:
                     data = await stream.read()
                     if not data:
@@ -514,7 +536,7 @@ class Proxy:
         waiter = None
         succeeded = False
         try:
-            async with asyncio.timeout(INSPECTION_TIMEOUT):
+            async with _asyncio_timeout(INSPECTION_TIMEOUT):
                 retrying = False
                 while observer.decision != NO_RETRY and not (retrying and parser.done):
                     if observer.decision == RETRY and not retrying:
@@ -742,9 +764,7 @@ class Proxy:
                     while True:
                         line = await body.read_line(MAX_CHUNK_LINE)
                         token = line.split(b';', 1)[0]
-                        if not token or not HEX_DIGITS.fullmatch(token):
-                            raise InvalidRequest()
-                        size = int(token, 16)
+                        size = parse_chunk_size(token)
                         if size == 0:
                             total = 0
                             while True:

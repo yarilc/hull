@@ -4,6 +4,42 @@ import struct
 
 from revisions import MUX_PROTOCOL
 
+if hasattr(asyncio, 'timeout'):
+    _asyncio_timeout = getattr(asyncio, 'timeout')
+    _asyncio_timeout_at = getattr(asyncio, 'timeout_at')
+else:
+    class _Deadline:
+        """Python 3.9 fallback for the standard timeout context managers."""
+
+        def __init__(self, when):
+            self.when, self.task, self.handle, self.expired = when, None, None, False
+
+        async def __aenter__(self):
+            self.task = asyncio.current_task()
+            if self.when is not None:
+                self.handle = asyncio.get_running_loop().call_at(self.when, self._expire)
+            return self
+
+        def _expire(self):
+            self.expired = True
+            if self.task is not None:
+                self.task.cancel()
+
+        async def __aexit__(self, exc_type, exc, _tb):
+            if self.handle is not None:
+                self.handle.cancel()
+            if self.expired:
+                self.expired = False
+                if exc_type is asyncio.CancelledError:
+                    raise asyncio.TimeoutError from None
+            return False
+
+    def _asyncio_timeout(delay):
+        return _Deadline(None if delay is None else asyncio.get_running_loop().time() + delay)
+
+    def _asyncio_timeout_at(when):
+        return _Deadline(when)
+
 MAGIC = b'HULL-EGRESS\x00' + bytes((MUX_PROTOCOL,))
 HEADER = struct.Struct('!BII')
 OPEN, OPEN_OK, OPEN_ERR, DATA, HALF_CLOSE, CLOSE, WINDOW_UPDATE, MIRROR_OPEN, HTTP_OPEN = range(1, 10)
@@ -20,7 +56,7 @@ CLOSE_TIMEOUT = 10
 
 
 async def bounded(awaitable, timeout):
-    async with asyncio.timeout(timeout):
+    async with _asyncio_timeout(timeout):
         return await awaitable
 
 
@@ -64,7 +100,7 @@ class Stream:
         view = memoryview(data)
         while view:
             async with self.changed:
-                async with asyncio.timeout(IDLE_TIMEOUT):
+                async with _asyncio_timeout(IDLE_TIMEOUT):
                     await self.changed.wait_for(lambda: self.closed or self.credit > 0)
                 if self.closed or self.local_eof or not self.opened:
                     raise StreamClosed()
@@ -76,12 +112,12 @@ class Stream:
     async def readable(self):
         """Wait until read() would not block; consumes nothing, so it is safe to cancel."""
         async with self.changed:
-            async with asyncio.timeout(IDLE_TIMEOUT):
+            async with _asyncio_timeout(IDLE_TIMEOUT):
                 await self.changed.wait_for(lambda: self.closed or self.buffer or self.remote_eof)
 
     async def read(self):
         async with self.changed:
-            async with asyncio.timeout(IDLE_TIMEOUT):
+            async with _asyncio_timeout(IDLE_TIMEOUT):
                 await self.changed.wait_for(lambda: self.closed or self.buffer or self.remote_eof)
             if self.closed and not self.buffer and not self.remote_eof:
                 raise StreamClosed()
@@ -120,7 +156,7 @@ class Stream:
                 self.close_sent = True
                 sent, deadline = await self.channel.queue_control(CLOSE, self.ident)
                 try:
-                    async with asyncio.timeout_at(deadline):
+                    async with _asyncio_timeout_at(deadline):
                         await sent.wait()
                 except asyncio.TimeoutError:
                     await self.channel.close()
@@ -175,7 +211,7 @@ class Channel:
         if deadline is None:
             deadline = asyncio.get_running_loop().time() + WRITE_TIMEOUT
         try:
-            async with asyncio.timeout_at(deadline):
+            async with _asyncio_timeout_at(deadline):
                 async with self.write_lock:
                     if self.closed:
                         raise StreamClosed()
@@ -191,7 +227,7 @@ class Channel:
         deadline = asyncio.get_running_loop().time() + WRITE_TIMEOUT
         sent = asyncio.Event()
         try:
-            async with asyncio.timeout_at(deadline):
+            async with _asyncio_timeout_at(deadline):
                 await self.controls.put((kind, ident, deadline, sent))
         except asyncio.TimeoutError:
             await self.close()
@@ -242,7 +278,7 @@ class Channel:
 
     async def serve(self, stream, authority, handler):
         try:
-            async with asyncio.timeout(12 * 60 * 60):
+            async with _asyncio_timeout(12 * 60 * 60):
                 if handler is None:
                     await self.frame(OPEN_ERR, stream.ident, b'denied')
                 else:
@@ -344,7 +380,7 @@ class Channel:
                 # Quiet sessions retain their sole preconnected channel. Once a
                 # frame starts, one absolute deadline bounds header and payload.
                 first = await self.reader.readexactly(1)
-                async with asyncio.timeout(FRAME_TIMEOUT):
+                async with _asyncio_timeout(FRAME_TIMEOUT):
                     raw = first + await self.reader.readexactly(HEADER.size - 1)
                     kind, ident, size = HEADER.unpack(raw)
                     limits = {OPEN: (1, MAX_OPEN), MIRROR_OPEN: (1, MAX_OPEN), HTTP_OPEN: (1, MAX_OPEN),

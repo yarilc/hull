@@ -605,6 +605,107 @@ class QualificationContracts(unittest.TestCase):
         self.assertEqual((env[name('NETWORK_PROFILE')], env[name('NETWORK_POLICY')]),
                          ('qualification-fixture', str(phase / 'policy.json')))
 
+    def tls_gate_case(self, mutate=None):
+        """Run Gate.case through TLS evidence verification with a fake guarded probe."""
+        from contextlib import contextmanager
+        env = {name('NETWORK_PROFILE'): next(iter(json.loads(POLICY_FILE.read_text())['profiles'])),
+               name('NETWORK_POLICY'): str(POLICY_FILE)}
+        gate = qualify.Gate(env)
+        identity = dict(self.identity(), mode='provider', security={'ipv6': 'absent'})
+        work = self.scratch() / gate.token
+        work.mkdir(mode=0o700)
+        runtime = work / 'tls' / 'egress'
+
+        def write_logs(logs):
+            (logs / 'qualification-counts.json').write_text(json.dumps([64, 0]))
+            (logs / 'qualification-mirror.json').write_text(
+                json.dumps([['GET', '/rpm/repodata/repomd.xml', False]]))
+            (logs / 'qualification-http.json').write_text(json.dumps({'connections': 0, 'bytes': 0}))
+            (logs / 'traffic.jsonl').write_text(json.dumps({
+                'time': 1, 'session': 'session.qualification', 'kind': 'http', 'outcome': 'denied',
+                'host': 'qualification.invalid', 'port': 8443, 'reason': 'policy-denied'}) + '\n')
+            (logs / 'denials.jsonl').write_text(json.dumps({
+                'session': 'session.qualification', 'reason': 'policy-denied',
+                'host': 'qualification.invalid', 'port': 8443, 'time': 1}) + '\n')
+            if mutate is not None:
+                mutate(logs)
+
+        @contextmanager
+        def endpoints(_phase, project, _image):
+            directory = os.open(project, os.O_RDONLY | os.O_DIRECTORY)
+            server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            try:
+                server.bind(f'/proc/self/fd/{directory}/late.sock')
+                server.listen(8)
+                yield lambda: set(qualify.UNIX_CONTROLS)
+            finally:
+                server.close()
+                os.close(directory)
+
+        real_popen = subprocess.Popen
+
+        def spawn(_command, **_options):
+            session = runtime / 'session.qualification'
+            logs = session / 'logs'
+            logs.mkdir(parents=True, mode=0o700)
+            write_logs(logs)
+            script = ("import sys\n"
+                      "print('qualification-proxy-loss-ready', flush=True)\n"
+                      "assert sys.stdin.readline().strip() == 'proxy-removed'\n"
+                      "print('qualification-probe-ok', flush=True)\n")
+            return real_popen([sys.executable, '-c', script], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+
+        def engine(*args, **_kwargs):
+            return gate.token if args[:1] == ('inspect',) else ''
+
+        with patch.object(gate, 'engine', side_effect=engine), \
+                patch.object(gate, 'endpoints', endpoints), \
+                patch.object(gate, 'run', return_value=''), \
+                patch.object(qualify.subprocess, 'Popen', side_effect=spawn):
+            gate.case(work, identity, 'fixture-network', ['10.89.0.2'], isolated=True, tls=True)
+
+    def test_gate_requires_zero_byte_http_peer_evidence_and_proxy_denial(self):
+        self.tls_gate_case()
+
+        def missing(logs):
+            (logs / 'qualification-http.json').unlink()
+
+        with self.assertRaisesRegex(qualify.GateError, 'plain-HTTP'):
+            self.tls_gate_case(missing)
+        for value in ({'connections': 1, 'bytes': 0}, {'connections': 0, 'bytes': 1},
+                      {'connections': 1, 'bytes': 1}, {'connections': False, 'bytes': 0}):
+            def nonzero(logs, value=value):
+                (logs / 'qualification-http.json').write_text(json.dumps(value))
+            with self.subTest(value=value), self.assertRaisesRegex(qualify.GateError, 'plain-HTTP'):
+                self.tls_gate_case(nonzero)
+
+        def unreadable(logs):
+            (logs / 'qualification-http.json').write_text('{broken')
+
+        with self.assertRaisesRegex(qualify.GateError, 'plain-HTTP'):
+            self.tls_gate_case(unreadable)
+
+        def no_denial(logs):
+            (logs / 'traffic.jsonl').unlink()
+            (logs / 'denials.jsonl').unlink()
+
+        with self.assertRaisesRegex(qualify.GateError, 'policy-denied'):
+            self.tls_gate_case(no_denial)
+
+        def wrong_kind(logs):
+            (logs / 'traffic.jsonl').write_text(json.dumps({
+                'kind': 'connect', 'outcome': 'denied', 'host': 'qualification.invalid',
+                'port': 8443, 'reason': 'policy-denied'}) + '\n')
+
+        with self.assertRaisesRegex(qualify.GateError, 'policy-denied'):
+            self.tls_gate_case(wrong_kind)
+
+        def denials_only(logs):
+            (logs / 'traffic.jsonl').unlink()
+
+        self.tls_gate_case(denials_only)
+
     def fixture_proxy_function(self, function):
         import ast
         source = (ROOT / 'network/qualification_proxy.py').read_text()
@@ -671,27 +772,32 @@ class QualificationContracts(unittest.TestCase):
 
         class Listener:
             def __init__(self, reply=b'HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'):
-                self.reply, self.sent = reply, []
+                self.reply, self.sent = [reply[i:i + 11] for i in range(0, len(reply), 11)] or [b''], []
             def __enter__(self): return self
             def __exit__(self, *_): return False
             def close(self): pass
             def settimeout(self, _): pass
             def sendall(self, data): self.sent.append(data)
-            def recv(self, _): return self.reply
+            def recv(self, _): return self.reply.pop(0) if self.reply else b''
 
         with patch('socket.create_connection', side_effect=AssertionError('offline probe connected')):
             plain(False)
         listener = Listener()
         with patch('socket.create_connection', return_value=listener) as connection:
             plain(True)
+        self.assertEqual(connection.call_count, 1)
         self.assertEqual(connection.call_args.args[0], ('127.0.0.1', 18080))
         self.assertEqual(listener.sent, [b'GET http://qualification.invalid:8443/ HTTP/1.1\r\n'
                                          b'Host: qualification.invalid:8443\r\nConnection: close\r\n\r\n'])
-        for outcome in ({'return_value': Listener(b'HTTP/1.1 200 OK\r\n\r\n')},
-                        {'side_effect': ConnectionRefusedError()}):
-            with self.subTest(outcome=outcome), self.assertRaises((AssertionError, ConnectionRefusedError)), \
-                    patch('socket.create_connection', **outcome):
+        for reply in (b'HTTP/1.1 200 OK\r\n\r\n', b''):
+            with self.subTest(reply=reply), self.assertRaises(AssertionError), \
+                    patch('socket.create_connection', return_value=Listener(reply)) as connection:
                 plain(True)
+            self.assertEqual(connection.call_count, 1)
+        with self.subTest('refused'), self.assertRaises(ConnectionRefusedError), \
+                patch('socket.create_connection', side_effect=ConnectionRefusedError()) as connection:
+            plain(True)
+        self.assertEqual(connection.call_count, 1)
 
     def test_local_enforcement_revision_makes_older_reports_stale(self):
         self.assertEqual(records.REVISION, 'local-enforcement-v3')

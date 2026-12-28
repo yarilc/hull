@@ -406,6 +406,44 @@ class RequestBodyTests(ForwardHarness):
                          b'a\r\n0123456789\r\n3\r\nabc\r\n0\r\n\r\n')
         self.assertEqual(self.audit.requests[0][1]['outcome'], 'allowed')
 
+    async def test_content_length_and_chunk_size_parsers_are_bounded(self):
+        for value in (b'', b'+4', b'9' * 21, b'9' * 5000):
+            with self.subTest(value_length=len(value)), self.assertRaises(proxy.InvalidRequest):
+                proxy.parse_content_length(value)
+        self.assertEqual(proxy.parse_content_length(b'9' * 20), int('9' * 20))
+        for token in (b'', b'zz', b'f' * 17, b'f' * 1000):
+            with self.subTest(hex_length=len(token)), self.assertRaises(proxy.InvalidRequest):
+                proxy.parse_chunk_size(token)
+        self.assertEqual(proxy.parse_chunk_size(b'f' * 16), 2 ** 64 - 1)
+
+    async def test_oversized_chunk_size_hex_is_refused_without_unhandled_error(self):
+        async def script(reader, writer, data):
+            while b'\r\n\r\n' not in data:
+                part = await reader.read(4096)
+                if not part:
+                    return
+                data.extend(part)
+            index = bytes(data).index(b'\r\n\r\n') + 4
+            self.upstream_heads.append(bytes(data[:index]))
+            body = bytearray(data[index:])
+            while True:
+                part = await reader.read(4096)
+                if not part:
+                    break
+                body.extend(part)
+            self.upstream_bodies.append(bytes(body))
+
+        self.scripts.append(script)
+        request = (b'POST http://llm.lan:11434/upload HTTP/1.1\r\nHost: llm.lan:11434\r\n'
+                   b'Transfer-Encoding: chunked\r\n\r\n' + b'f' * 1000 + b'\r\nbody\r\n0\r\n\r\n')
+        response = await self.exchange(request)
+        self.assertEqual(response, b'')
+        await self.wait_for(lambda: self.audit.requests)
+        entry = self.audit.requests[0][1]
+        self.assertEqual((entry['outcome'], entry['reason']), ('failed', 'invalid-request'))
+        self.assertEqual(self.upstream_bodies, [b''])
+        self.assertEqual(len(self.connections), 1)
+
     async def test_malformed_chunked_body_aborts_with_invalid_request(self):
         async def script(reader, writer, data):
             while True:
@@ -647,6 +685,26 @@ class TrafficRecordTests(ForwardHarness):
             self.assertNotIn(secret, raw)
         denials = Path(self.directory.name) / 'denials.jsonl'
         self.assertFalse(denials.exists() and denials.read_text())
+
+    async def test_oversized_content_length_digits_are_refused_before_any_connection(self):
+        head = self.request_head('POST', 'http://llm.lan:11434/v1', 'llm.lan:11434',
+                                 'Content-Length: ' + '9' * 5000 + '\r\n')
+        self.assertLess(len(head), proxy.MAX_HEADER)
+        response = await self.exchange(head)
+        self.assertTrue(response.startswith(b'HTTP/1.1 400 Bad Request\r\n'), response[:80])
+        self.assertIn(b'Content-Length: 0', response)
+        self.assertIn(b'Connection: close', response)
+        await self.wait_for(lambda: len(self.entries()) == 1)
+        [record] = self.entries()
+        self.assertEqual((record['kind'], record['outcome'], record['host'], record['port'], record['reason']),
+                         ('http', 'denied', '', 0, 'invalid-request'))
+        denials = [json.loads(line) for line in
+                   (Path(self.directory.name) / 'denials.jsonl').read_text().splitlines()]
+        self.assertEqual(len(denials), 1)
+        self.assertEqual((denials[0]['reason'], denials[0]['host'], denials[0]['port']),
+                         ('invalid-request', '', 0))
+        self.assertEqual(self.connections, [])
+        self.assertEqual(self.resolved, [])
 
     async def test_denied_plain_request_record_holds_only_kind_host_port_session_and_reason(self):
         response = await self.exchange(self.request_head('GET', 'http://example.com/secret?token=x',

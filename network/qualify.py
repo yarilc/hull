@@ -271,6 +271,46 @@ class Gate:
                 except (GateError, subprocess.SubprocessError):
                     pass  # The gate's owned cleanup removes it with its own budget.
 
+    def verify_http_evidence(self, logs):
+        """Require zero-byte plain-HTTP peer evidence and its trusted proxy denial record."""
+        evidence = logs / 'qualification-http.json'
+        try:
+            value = json.loads(evidence.read_text())
+        except (OSError, ValueError):
+            raise GateError('plain-HTTP zero-byte peer evidence is missing or unreadable') from None
+        if (not isinstance(value, dict) or type(value.get('connections')) is not int
+                or type(value.get('bytes')) is not int
+                or value['connections'] != 0 or value['bytes'] != 0):
+            raise GateError('plain-HTTP peer evidence is not zero-byte')
+        if not self.http_denial_recorded(logs):
+            raise GateError('plain-HTTP policy-denied traffic record is missing')
+
+    def http_denial_recorded(self, logs):
+        host, port = FIXTURE_DESTINATION['host'], FIXTURE_DESTINATION['port']
+
+        def records(name):
+            try:
+                lines = (logs / name).read_text().splitlines()
+            except OSError:
+                return []
+            result = []
+            for line in lines:
+                try:
+                    value = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(value, dict):
+                    result.append(value)
+            return result
+
+        traffic = logs / 'traffic.jsonl'
+        if traffic.exists():
+            return any(row.get('kind') == 'http' and row.get('outcome', 'denied') == 'denied'
+                       and row.get('reason') == 'policy-denied' and row.get('host') == host
+                       and row.get('port') == port for row in records('traffic.jsonl'))
+        return any(row.get('reason') == 'policy-denied' and row.get('host') == host
+                   and row.get('port') == port for row in records('denials.jsonl'))
+
     def case(self, work, identity, network, addresses, *, isolated, tls=False):
         phase = work / ('tls' if tls else 'isolated' if isolated else 'shared')
         phase.mkdir(mode=0o700)
@@ -374,6 +414,7 @@ class Gate:
                             time.sleep(.02)
                         if len(values) != 2 or values[0] <= 0 or values[1] != 0:
                             raise GateError('TLS mismatch zero-byte evidence missing')
+                        self.verify_http_evidence(logs)
                     evidence = logs / 'qualification-mirror.json'
                     if not evidence.is_file() or json.loads(evidence.read_text()) != [['GET', '/rpm/repodata/repomd.xml', False]]:
                         raise GateError('mirror upstream evidence is missing or contains an unauthorized request')
