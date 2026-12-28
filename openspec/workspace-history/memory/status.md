@@ -464,9 +464,11 @@ Updated: 2026-12-28
   2026-12-26 after the `kit-ref-8` and `admit-bbrelay-toolchain` push, and the
   remaining release record branches, including `record-x86-64-smoke-v020`,
   were deleted on 2026-12-27. Also on 2026-12-27, after hosted CI passed 19/19,
-  the 28 merged local remediation branches were deleted at the user's request:
-  the 18 sibling repositories now hold only `main`, and so does `hull-core`.
-  GitHub's `hull-ref-12^{}` still peels to `48fa126e…`. CI passed at the published
+  the 28 merged local remediation branches were deleted at the user's request,
+  leaving all 19 repositories on `main` once `record-remediation-push-and-ci`
+  merged and was removed (later merged local branches from the 2026-12-27/28
+  `hull-ref-24`, `bbrelay` and `bbrelay-toolchain` cycles remain local until
+  deleted). GitHub's `hull-ref-12^{}` still peels to `48fa126e…`. CI passed at the published
   commits of all eleven kits. The adoption pushes of 2026-12-19 failed at
   "Host unit tests" in five wrappers. On 2026-12-20 the push of the
   `fix-wrapper-image-pin-tests` change passed CI in `hull-core` and all six
