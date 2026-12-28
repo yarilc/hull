@@ -1,18 +1,43 @@
 # Status
 
-Updated: 2026-12-27
+Updated: 2026-12-28
+
+- **`preserve-login-shell-path` merged:** archived (`67873757`) and merged
+  `--no-ff` onto `hull-core` `main` (`10976f14`). It fixes login-shell `PATH`
+  preservation in the runtime image's `/etc/profile` with the build-time check
+  and credential-free/host behavior tests.
+  [Change `preserve-login-shell-path` (2026-12-27)](../../../docs/validation.md#change-preserve-login-shell-path-2026-12-27).
+- **`hull-ref-24` release:** `release-hull-ref-24` verified (`a3f63580`),
+  merged `--no-ff` onto `hull-core` `main` (`f28a6b6e`) and annotated tag
+  `hull-ref-24` created locally (awaiting push).
+  [Tag `hull-ref-24` (2026-12-27)](../../../docs/validation.md#tag-hull-ref-24-2026-12-27).
+- **`adopt-hull-ref-24` in progress:** `hull-amber`, `hull-cobalt`,
+  `hull-jade`, `hull-opal`, `hull-quartz` and `hull-slate` adopted
+  `hull-ref-24` and applied the `/etc/profile` login-shell `PATH` fix
+  (design D3/D4) to their `Containerfile` and `tests/test_image_pins.py`;
+  `hull-jade`'s runtime login-shell build/check on
+  `localhost/hull-jade:latest` passed, family parity is aligned and
+  `tools/update-check.py inventory` is OK; the adoption branches and the
+  `hull-core` parity/memory commit await local merge and push.
 
 - **Family update check and verified pin updates (2026-12-27):** the
-  `update-verified-pins-2026-12-27` unit merged locally with `--no-ff` onto
-  `main` in all five repositories and awaits push: `hull-core` `5c14f912`,
-  `hull-jade` `1ce7550b`, `hull-cobalt` `e927acd0`, `hull-quartz`
-  `0e00701d` and `rust-toolchain` `4e55b58a`. The changes were archived in
-  `hull-core` `c108a273` and `hull-quartz` `416937cf`; the synced
-  `hull-quartz` `container-session` delta drops `PI_TELEMETRY=0`, which Pi
-  `1.7.0` removed. Five pins moved: Codex `0.180.0`, Antigravity CLI `1.6.4`,
-  Pi `1.12.0`, Rust `1.101.0` and the `mirror-validate` AL2023 GUID
-  `1440aede5294` (`2023.12.20261219`). The local branches remain until the
-  operator deletes them. [Family update check (2026-12-27)](../../../docs/validation.md#family-update-check-2026-12-27).
+  `update-verified-pins-2026-12-27` and
+  `sync-memory-after-pin-updates-2026-12-27` main commits were published on
+  2026-12-27 in all five repositories:
+  `hull-core` `2d5520fa` (CI run `52172090407`), `hull-jade` `1ce7550b`
+  (`52172100134`), `hull-cobalt` `e927acd0` (`52172080551`), `hull-quartz`
+  `0e00701d` (`52172118134`) and `rust-toolchain` `4e55b58a` (`52172175698`),
+  all `completed / success` on attempt 1 (5/5). The user deleted branch
+  `update-verified-pins-2026-12-27` across all five repositories;
+  `sync-memory-after-pin-updates-2026-12-27` remains present locally in
+  `hull-core`. The operator built and installed `rust-toolchain` `1.101.0` and
+  ran `--hull-setup` on `hull-core`, `hull-cobalt`, `hull-jade` and
+  `hull-quartz` on macOS. The changes were archived in `hull-core`
+  `c108a273` and `hull-quartz` `416937cf`; the synced `hull-quartz`
+  `container-session` delta drops `PI_TELEMETRY=0`, which Pi `1.7.0` removed.
+  Five pins moved: Codex `0.180.0`, Antigravity CLI `1.6.4`, Pi `1.12.0`,
+  Rust `1.101.0` and the `mirror-validate` AL2023 GUID `1440aede5294`
+  (`2023.12.20261219`). [Family update check (2026-12-27)](../../../docs/validation.md#family-update-check-2026-12-27).
 
 - **Workspace hygiene, audit remediation closure and shared memory sync
   (2026-12-27):** all 19 workspace repositories were verified, archived where
