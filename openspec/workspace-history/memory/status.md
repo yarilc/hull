@@ -2,23 +2,37 @@
 
 Updated: 2026-12-28
 
+- **`bbrelay` `v0.3.0` and `bbrelay-toolchain` `v0.3.0` (2026-12-28):**
+  `bbrelay` `v0.3.0` (`345250ef` -> `c44d50e`, published
+  `2026-12-28T10:57:20Z`) and `bbrelay-toolchain` `v0.3.0` (`57c459eb` ->
+  `8d25d3f`, published `2026-12-28T12:45:41Z`) are published on GitHub with
+  verified assets and SLSA v1 attestations; the `aarch64` (`92567b0f`) and
+  `x86_64` (`95ca81c4`) smoke runs are confirmed at `8d25d3f`, and a live
+  five-role `bbrelay 0.3.0` group confirmed that `codex` as `archiver`
+  completes merge-only `--planned` closure cleanly without blocking.
+  [Publication sync (2026-12-28)](../../../docs/validation.md#publication-sync-for-hull-ref-24-and-bbrelay-030-2026-12-28);
+  `bbrelay/docs/validation.md`; `bbrelay-toolchain/docs/validation.md`.
 - **`preserve-login-shell-path` merged:** archived (`67873757`) and merged
   `--no-ff` onto `hull-core` `main` (`10976f14`). It fixes login-shell `PATH`
   preservation in the runtime image's `/etc/profile` with the build-time check
   and credential-free/host behavior tests.
   [Change `preserve-login-shell-path` (2026-12-27)](../../../docs/validation.md#change-preserve-login-shell-path-2026-12-27).
 - **`hull-ref-24` release:** `release-hull-ref-24` verified (`a3f63580`),
-  merged `--no-ff` onto `hull-core` `main` (`f28a6b6e`) and annotated tag
-  `hull-ref-24` created locally (awaiting push).
-  [Tag `hull-ref-24` (2026-12-27)](../../../docs/validation.md#tag-hull-ref-24-2026-12-27).
-- **`adopt-hull-ref-24` in progress:** `hull-amber`, `hull-cobalt`,
+  merged `--no-ff` onto `hull-core` `main` (`f28a6b6e`); annotated tag
+  `hull-ref-24` (`aac8a909` -> `f28a6b6e`) is published on `origin`
+  (`git ls-remote` matches).
+  [Tag `hull-ref-24` (2026-12-27)](../../../docs/validation.md#tag-hull-ref-24-2026-12-27);
+  [Publication sync (2026-12-28)](../../../docs/validation.md#publication-sync-for-hull-ref-24-and-bbrelay-030-2026-12-28).
+- **`adopt-hull-ref-24` published:** `hull-amber`, `hull-cobalt`,
   `hull-jade`, `hull-opal`, `hull-quartz` and `hull-slate` adopted
   `hull-ref-24` and applied the `/etc/profile` login-shell `PATH` fix
   (design D3/D4) to their `Containerfile` and `tests/test_image_pins.py`;
-  `hull-jade`'s runtime login-shell build/check on
-  `localhost/hull-jade:latest` passed, family parity is aligned and
-  `tools/update-check.py inventory` is OK; the adoption branches and the
-  `hull-core` parity/memory commit await local merge and push.
+  all seven `Merge adopt-hull-ref-24` `main` commits are published on
+  `origin`, hosted CI passed 7/7 on attempt 1, and rebuilt `hull-jade`
+  confirmed live Codex `bbrelay` operation without
+  `allow_login_shell = false`. Family parity is aligned and
+  `tools/update-check.py inventory` is OK.
+  [Publication sync (2026-12-28)](../../../docs/validation.md#publication-sync-for-hull-ref-24-and-bbrelay-030-2026-12-28).
 
 - **Family update check and verified pin updates (2026-12-27):** the
   `update-verified-pins-2026-12-27` and
@@ -45,10 +59,9 @@ Updated: 2026-12-28
   The user pushed all 19 `main` branches on 2026-12-27 (`hull-core` at
   `8cc4c253`); hosted CI passed (`completed` / `success`, 19/19) at every
   published commit, and the 28 merged local remediation branches were deleted
-  at the user's request. The push/CI record update
-  (`record-remediation-push-and-ci`) also remains local on `hull-core`,
-  awaiting push together with the local merges named in the top bullet.
-  `hull-core`:
+  at the user's request; the push/CI record update
+  (`record-remediation-push-and-ci`) merged at `b3d8904f`, was published with
+  `hull-core` `main`, and its branch was deleted. `hull-core`:
   `sync-workspace-hygiene-and-memory` (`af15a243`),
   `align-core-specs-and-docs` (`4a689224`),
   `sync-family-parity-table-and-section` (`53d8de65`), and the closure sync
@@ -433,27 +446,29 @@ Updated: 2026-12-28
   peeling to `adea130e`, the bbrelay privacy baselines); the user pushed the
   tags and the ten `main` branches, and hosted CI passed at each published
   commit. No kit release ships `kit-ref-7` or `kit-ref-8` yet. The eleventh
-  kit, `bbrelay-toolchain`, reached `v0.2.0` on 2026-12-27, pinning
-  `kit-ref-8` (`bbrelay-toolchain` `docs/validation.md`). Records: "Kit
+  kit, `bbrelay-toolchain`, reached `v0.2.0` on 2026-12-27 and `v0.3.0` on
+  2026-12-28, pinning `kit-ref-8` and `bbrelay` `0.3.0`
+  (`bbrelay-toolchain` `docs/validation.md`). Records: "Kit
   reference `kit-ref-7` (2026-12-22)" and "Kit reference `kit-ref-8`
   (2026-12-26)".
 - **Published refs and CI:** GitHub's `kit-ref-7`, `hull-ref-20`, `kit-ref-6`,
   `hull-ref-19` and `hull-ref-18` match their local tags, and so does
   `kit-ref-8` (`aac83f7e`, peeling to `adea130e`), `hull-ref-21` (`cfa98a2`,
   peeling to `ac7cbfe`), `hull-ref-22` (`d77f13a`, peeling to `439f740`),
-  `hull-ref-23` (`f70a698`, peeling to `b9ec8a2`), and `bbrelay-toolchain`
-  `v0.1.0` (`4bbbd9c4`, peeling to `79632f1`) and `v0.2.0` (`e9e34e27`,
-  peeling to `d5a7b45`). Every repository publishes only `main`; the merged
-  local branches were deleted on 2026-12-25 after hosted CI passed at each
-  published commit, 21 merged branches were deleted on 2026-12-26 after the
-  `kit-ref-8` and `admit-bbrelay-toolchain` push, and the remaining release
-  record branches, including `record-x86-64-smoke-v020`, were deleted on
-  2026-12-27. Also on 2026-12-27, after hosted CI passed 19/19, the 28 merged
-  local remediation branches were deleted at the user's request: the 18
-  sibling repositories now hold only `main`, and `hull-core` holds `main`
-  plus the local `record-remediation-push-and-ci` branch until it is pushed.
-  GitHub's
-  `hull-ref-12^{}` still peels to `48fa126e…`. CI passed at the published
+  `hull-ref-23` (`f70a698`, peeling to `b9ec8a2`), `hull-ref-24` (`aac8a909`,
+  peeling to `f28a6b6e`), and `bbrelay-toolchain` `v0.1.0` (`4bbbd9c4`,
+  peeling to `79632f1`), `v0.2.0` (`e9e34e27`, peeling to `d5a7b45`) and
+  `v0.3.0` (`57c459eb`, peeling to `8d25d3f`). Every repository publishes only
+  `main`; the merged local branches were deleted on 2026-12-25 after hosted CI
+  passed at each published commit, 21 merged branches were deleted on
+  2026-12-26 after the `kit-ref-8` and `admit-bbrelay-toolchain` push, and the
+  remaining release record branches, including `record-x86-64-smoke-v020`,
+  were deleted on 2026-12-27. Also on 2026-12-27, after hosted CI passed 19/19,
+  the 28 merged local remediation branches were deleted at the user's request,
+  leaving all 19 repositories on `main` once `record-remediation-push-and-ci`
+  merged and was removed (later merged local branches from the 2026-12-27/28
+  `hull-ref-24`, `bbrelay` and `bbrelay-toolchain` cycles remain local until
+  deleted). GitHub's `hull-ref-12^{}` still peels to `48fa126e…`. CI passed at the published
   commits of all eleven kits. The adoption pushes of 2026-12-19 failed at
   "Host unit tests" in five wrappers. On 2026-12-20 the push of the
   `fix-wrapper-image-pin-tests` change passed CI in `hull-core` and all six

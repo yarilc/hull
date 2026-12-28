@@ -14,11 +14,12 @@ They resolve every pending host follow-up from `hull-ref-19` to the new
 reference ("Open items review (2026-12-22)"). Record them in the new release
 record.
 - **`hull-ref-24` / `preserve-login-shell-path` / `adopt-hull-ref-24` host
-  checks:** operator image rebuilds under maintenance for `hull-core` and all
-  six wrappers; `bash tools/adoption-run.sh <wrapper> hull-ref-23 hull-ref-24`
-  for all six wrappers; and the live `hull-jade` Codex default `/bin/sh -lc`
-  check of `bbrelay --version` and `hull-fetch` without
-  `allow_login_shell=false`.
+  checks:** rebuilt `hull-jade` already confirmed live Codex default
+  `/bin/sh -lc` with `bbrelay` without `allow_login_shell=false`; pending are
+  the explicit `hull-fetch` login-shell check, any remaining wrapper rebuilds
+  on each host, and
+  `bash tools/adoption-run.sh <wrapper> hull-ref-23 hull-ref-24` for all six
+  wrappers.
 - **Pre-existing sibling preview budget:** `hull-core`'s
   `test_render_preview_against_sibling_wrappers` fails on the current
   `hull-quartz` `README.md` preview (166 lines against the 160-line budget;
@@ -103,20 +104,6 @@ record.
 
 ## bbrelay and its kit
 
-- **`bbrelay` archiver contract for `--planned` units:**
-  `bbrelay/share/bbrelay/skills/bbrelay-archiver/SKILL.md` (installed at
-  `.agents/skills/bbrelay-archiver/SKILL.md`) unconditionally requires running
-  `openspec-sync-specs`, `openspec-archive-change` and committing before
-  `git merge --no-ff`, without an exception for `--planned` units that have no
-  active OpenSpec change. `bbrelay/README.md` and `bbrelay/bin/bbrelay`
-  (`archiver_violations`) instead route `--planned` units through `archiver`
-  for a merge-only close, so under a strict harness (Codex as `archiver`)
-  `archiver` reports `blocked` on `--planned` units without OpenSpec changes,
-  requiring manual `bbrelay unit abandon` plus `git merge --no-ff`
-  (discovered during `release-hull-ref-24`, 2026-12-27). Fix candidate for the
-  next `bbrelay` change: clarify `--planned` units with no OpenSpec change in
-  `bbrelay-archiver/SKILL.md` and refresh the skill fingerprints via
-  `tools/fingerprints.py`.
 - **bbrelay and bbrelay-toolchain host follow-ups:** macOS/Windows
   `--hull-toolchain restore`, Windows PowerShell 5.1 / 7
   `tests/build_ps1_tests.ps1` (including the Windows-only UNC case), and the
@@ -132,10 +119,12 @@ record.
   `docs/validation.md`.
 - **Open `bbrelay` Windows and macOS follow-ups:** `actionlint` on
   `bbrelay/.github/workflows/{ci,release}.yml`; a real multi-harness group
-  run covering one unit through a failed round to archive, idle wake-ups per
-  hour of each harness, the 3600 s and 260 s timeout checks, "No permission
-  prompt on the CLI" and "No automatic loading" in Claude Code, Pi and Codex
-  sessions, and "Explicit invocation in Codex" (`$bbrelay-*`); Q2 `bbrelay
+  run covering one unit through a failed round to archive, a live
+  multi-harness check of `bbrelay-leave` (shipped in `bbrelay` `v0.3.0`),
+  idle wake-ups per hour of each harness, the 3600 s and 260 s timeout
+  checks, "No permission prompt on the CLI" and "No automatic loading" in
+  Claude Code, Pi and Codex sessions, and "Explicit invocation in Codex"
+  (`$bbrelay-*`); Q2 `bbrelay
   wait` latency for writes from a process on the macOS host and through WSL
   `/mnt/c`; and the Windows half of "Two hosts, one archive" (`tools/pack.py`
   under Windows Python with `core.autocrlf=true`) (`bbrelay`
@@ -164,6 +153,12 @@ record.
 
 ## Candidate changes
 
+- **`bbrelay` merge-only archiver no-op branch risk (`R1`):** if a
+  repository's unit branch adds no commits beyond its base branch,
+  `git merge --no-ff` creates no merge commit and `archiver_violations`
+  refuses `done` unless base `HEAD` is already a merge commit containing the
+  verified commit (`allow-units-without-openspec-change`,
+  `bbrelay/docs/validation.md`).
 - **ACLI deprecation** (`hull-opal`): the ACLI 1.3.43 help announces that
   Atlassian will deprecate ACLI in favor of the Teamwork Graph CLI (`twg`).
   Read-only check (2026-12-24): Atlassian shipped `twg` GA and introduced a

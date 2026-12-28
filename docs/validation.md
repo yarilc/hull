@@ -1,5 +1,42 @@
 # Validation record
 
+## Publication sync for hull-ref-24 and bbrelay 0.3.0 (2026-12-28)
+
+**Published `hull-ref-24` and adoptions.** The annotated tag `hull-ref-24`
+(`aac8a909` peeling to `f28a6b6e`) is pushed on `origin` (`git ls-remote`
+matches), and all seven `Merge adopt-hull-ref-24` `main` commits are published
+on `origin`; every hosted `ci.yml` run completed `success` on attempt 1
+(7/7):
+
+| Repository | Published `main` | Hosted CI run (`ci.yml`) | Outcome |
+| --- | --- | --- | --- |
+| `hull-core` | `15844beb` | `52250357545` | `completed / success`, attempt 1 |
+| `hull-amber` | `bdf241a8` | `52250333281` | `completed / success`, attempt 1 |
+| `hull-cobalt` | `8faa48eb` | `52250346730` | `completed / success`, attempt 1 |
+| `hull-jade` | `3c91e882` | `52250369305` | `completed / success`, attempt 1 |
+| `hull-opal` | `246f7164` | `52250378972` | `completed / success`, attempt 1 |
+| `hull-quartz` | `f7dc49dc` | `52250390024` | `completed / success`, attempt 1 |
+| `hull-slate` | `61343982` | `52250402482` | `completed / success`, attempt 1 |
+
+On rebuilt `hull-jade`, live operator confirmation showed Codex running
+`bbrelay` natively under its default login shell without
+`allow_login_shell = false`.
+
+**Published `bbrelay` and `bbrelay-toolchain` `v0.3.0`.** `bbrelay` `v0.3.0`
+(annotated tag `345250ef` peeling to `c44d50e`) was published at
+`2026-12-28T10:57:20Z` with CI run `52279973519` and Release run `52279989204`
+`success`; its publication record merged at `b3bc7c6` with CI run `52287725179`
+`completed / success` (`bbrelay/docs/validation.md`). `bbrelay-toolchain`
+`v0.3.0` (annotated tag `57c459eb` peeling to `8d25d3f`) was published at
+`2026-12-28T12:45:41Z` with CI run `52297193933` and Release run `52297673732`
+`success`; `aarch64` smoke confirmed at `92567b0f` with CI run `52287825842`
+and `x86_64` smoke at `95ca81c4` with CI run `52293277395`
+(`bbrelay-toolchain/docs/validation.md`). A live five-role `bbrelay 0.3.0`
+group (`antigravity-cli`, `claude-code`, `opencode`, `pi`, `codex`) confirmed
+that `codex` as `archiver` completes merge-only `--planned` closure cleanly
+without blocking (`record-aarch64-smoke-v030` and
+`record-x86-64-smoke-v030`).
+
 ## Adoption of `hull-ref-24` and parity sync (2026-12-28)
 
 **Maintenance update.** Branch `adopt-hull-ref-24` in `hull-core` from `main`
