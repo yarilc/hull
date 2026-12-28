@@ -794,11 +794,15 @@ async def index_data(reader, response, *, limit=MAX_WHOLE_INDEX, on_large=None):
     task = asyncio.create_task(read_all())
     timer = loop.call_later(INDEX_TIMEOUT, expire)
     try:
-        await task
+        await asyncio.shield(task)
     except asyncio.CancelledError:
         if timed_out:
             raise asyncio.TimeoutError() from None
         task.cancel()
+        try:
+            await task
+        except (asyncio.CancelledError, Exception):
+            pass
         raise
     finally:
         if timer is not None:
@@ -1041,11 +1045,11 @@ class Client:
                                 if large_held and total - last_slice >= (1 << 20):
                                     await asyncio.sleep(0)
                                     last_slice = total
-                            await sink(response_head((200, headers, total, False)))
                             sent = 0
 
-                            async def send_pieces():
+                            async def send_response():
                                 nonlocal sent
+                                await sink(response_head((200, headers, total, False)))
                                 buffer = bytearray()
                                 for piece in pieces():
                                     buffer.extend(piece)
@@ -1059,7 +1063,7 @@ class Client:
                                     await sink(chunk)
                                     sent += len(chunk)
 
-                            await asyncio.wait_for(send_pieces(), BODY_TIMEOUT)
+                            await asyncio.wait_for(send_response(), BODY_TIMEOUT)
                             if sent != total:
                                 raise Rejected('mirror-index-rewrite-mismatch')
                         else:
@@ -1072,8 +1076,12 @@ class Client:
                                 result = rewrite_index(data, response[1], destination)
                                 if len(result) > MAX_INDEX:
                                     raise Rejected('mirror-index-too-large')
-                            await sink(response_head((200, headers, len(result), False)))
-                            await sink(result)
+
+                            async def send_metadata():
+                                await sink(response_head((200, headers, len(result), False)))
+                                await sink(result)
+
+                            await asyncio.wait_for(send_metadata(), BODY_TIMEOUT)
                     finally:
                         if large_held:
                             self.large_index.release()

@@ -103,12 +103,14 @@ def _json_error_is_truncated(text, error):
         return True
     tail = text[error.pos:]
     if error.msg == 'Expecting value':
-        if not tail or any(item.startswith(tail) for item in ('true', 'false', 'null')):
+        if not tail or tail == '-' or any(item.startswith(tail) for item in ('true', 'false', 'null')):
             return True
         if re.fullmatch(r'-?(?:0|[1-9][0-9]*)(?:\.[0-9]*)?(?:[eE][+-]?[0-9]*)?', tail):
             return True
     if error.msg == 'Invalid \\uXXXX escape':
-        return re.fullmatch(r'u[0-9a-fA-F]{0,3}', tail) is not None
+        return re.fullmatch(r'\\?u[0-9a-fA-F]{0,4}', tail) is not None
+    if error.msg == 'Invalid \\escape':
+        return tail == '\\'
     return False
 
 
@@ -141,7 +143,7 @@ def value_at(data, position):
             window = min(MAX_MEMBER, window * 2)
             continue
         consumed = len(text[:end_chars].encode('utf-8'))
-        if consumed < end:
+        if position + consumed < end:
             following = data[position + consumed]
             if following in (32, 9, 10, 13, 44, 58, 125, 93):
                 return value, position + consumed

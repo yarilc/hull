@@ -441,6 +441,62 @@ class NpmMetadataTests(unittest.TestCase):
             self.assertEqual(mirror_metadata.npm(data, npm_link), legacy_npm(data, npm_link))
             self.assertEqual(json.loads(mirror_metadata.npm(data, npm_link))['n'], 1234567890123456789012345)
 
+    def test_truncated_values_raise_value_error_not_index_error(self):
+        cases = [
+            b'{"a":123',
+            b'{"versions":{"1.0.0":123',
+            b'{"versions":{},"pad":"' + b'x' * 64 + b'","a":123',
+        ]
+        for data in cases:
+            with self.subTest(data=data[:32]):
+                with self.assertRaises(ValueError) as caught:
+                    mirror_metadata.npm(data, npm_link)
+                self.assertNotIsInstance(caught.exception, (IndexError, mirror_metadata.IndexTooLarge))
+                with self.assertRaisesRegex(Rejected, '^invalid-mirror-index$'):
+                    rewrite_index(data, {'content-type': 'application/json'}, NPM_DESTINATION)
+        valid = b'{"versions":{},"pad":"' + b'x' * 64 + b'","a":123,"b":true}'
+        with patch.object(mirror_metadata, 'WINDOW', 3):
+            self.assertEqual(mirror_metadata.npm(valid, npm_link), legacy_npm(valid, npm_link))
+
+    def test_window_sweep_across_all_tokens(self):
+        escapes = (b'\\u0061\\uD83D\\uDE00\\"\\\\\\/\\b\\f\\n\\r\\t'
+                   + 'é€😀'.encode('utf-8'))
+        data = (
+            b'{"name":"demo","escapes":"' + escapes + b'",'
+            b'"ratio":1.25e+10,"small":-2E-3,"yes":true,"no":false,"none":null,'
+            b'"versions":{"1.0.0":{"name":"demo","version":"1.0.0","note":"' + escapes + b'",'
+            b'"dist":{"tarball":"' + self.APPROVED.encode() + b'","integrity":"sha512-x"}},'
+            b'"2.0.0":{"dist":{"tarball":"https://other.test/2.tgz"}}}}'
+        )
+        expected = legacy_npm(data, npm_link)
+        for window in range(1, len(data) + 2):
+            with self.subTest(window=window), patch.object(mirror_metadata, 'WINDOW', window):
+                self.assertEqual(mirror_metadata.npm(data, npm_link), expected)
+        real = mirror_metadata.WINDOW
+        probe = b'xx"' + b'a' * (real - 7) + b'\\u0061",'
+        value, end = mirror_metadata.value_at(probe, 2)
+        self.assertEqual(value, 'a' * (real - 6))
+        self.assertEqual(end, len(probe) - 1)
+        repeated = escapes * 600
+        long_data = b'{"padding":"' + repeated + b'","versions":{}}'
+        long_expected = legacy_npm(long_data, npm_link)
+        for window in range(real - 12, real + 3):
+            with self.subTest(real_window=window), patch.object(mirror_metadata, 'WINDOW', window):
+                self.assertEqual(mirror_metadata.npm(long_data, npm_link), long_expected)
+
+    def test_invalid_unicode_escapes_stay_invalid_at_every_window(self):
+        for data in (b'{"versions":{},"x":"\\uZZZZ"}',
+                     b'{"versions":{},"x":"\\u12"}',
+                     b'{"versions":{},"x":"\\u12'):
+            for window in (1, 2, 3, 4, 5, 6, 7, 11, mirror_metadata.WINDOW):
+                with self.subTest(data=data, window=window):
+                    with patch.object(mirror_metadata, 'WINDOW', window):
+                        with self.assertRaises(ValueError) as caught:
+                            mirror_metadata.npm(data, npm_link)
+                        self.assertNotIsInstance(caught.exception, mirror_metadata.IndexTooLarge)
+                        with self.assertRaisesRegex(Rejected, '^invalid-mirror-index$'):
+                            rewrite_index(data, {'content-type': 'application/json'}, NPM_DESTINATION)
+
     def test_heap_and_hash_match_legacy(self):
         description = ('café 日本語 😀 ' * 50) + ('a' * 7600)
         versions = {}
@@ -857,6 +913,71 @@ class LargeIndexTests(unittest.IsolatedAsyncioTestCase):
                 await holder
             self.assertFalse(client.large_index.locked())
             self.assertEqual(client.rewrite_limit._value, mirror.MAX_CONCURRENT_REWRITES)
+
+    async def test_index_data_cancellation_waits_for_on_large_cleanup(self):
+        body = self.packument(count=1, description='x' * 200)
+        entered = asyncio.Event()
+        cleaned = asyncio.Event()
+
+        async def on_large():
+            entered.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                await asyncio.sleep(0.01)
+                cleaned.set()
+                raise RuntimeError('cleanup failure')
+
+        with patch.object(mirror, 'SMALL_INDEX', 16), patch.object(mirror, 'MAX_INDEX', 1 << 20):
+            task = asyncio.create_task(index_data(
+                self.reader_bytes(body),
+                (200, {'content-type': 'application/json'}, len(body), False),
+                limit=1 << 20, on_large=on_large))
+            await asyncio.wait_for(entered.wait(), 2)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        self.assertTrue(cleaned.is_set())
+
+    async def test_stalled_sink_times_out_for_npm_and_pypi(self):
+        pypi_profiles = {'python': profile(PROFILES['rocky'] | {'name': 'python', 'upstreams': [{
+            'id': 'index', 'ecosystem': 'pypi', 'base_url': 'https://repo.test/',
+            'artifact_bases': [{'base_url': 'https://files.test/packages/'}],
+        }]})}
+        pypi_destination = route('/mirror/python/index/simple/demo/', pypi_profiles)
+        cases = [
+            ('npm', route('/mirror/javascript/index/demo', JAVASCRIPT_PROFILES),
+             self.packument(count=3, description='x' * 200), {'content-type': 'application/json'}),
+            ('pypi', pypi_destination,
+             b'<a href="https://files.test/packages/demo-1.0.0-py3-none-any.whl">demo</a>',
+             {'content-type': 'text/html'}),
+        ]
+        for ecosystem, destination, body, headers in cases:
+            for stall_on in ('header', 'body'):
+                with self.subTest(ecosystem=ecosystem, stall_on=stall_on):
+                    client = Client()
+                    client.fetch = self.value_fetch(body, headers)
+                    calls = 0
+                    stalled_at = 1 if stall_on == 'header' else 2
+
+                    async def stalled_sink(chunk):
+                        nonlocal calls
+                        calls += 1
+                        self.assertTrue(client.large_index.locked())
+                        if calls == stalled_at:
+                            await asyncio.Event().wait()
+
+                    with patch.object(mirror, 'SMALL_INDEX', 16), \
+                            patch.object(mirror, 'MAX_INDEX', 1 << 20), \
+                            patch.object(mirror, 'BODY_TIMEOUT', 0.05):
+                        started = time.monotonic()
+                        with self.assertRaises(asyncio.TimeoutError):
+                            await asyncio.wait_for(
+                                client.transfer(Request('GET', '', {}), destination, stalled_sink), 1.0)
+                        elapsed = time.monotonic() - started
+                    self.assertLess(elapsed, 0.5)
+                    self.assertFalse(client.large_index.locked())
+                    self.assertEqual(client.rewrite_limit._value, mirror.MAX_CONCURRENT_REWRITES)
 
     async def test_small_pypi_result_over_small_index_takes_lock_before_send(self):
         pypi = {'python': profile(PROFILES['rocky'] | {'name': 'python', 'upstreams': [{

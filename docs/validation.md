@@ -199,6 +199,66 @@ shared the session engine.
   change, merge the branch into `main`, and update the shared memory through
   a `hull-core` commit.
 
+### Verification fixes (round 2, 2026-12-28)
+
+Verification of `8dd6390` found three critical defects; all were fixed on
+branch `support-large-mirror-indexes` in the following commit, with
+regression tests covering each one.
+
+**Fixes.**
+- `network/mirror_metadata.py`: `value_at()` now tests
+  `position + consumed < end`, so truncated values at EOF raise `ValueError`
+  instead of reading past `data` and raising `IndexError`. Tests cover
+  `b'{"a":123'`, `b'{"versions":{"1.0.0":123'`, a padded EOF value and a
+  value ending on a patched window boundary with `position > 0`.
+- `_json_error_is_truncated()` now recognizes valid `\uXXXX` and surrogate
+  pair escapes split at `WINDOW` (including `\`- or `u`-positioned errors
+  and a complete four-hex-digit escape before the closing quote), partial
+  number and literal tokens at the end, and the single-backslash escape
+  prefix, while still rejecting invalid `\uZZZZ` and `\u12` escapes as
+  `invalid-mirror-index` rather than `IndexTooLarge`. A regression sweeps
+  `WINDOW` across every boundary of a mixed document and across
+  `WINDOW - 12` to `WINDOW + 2` at the real window size, comparing bytes to
+  `legacy_npm()`; another checks the reported `value_at()` reproducer.
+- `network/mirror.py`: npm `response_head` and body `sink()` calls run in
+  one `BODY_TIMEOUT`-bounded coroutine, and PyPI/Cargo `response_head` and
+  body `sink()` calls run in one `BODY_TIMEOUT`-bounded coroutine.
+  `index_data()` awaits a shielded read task, cancels and awaits it on caller
+  cancellation (suppressing `CancelledError` and cleanup exceptions) before
+  re-raising `CancelledError`. Regression tests stall header and body sinks
+  for npm and PyPI with the large-index lock held, verify timeout and clean
+  release of `large_index` and `rewrite_limit`, and verify cancellation waits
+  for `on_large()` cleanup.
+- `tests/test_dependency_mirror.py`: five regression tests added (truncated
+  EOF values, full window sweep, invalid unicode escapes at every window,
+  cancellation cleanup, stalled sinks).
+
+**Round-2 runs.**
+- Red before the fixes: the five new test methods ran in 3.218 s with three
+  failures and twelve subtest errors (the `IndexError`, window sweep, cleanup
+  and stalled-sink cases); after the fixes the same five tests passed in
+  0.326 s.
+- `tests.test_dependency_mirror`: host 74 tests in 2.815 s `OK (skipped=1)`;
+  `localhost/docgen:1.1.0` 74 tests in 1.773 s `OK (skipped=1)`.
+- Python 3.9.25: Rocky Linux 9 `459155a169a0` 64 host-runnable tests in
+  1.636 s `OK`; `localhost/al2023-systemd:1.1.0` 64 tests in 1.373 s
+  `OK (skipped=8)`; `py_compile` of `network/mirror.py`,
+  `network/mirror_metadata.py` and `tests/test_dependency_mirror.py` exit 0
+  in both images.
+- `python3 -B tools/parallel_tests.py test_dependency_mirror
+  test_network_policy test_mux test_mirror_profiles test_render_docs
+  test_propagate test_alignment test_privacy`: host 308 tests in 65.707 s
+  `FAILED (failures=1, skipped=1)`, the single failure being the pre-existing
+  `hull-quartz` README preview budget (`166 not less than or equal to 160`);
+  `localhost/docgen:1.1.0` 308 tests in 22.269 s `OK (skipped=3)`.
+- Static checks: `python3 -I tools/render_docs.py --check`,
+  `python3 -I tools/parity.py check` (all five aligned),
+  `python3 -I tools/legacy-names.py .`,
+  `openspec validate support-large-mirror-indexes --strict` and
+  `git diff --check main` exited 0; the Markdown link/anchor and table check
+  over the changed lines passed with 0 problems; `privacy.py staged` before
+  the commit and `privacy.py check --ref HEAD` after it exited 0.
+
 ## Publication and live host sync: hull-jade no-daemon and bbrelay-leave (2026-12-28)
 
 **Published CI on the record pushes.** Every hosted `ci.yml` run below
