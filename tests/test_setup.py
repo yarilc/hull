@@ -2587,6 +2587,7 @@ printf 'APP_TTY=%s ARGS=%s\\n' "$terminal" "$*"
         for args, expected_args in (
             (['--hull-toolchain', 'list'], '--hull-toolchain list'),
             (['--hull-cache', 'list'], '--hull-cache list'),
+            (['--hull-local', 'list'], '--hull-local list'),
             (['--hull-netlog'], '--hull-netlog'),
             (['--version'], '--hull-git-worktree --version'),
         ):
@@ -3095,6 +3096,8 @@ exec python3 -c 'import os,signal; print(os.getpid(),flush=True); signal.pause()
             host_root / 'shared',
             host_root / 'shared' / 'mirrors',
             host_root / 'shared' / 'toolchains',
+            host_root / 'shared' / 'acl',
+            host_root / 'shared' / 'local',
             host_root / 'other-wrapper' / 'config',
         )
         for bad_config in forbidden_configs:
@@ -3117,6 +3120,12 @@ exec python3 -c 'import os,signal; print(os.getpid(),flush=True); signal.pause()
             '/mnt/c/Users/me/.config/hull', is_shared_dir=True))
         self.assertFalse(common.allowed_host_sandbox_mount(
             '/mnt/C/Users/me/.config/hull/shared/ACL',
+            '/mnt/c/Users/me/.config/hull', is_shared_dir=True))
+        self.assertFalse(common.allowed_host_sandbox_mount(
+            '/mnt/C/Users/me/.config/hull/shared/Local',
+            '/mnt/c/Users/me/.config/hull', is_shared_dir=True))
+        self.assertFalse(common.allowed_host_sandbox_mount(
+            '/mnt/c/Users/me/.config/hull/shared/local/endpoints.json',
             '/mnt/c/Users/me/.config/hull', is_shared_dir=True))
         self.assertFalse(common.allowed_host_sandbox_mount(
             '/mnt/C/Users/me/.config/hull/shared/.Agents',

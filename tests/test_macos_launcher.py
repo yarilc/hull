@@ -249,7 +249,10 @@ class MacOSLauncherTests(unittest.TestCase):
         project = self.base / 'shared project' / 'repo'
         for args in (('--hull-mirror', 'list'), ('--hull-toolchain', 'check', str(home / 'recipes/state.json')), ('--hull-acl', 'add', 'github.com/octo-org/docs-site'),
                      ('--hull-acl', 'add', '--tunnel', 'github.com'),
-                     ('--hull-acl', 'remove', '4985b2a3'), ('--hull-netlog', '--follow'),
+                     ('--hull-acl', 'remove', '4985b2a3'),
+                     ('--hull-local', 'add', 'http://192.168.1.50:11434'),
+                     ('--hull-local', 'list'), ('--hull-local', 'remove', '1a2b3c4d'),
+                     ('--hull-netlog', '--follow'),
                      ('--hull-netlog', '--session', '2', '--json'), ('--hull-netlog', '--denied', '--json'),
                      ('--hull-cache', 'list', '--json'),
                      ('--hull-cache', 'prune', '--project', '--dry-run')):
@@ -319,8 +322,8 @@ class MacOSLauncherTests(unittest.TestCase):
         release = self.installed_copy()
         for root in (ROOT, release):
             for topic, command in (('toolchain', '--hull-toolchain'), ('mirror', '--hull-mirror'),
-                                   ('acl', '--hull-acl'), ('netlog', '--hull-netlog'),
-                                   ('cache', '--hull-cache')):
+                                   ('acl', '--hull-acl'), ('local', '--hull-local'),
+                                   ('netlog', '--hull-netlog'), ('cache', '--hull-cache')):
                 for form in ('help', '--help'):
                     with self.subTest(root=root, command=command, form=form):
                         status, text = self.help_main([command, form], root)
@@ -755,6 +758,7 @@ class MacOSLauncherTests(unittest.TestCase):
         self.assertEqual(execve.call_args.args[2]['WRAPPER_HOST_SANDBOX_DIR'], str(host_root.resolve()))
         # Control files and sibling wrappers under host_root are rejected by guest.consume().
         for bad_cfg in (host_root, host_root / 'shared' / 'mirrors', host_root / 'shared' / 'acl',
+                        host_root / 'shared' / 'local', host_root / 'shared' / 'Local',
                         host_root / 'shared' / '.agents', host_root / 'other-wrapper' / 'config',
                         host_root / PROFILE.name / 'preferences.json'):
             (project / ('.hull-macos-share-' + 'c' * 32)).write_bytes(b'hull-macos-share\n')

@@ -108,6 +108,7 @@ core_arguments() {
             --hull-toolchain) print_help toolchain; exit 0 ;;
             --hull-mirror) print_help mirror; exit 0 ;;
             --hull-acl) print_help acl; exit 0 ;;
+            --hull-local) print_help local; exit 0 ;;
             --hull-netlog) print_help netlog; exit 0 ;;
             --hull-cache) print_help cache; exit 0 ;;
         esac
@@ -136,6 +137,11 @@ core_arguments() {
         [[ "${2:-}" != snapshot && "${2:-}" != count ]] || die 'use --hull-acl add, list, or remove'
         command -v python3 >/dev/null || die 'host Python 3 is required for project ACLs'
         exec python3 -I "$wrapper_dir/setup/acl.py" "${@:2}"
+    fi
+    if [[ "${1:-}" == --hull-local ]]; then
+        [[ "${2:-}" != snapshot && "${2:-}" != count ]] || die 'use --hull-local add, list, remove, or help'
+        command -v python3 >/dev/null || die 'host Python 3 is required for local endpoints'
+        exec python3 -I "$wrapper_dir/setup/local.py" "${@:2}"
     fi
     if [[ "${1:-}" == --hull-netlog ]]; then
         command -v python3 >/dev/null || die 'host Python 3 is required for the traffic log'
@@ -173,6 +179,7 @@ core_arguments() {
             --hull-toolchain) die '--hull-toolchain must be the first argument' ;;
             --hull-mirror) die '--hull-mirror must be the first argument' ;;
             --hull-acl) die '--hull-acl must be the first argument' ;;
+            --hull-local) die '--hull-local must be the first argument' ;;
             --hull-netlog) die '--hull-netlog must be the first argument' ;;
             --hull-cache) die '--hull-cache must be the first argument' ;;
             *) args+=("$arg") ;;
@@ -2642,6 +2649,25 @@ core_engine_start() {
     container_args+=(--network "container:$engine_id" --volume "$session_dir/hosts:/etc/hosts:ro")
 }
 
+# An offline session never uses operator-declared local endpoints; one notice names
+# how many are stored and the modes that enable them. A store that cannot be
+# read only warns here: offline sessions never use it.
+core_inactive_local_notice() {
+    local local_writable=(--writable "$workspace_mount") core_path local_count local_verb
+    for core_path in "${writable_state[@]}"; do
+        local_writable+=(--writable "$core_path")
+    done
+    if ! local_count=$(python3 -I "$script_dir/setup/local.py" count "${local_writable[@]}"); then
+        printf '%s: warning: local endpoints could not be checked; they are inactive in offline mode\n' "$AGENT_NAME" >&2
+        return 0
+    fi
+    [[ "$local_count" =~ ^[0-9]+$ ]] || return 0
+    ((local_count == 0)) && return 0
+    local_verb=$( ((local_count == 1)) && printf 'is' || printf 'are')
+    printf '%s: notice: %s local endpoint%s %s inactive in offline mode; set %s_NETWORK=mirror or provider to enable them\n' \
+        "$AGENT_NAME" "$local_count" "$( ((local_count == 1)) && printf '' || printf 's')" "$local_verb" "$P" >&2
+}
+
 # An offline session has no external channel, so project ACLs stay inactive;
 # one notice names how many and the mode that enables them. A store that
 # cannot be read only warns here: offline sessions never use it.
@@ -2697,6 +2723,7 @@ core_create_start() {
     printf '%s: network mode=%s\n' "$AGENT_NAME" "$network_mode" >&2
     if [[ "$network_mode" == offline ]] && ((qualification_probe == 0)); then
         core_inactive_acl_notice
+        core_inactive_local_notice
     fi
     if [[ "$network_mode" != unrestricted ]] && ((qualification_probe == 0)); then
         # A session with a container engine also needs the engine's qualification.
@@ -2729,6 +2756,10 @@ core_create_start() {
             # the mirror profiles; later --hull-acl changes reach the next launch.
             python3 -I "$script_dir/setup/acl.py" snapshot --project "$workspace" "${mirror_selection[@]:2}" \
                 >"$session_dir/acl.json"
+            # Local endpoints are global and independent of the mirror snapshot;
+            # every egress launch takes a validated snapshot, announced on stderr.
+            python3 -I "$script_dir/setup/local.py" snapshot "${mirror_selection[@]:2}" \
+                >"$session_dir/local.json"
             # The traffic log of a running session is found through a private
             # pointer; shutdown retains the log even when the pointer failed.
             netlog_enabled=1

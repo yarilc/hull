@@ -1,0 +1,52 @@
+Usage: <wrapper> --hull-local add <http|https>://<host>:<port> | list | remove <id> | help
+
+Manage operator-declared local or LAN HTTP and HTTPS endpoints, shared by every
+project and wrapper on this machine. Must be the first argument; the command
+runs on the host and starts no session. Endpoints are active in mirror and
+provider sessions only; offline mode prints a notice that they are inactive,
+and unrestricted mode does not use them.
+
+Endpoint forms:
+  http://<host>:<port>    plain HTTP to one exact local or LAN service
+  https://<host>:<port>   HTTPS tunnel with TLS kept end to end
+
+The host is an ASCII DNS name of at least two labels (for example
+host.containers.internal), a canonical IPv4 literal, or a bracketed IPv6
+literal without a zone. The port is required, from 1 to 65535. No userinfo,
+wildcard, CIDR, path other than /, query or fragment is accepted. localhost and
+names under .localhost are refused. One host and port carries one scheme.
+
+Local address class:
+  Endpoints reach only 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16,
+  100.64.0.0/10, 169.254.0.0/16 and fc00::/7. Cloud metadata (169.254.169.254,
+  169.254.170.2, 169.254.170.23, 100.100.100.200, fd00:ec2::254, fd00:ec2::23),
+  loopback, unspecified, multicast, reserved, IPv4-mapped, IPv6 link-local and
+  public addresses are refused. The class is checked when an address is added and
+  again after the proxy's trusted DNS resolution.
+
+Store: ${XDG_DATA_HOME:-~/.local/share}/hull-local on Linux, or
+  ~/.config/hull/shared/local/ on Podman Machine hosts (macOS and Windows).
+  Private files (0600 in 0700 directories), never mounted writable into a
+  session, and at most 64 endpoints. Changes reach only later launches.
+
+Risk disclosure:
+  A local endpoint is a two-way channel to everything the service on that host
+  and port serves, from every project and wrapper on this machine.
+  Plain http:// traffic is unencrypted and is not inspected beyond its request
+  head.
+  For https://, a private or self-signed certificate must be trusted through
+  {{ENV_PREFIX}}_TRUST_HOST_CA; certificate verification is never skipped.
+
+Commands:
+  add <http|https>://<host>:<port>  validate and store one endpoint; refuses duplicates
+  list                              list stored endpoints with their IDs and schemes
+  remove <id>                       remove one endpoint by its 8-character ID
+  help                              show this help
+
+Examples:
+  <wrapper> --hull-local add http://192.168.1.50:11434
+  <wrapper> --hull-local add https://host.containers.internal:8443
+  <wrapper> --hull-local list
+  <wrapper> --hull-local remove 1a2b3c4d
+
+See docs/mirrors.md for local endpoints and project ACLs.

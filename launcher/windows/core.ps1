@@ -213,6 +213,7 @@ $helpTopics = @{
     '--hull-toolchain' = 'toolchain'
     '--hull-mirror' = 'mirror'
     '--hull-acl' = 'acl'
+    '--hull-local' = 'local'
     '--hull-netlog' = 'netlog'
     '--hull-cache' = 'cache'
 }

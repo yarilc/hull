@@ -161,7 +161,7 @@ class RenderDocsTests(unittest.TestCase):
             code, _, err = run_quiet(self.tool, ['--target', str(copy), '--templates', str(copy)])
             self.assertEqual(0, code, err)
             topics = sorted(path.name for path in (copy / 'help').iterdir())
-            self.assertEqual(['acl.txt', 'cache.txt', 'main.txt', 'mirror.txt', 'netlog.txt', 'toolchain.txt'], topics)
+            self.assertEqual(['acl.txt', 'cache.txt', 'local.txt', 'main.txt', 'mirror.txt', 'netlog.txt', 'toolchain.txt'], topics)
             for name in topics:
                 text = (copy / 'help' / name).read_text(encoding='ascii')
                 self.assertNotIn('Generated', text)
@@ -241,6 +241,9 @@ class RenderDocsTests(unittest.TestCase):
                        'docs/mirrors.md', '.hull-mirrors.json'),
             'acl': (('add <rule>', 'list', 'remove <id>', 'help', 'https://<host>[:<port>]/<prefix>',
                      'github.com/<owner>/<repo>', 'hull-fetch'), 'docs/mirrors.md', 'hull-acl'),
+            'local': (('add <http|https>://<host>:<port>', 'list', 'remove <id>', 'help', 'TRUST_HOST_CA',
+                       '192.168.1.50:11434', '10.0.0.0/8', 'fd00:ec2::254', 'host.containers.internal'),
+                      'docs/mirrors.md', 'Examples:'),
             'netlog': (('--follow', '--session <n>', '--json', 'help'), 'docs/mirrors.md', 'Examples:'),
             'cache': (('list [--json]', 'prune <targets...>', '--project', '--all-projects', '--orphaned',
                        '--mirror', '--scratch', '--netlog', '--all', '--older-than <days>', '--dry-run',
@@ -259,7 +262,7 @@ class RenderDocsTests(unittest.TestCase):
                 self.assertIn(f'details: --hull-{topic} help', main)
         # Subcommands and options named in the module usage lines are documented.
         for module, topic in (('toolchains', 'toolchain'), ('mirrors', 'mirror'), ('acl', 'acl'),
-                              ('netlog', 'netlog'), ('cache', 'cache')):
+                              ('local', 'local'), ('netlog', 'netlog'), ('cache', 'cache')):
             usage = re.search(r"^USAGE = '([^']*)'", (ROOT / f'setup/{module}.py').read_text(), re.M).group(1)
             text = (ROOT / f'help/{topic}.txt').read_text(encoding='ascii')
             for word in re.findall(r'(?<![<\w-])(?:--)?[a-z][a-z-]*(?![\w>-])', usage.split('--hull-' + topic, 1)[1]):

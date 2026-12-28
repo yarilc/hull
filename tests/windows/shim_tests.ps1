@@ -256,7 +256,7 @@ function Build-Checkout([string]$Root, [string]$Fixture) {
     }
     # The rendered help files of the checkout, with a marker per topic.
     [void](New-Item -ItemType Directory -Force -Path (Join-Path $Root 'help'))
-    foreach ($topic in @('main', 'toolchain', 'mirror', 'acl', 'netlog', 'cache')) {
+    foreach ($topic in @('main', 'toolchain', 'mirror', 'acl', 'local', 'netlog', 'cache')) {
         [IO.File]::WriteAllText((Join-Path $Root ('help/' + $topic + '.txt')), ('HELP-' + $topic.ToUpperInvariant() + "`nsecond line`n"))
     }
     return (Join-Path $Root ($fixtureProfile.name + '.ps1'))
@@ -428,7 +428,7 @@ function Initialize-Case {
 
 # Installer helpers: the payload of the synthetic checkout and the installed copy.
 $Payload = @($agentProfile.wrapper, 'VERSION', 'launcher/core.sh', 'agent/launcher.sh', 'launcher/windows/enter.sh', 'agent/profile.json',
-    'help/main.txt', 'help/toolchain.txt', 'help/mirror.txt', 'help/acl.txt', 'help/netlog.txt', 'help/cache.txt')
+    'help/main.txt', 'help/toolchain.txt', 'help/mirror.txt', 'help/acl.txt', 'help/local.txt', 'help/netlog.txt', 'help/cache.txt')
 function Get-Target { return (Join-Path (Join-Path $env:LOCALAPPDATA 'Programs') $Name) }
 function Invoke-Install([string]$InputText = "`n") {
     $env:FAKE_WSL_MANIFEST = $Payload -join ' '
@@ -594,7 +594,10 @@ try {
     Test-Case 'Arguments reach the session unchanged / Host data commands' {
         foreach ($arguments in @(@('--hull-mirror', 'list'), @('--hull-acl', 'add', 'github.com/octo-org/docs-site'),
                 @('--hull-acl', 'add', '--tunnel', 'github.com'),
-                @('--hull-acl', 'remove', '4985b2a3'), @('--hull-netlog', '--follow'),
+                @('--hull-acl', 'remove', '4985b2a3'),
+                @('--hull-local', 'add', 'http://192.168.1.50:11434'),
+                @('--hull-local', 'list'), @('--hull-local', 'remove', '1a2b3c4d'),
+                @('--hull-netlog', '--follow'),
                 @('--hull-netlog', '--session', '2', '--json'), @('--hull-netlog', '--denied', '--json'),
                 @('--hull-cache', 'list', '--json'),
                 @('--hull-cache', 'prune', '--project', '--dry-run'))) {
@@ -784,7 +787,7 @@ try {
     }
     Test-Case 'Windows entry help / Management command help is local' {
         Write-FakeMachineState 'hull' '' 'podman-hull' ''
-        foreach ($topic in @('toolchain', 'mirror', 'acl', 'netlog', 'cache')) {
+        foreach ($topic in @('toolchain', 'mirror', 'acl', 'local', 'netlog', 'cache')) {
             foreach ($form in @('help', '--help')) {
                 $r = Invoke-Entry { & $Core -EntryDirectory $WinEntry -Arguments @(('--hull-' + $topic), $form) }
                 Assert-Equal 0 $r.Code ($topic + ' ' + $form + ' status')
@@ -793,6 +796,12 @@ try {
                 Assert-Equal 0 (@($r.PodmanCalls)).Count 'topic help runs no podman.exe'
             }
         }
+        Write-FakeMachineState '' '' '' ''
+        $r = Invoke-Entry { & $Core -EntryDirectory $WinEntry -Arguments @('--hull-local', 'help') }
+        Assert-Equal 0 $r.Code 'local help with absent machine status'
+        Assert-Text 'HELP-LOCAL' $r.Out 'local help with absent machine'
+        Assert-Equal 0 (@($r.Calls)).Count 'absent machine local help runs no wsl.exe'
+        Assert-Equal 0 (@($r.PodmanCalls)).Count 'absent machine local help runs no podman.exe'
         $env:PATH = $script:NoPodmanPath
         $r = Invoke-Entry { & $Core -EntryDirectory $WinEntry -Arguments @('--hull-toolchain', 'help') }
         Assert-Equal 0 $r.Code 'status without podman.exe'
