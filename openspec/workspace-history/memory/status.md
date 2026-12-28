@@ -2,6 +2,18 @@
 
 Updated: 2026-12-28
 
+- **`hull-jade` `disable-codex-daemon-in-all-modes` (2026-12-28):**
+  archived (`85dda88`) and merged `--no-ff` onto `hull-jade` `main`
+  (`eacbd35f`, CI run `52318773668` `completed / success`, 12/12 steps); it
+  passes protected `--no-daemon` in every Codex mode (including
+  `unrestricted`) while keeping Codex's native sandbox active in
+  `unrestricted`, with no image rebuild. The operator refreshed via
+  `--hull-setup` on Apple Silicon macOS, removed the three leftover
+  `CODEX_HOME` daemon directories (`app-server-daemon`,
+  `packages/app-server-daemon`, `app-server-control`), and confirmed a
+  warning-free `unrestricted` session live as `bbrelay` `archiver`.
+  [Publication and live host sync (2026-12-28)](../../../docs/validation.md#publication-and-live-host-sync-hull-jade-no-daemon-and-bbrelay-leave-2026-12-28);
+  `hull-jade/docs/validation.md`.
 - **`bbrelay` `v0.3.0` and `bbrelay-toolchain` `v0.3.0` (2026-12-28):**
   `bbrelay` `v0.3.0` (`345250ef` -> `c44d50e`, published
   `2026-12-28T10:57:20Z`) and `bbrelay-toolchain` `v0.3.0` (`57c459eb` ->
@@ -9,7 +21,11 @@ Updated: 2026-12-28
   verified assets and SLSA v1 attestations; the `aarch64` (`92567b0f`) and
   `x86_64` (`95ca81c4`) smoke runs are confirmed at `8d25d3f`, and a live
   five-role `bbrelay 0.3.0` group confirmed that `codex` as `archiver`
-  completes merge-only `--planned` closure cleanly without blocking.
+  completes merge-only `--planned` closure cleanly without blocking. The
+  publication-record pushes passed hosted CI (`bbrelay-toolchain` `a2279562`
+  run `52301879976`, `hull-core` `29413dba` run `52302042465`), and a live
+  `5/5` multi-harness verification of `bbrelay-leave` passed across
+  `hull-amber`, `hull-slate`, `hull-quartz`, `hull-jade` and `hull-cobalt`.
   [Publication sync (2026-12-28)](../../../docs/validation.md#publication-sync-for-hull-ref-24-and-bbrelay-030-2026-12-28);
   `bbrelay/docs/validation.md`; `bbrelay-toolchain/docs/validation.md`.
 - **`preserve-login-shell-path` merged:** archived (`67873757`) and merged
@@ -465,11 +481,13 @@ Updated: 2026-12-28
   remaining release record branches, including `record-x86-64-smoke-v020`,
   were deleted on 2026-12-27. Also on 2026-12-27, after hosted CI passed 19/19,
   the 28 merged local remediation branches were deleted at the user's request,
-  leaving all 19 repositories on `main` once `record-remediation-push-and-ci`
-  merged and was removed (later merged local branches from the 2026-12-27/28
-  `hull-ref-24`, `bbrelay` and `bbrelay-toolchain` cycles remain local until
-  deleted). GitHub's `hull-ref-12^{}` still peels to `48fa126e…`. CI passed at the published
-  commits of all eleven kits. The adoption pushes of 2026-12-19 failed at
+  leaving all 19 repositories on `main` at that time;
+  `record-remediation-push-and-ci` merged and was removed, and the later
+  merged local branches from the 2026-12-27/28 `hull-ref-24`, `bbrelay` and
+  `bbrelay-toolchain` cycles, and the later record branches, remain local
+  until deleted. GitHub's `hull-ref-12^{}` still peels to `48fa126e…`. CI
+  passed at the published commits of all eleven kits. The adoption pushes
+  of 2026-12-19 failed at
   "Host unit tests" in five wrappers. On 2026-12-20 the push of the
   `fix-wrapper-image-pin-tests` change passed CI in `hull-core` and all six
   wrappers. The earlier reference, adoption, shared memory, update policy,
