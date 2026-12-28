@@ -72,8 +72,7 @@ hull-core
 | Work inside a Git worktree (mounts parent directory) | `hull-core --hull-git-worktree` |
 | Add or list host toolchains | `hull-core --hull-toolchain add <recipe.json>` / `list` |
 | Add or list dependency mirror profiles | `hull-core --hull-mirror add <profile.json>` / `list` |
-| Grant this project read-only web access or a tunnel grant | `hull-core --hull-acl add <rule>` / `add --tunnel <host>` / `list` / `remove <id>` |
-| Declare a local or LAN HTTP/HTTPS endpoint for every project | `hull-core --hull-local add <http\|https>://<host>:<port>` / `list` / `remove <id>` |
+| Grant this project read-only web access, a tunnel grant or a local endpoint | `hull-core --hull-acl add <rule>` / `add --tunnel <host>` / `list` / `remove <id>`; `hull-core --hull-local add <http\|https>://<host>:<port>` / `list` / `remove <id>` |
 | Show the session traffic log | `hull-core --hull-netlog [--follow \| --denied] [--session <n>] [--json]` |
 | Inspect or prune guest cache and scratch | `hull-core --hull-cache list` / `prune <targets...>` |
 | Run basic setup or refresh after an update | `hull-core --hull-setup` (Windows: `.\hull-core.ps1 --hull-install`) |
@@ -92,11 +91,7 @@ The runtime image no longer includes the OpenSpec CLI, and sessions no longer sh
 | `mirror` | Restricted read-only access to operator-approved dependency mirrors ([docs/mirrors.md](docs/mirrors.md)) |
 | `unrestricted` | Explicit ordinary runtime networking (same capability drop and resource budgets) |
 
-Sessions are **offline by default** and never fall back to `unrestricted` automatically. `provider` mode is not offered because this reference shell declares no authentication method. Each agent wrapper lists its own approved provider hosts.
-
-### Local Endpoints (Mirror & Provider)
-
-Operators can declare exact local or LAN services on the host with `hull-core --hull-local add <http|https>://<host>:<port>` (also `list`, `remove <id>` and `help`). The private store is shared by every project and wrapper: `${XDG_DATA_HOME:-~/.local/share}/hull-local/` on native Linux and `~/.config/hull/shared/local/` (`%USERPROFILE%\.config\hull\shared\local\`) on Podman Machine hosts. Endpoints are active in `mirror` and `provider` modes; `offline` prints an inactive notice and `unrestricted` ignores them. Only exact addresses in the local class are admitted (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `169.254.0.0/16`, `fc00::/7`), never cloud metadata, loopback, mapped, link-local or public addresses. `host.containers.internal` reaches the host gateway (`169.254.1.2` with pasta, `10.0.2.2` with slirp4netns, `192.168.127.254` with gvproxy); bind the service to an address the backend reaches, not host loopback. Plain `http://` traffic is unencrypted and inspected only at its request head; HTTPS keeps TLS end to end and a private or self-signed certificate must be trusted through `HULL_CORE_TRUST_HOST_CA` without skipping verification. An endpoint is a two-way channel to everything the service on that host and port serves, from every project and wrapper on this machine. For long generations use streaming responses (SSE or chunked), since an idle exchange closes after 300 seconds. See [docs/mirrors.md](docs/mirrors.md#local-endpoints-mirror--provider-modes).
+Sessions are **offline by default** and never fall back to `unrestricted` automatically. `provider` mode is not offered because this reference shell declares no authentication method. Each agent wrapper lists its own approved provider hosts. Local endpoints: `hull-core --hull-local add <http|https>://<host>:<port>` (also `list`, `remove <id>`, `help`) declares exact services in the local class only (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `169.254.0.0/16`, `fc00::/7`; never cloud metadata, loopback or public addresses) for `mirror` and `provider` modes, stored in `${XDG_DATA_HOME:-~/.local/share}/hull-local/` on Linux or `shared/local/` under `~/.config/hull/` on Podman Machine hosts. Bind services to the host gateway address the backend reaches (`host.containers.internal`: `169.254.1.2` pasta, `10.0.2.2` slirp4netns, `192.168.127.254` gvproxy), trust private CAs only through `HULL_CORE_TRUST_HOST_CA`, and stream long responses (SSE or chunked; idle exchanges close after 300 seconds). Plain HTTP is unencrypted and inspected only at its request head; an endpoint is a two-way channel to everything that host and port serves. See [docs/mirrors.md](docs/mirrors.md#local-endpoints-mirror--provider-modes).
 
 ## Reference Role
 
