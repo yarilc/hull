@@ -719,64 +719,90 @@ async def index_data(reader, response, *, limit=MAX_WHOLE_INDEX, on_large=None):
         raise Rejected('mirror-index-too-large')
     data = bytearray()
     loop = asyncio.get_running_loop()
-    deadline = loop.time() + INDEX_TIMEOUT
     large = False
     decoder = zlib.decompressobj(16 + zlib.MAX_WBITS) if encoding == 'gzip' else None
     eof = False
-    source = body_chunks(reader, length, chunked).__aiter__()
+    timed_out = False
+    deadline = loop.time() + INDEX_TIMEOUT
+    timer = None
+    task = None
 
-    async def keep(output):
-        nonlocal large, deadline
-        if len(data) + len(output) > limit:
-            raise Rejected('mirror-index-too-large')
-        if on_large is not None and not large and len(data) + len(output) > SMALL_INDEX:
-            before = deadline - loop.time()
-            await on_large()
-            deadline = loop.time() + (before if before > 0 else 0)
-            large = True
-        data.extend(output)
+    def expire():
+        nonlocal timed_out
+        timed_out = True
+        if task is not None:
+            task.cancel()
 
-    while True:
-        remaining = deadline - loop.time()
-        if remaining <= 0:
+    async def pause_for_large(size):
+        nonlocal large, deadline, timer
+        if on_large is None or large or len(data) + size <= SMALL_INDEX:
+            return
+        before = deadline - loop.time()
+        if before <= 0:
             raise asyncio.TimeoutError()
-        try:
-            chunk = await asyncio.wait_for(source.__anext__(), remaining)
-        except StopAsyncIteration:
-            break
-        if encoding == 'identity':
-            await keep(chunk)
-            continue
-        if eof:
-            raise Rejected('invalid-mirror-index')
-        feed = chunk
-        while feed:
-            if decoder.eof:
+        if timer is not None:
+            timer.cancel()
+            timer = None
+        await on_large()
+        deadline = loop.time() + before
+        timer = loop.call_later(before, expire)
+        large = True
+
+    async def read_all():
+        nonlocal eof
+        async for chunk in body_chunks(reader, length, chunked):
+            if encoding == 'identity':
+                if len(data) + len(chunk) > limit:
+                    raise Rejected('mirror-index-too-large')
+                await pause_for_large(len(chunk))
+                data.extend(chunk)
+                continue
+            if eof:
                 raise Rejected('invalid-mirror-index')
-            room = limit - len(data) + 1
-            maximum = min(INDEX_STEP, room)
-            if maximum <= 0:
-                raise Rejected('mirror-index-too-large')
-            try:
-                output = decoder.decompress(feed, maximum)
-            except zlib.error:
-                raise Rejected('invalid-mirror-index') from None
-            if output:
-                await keep(output)
-            if decoder.eof:
-                if decoder.unused_data or decoder.unconsumed_tail:
+            feed = chunk
+            while feed:
+                if decoder.eof:
                     raise Rejected('invalid-mirror-index')
-                eof = True
-                feed = b''
-                break
-            tail = decoder.unconsumed_tail
-            if not tail:
-                break
-            if not output:
-                raise Rejected('invalid-mirror-index')
-            feed = tail
-    if decoder is not None and not eof:
-        raise Rejected('invalid-mirror-index')
+                room = limit - len(data) + 1
+                maximum = min(INDEX_STEP, room)
+                if maximum <= 0:
+                    raise Rejected('mirror-index-too-large')
+                try:
+                    output = decoder.decompress(feed, maximum)
+                except zlib.error:
+                    raise Rejected('invalid-mirror-index') from None
+                if output:
+                    if len(data) + len(output) > limit:
+                        raise Rejected('mirror-index-too-large')
+                    await pause_for_large(len(output))
+                    data.extend(output)
+                if decoder.eof:
+                    if decoder.unused_data or decoder.unconsumed_tail:
+                        raise Rejected('invalid-mirror-index')
+                    eof = True
+                    feed = b''
+                    break
+                tail = decoder.unconsumed_tail
+                if not tail:
+                    break
+                if not output:
+                    raise Rejected('invalid-mirror-index')
+                feed = tail
+        if decoder is not None and not eof:
+            raise Rejected('invalid-mirror-index')
+
+    task = asyncio.create_task(read_all())
+    timer = loop.call_later(INDEX_TIMEOUT, expire)
+    try:
+        await task
+    except asyncio.CancelledError:
+        if timed_out:
+            raise asyncio.TimeoutError() from None
+        task.cancel()
+        raise
+    finally:
+        if timer is not None:
+            timer.cancel()
     return data
 
 
