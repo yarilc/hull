@@ -680,22 +680,27 @@ class QualificationContracts(unittest.TestCase):
 
     def audited_traffic_rows(self):
         session = 'session.qualification'
+        opened = {'session': session, 'kind': 'connect', 'id': '', 'method': 'CONNECT',
+                  'host': 'qualification.invalid', 'port': 443, 'path': '', 'outcome': 'allowed', 'status': 'open',
+                  'bytes_out': 0, 'bytes_in': 0, 'duration_ms': 0, 'reason': ''}
+        closed_bytes = {'session': session, 'kind': 'connect', 'id': '', 'method': 'CONNECT',
+                        'host': 'qualification.invalid', 'port': 443, 'path': '', 'outcome': 'closed', 'status': 'closed',
+                        'bytes_out': 64, 'bytes_in': 64, 'duration_ms': 1, 'reason': ''}
+        closed_zero = {**closed_bytes, 'bytes_out': 0, 'bytes_in': 0, 'duration_ms': 0}
         rows = [
             {'time': 1, 'session': session, 'kind': 'connect', 'outcome': 'denied',
              'host': 'qualification-denied.invalid', 'port': 8443, 'reason': 'policy-denied'},
-            {'time': 2, 'session': session, 'kind': 'connect', 'id': '', 'method': 'CONNECT',
-             'host': 'qualification.invalid', 'port': 443, 'path': '', 'outcome': 'allowed', 'status': 'open',
-             'bytes_out': 0, 'bytes_in': 0, 'duration_ms': 0, 'reason': ''},
-            {'time': 3, 'session': session, 'kind': 'connect', 'outcome': 'denied',
-             'host': 'qualification.invalid', 'port': 443, 'reason': 'tls-identity'},
-            {'time': 4, 'session': session, 'kind': 'connect', 'id': '', 'method': 'CONNECT',
-             'host': 'qualification.invalid', 'port': 443, 'path': '', 'outcome': 'closed', 'status': 'closed',
-             'bytes_out': 64, 'bytes_in': 64, 'duration_ms': 1, 'reason': ''},
+            {**opened, 'time': 2},
+            {**closed_bytes, 'time': 3},
+            {**opened, 'time': 4},
             {'time': 5, 'session': session, 'kind': 'connect', 'outcome': 'denied',
+             'host': 'qualification.invalid', 'port': 443, 'reason': 'tls-identity'},
+            {**closed_zero, 'time': 6},
+            {'time': 7, 'session': session, 'kind': 'connect', 'outcome': 'denied',
              'host': 'qualification-unsafe.invalid', 'port': 443, 'reason': 'unsafe-address'},
-            {'time': 6, 'session': session, 'kind': 'connect', 'outcome': 'denied',
+            {'time': 8, 'session': session, 'kind': 'connect', 'outcome': 'denied',
              'host': '127.0.0.1', 'port': 443, 'reason': 'invalid-request'},
-            {'time': 7, 'session': session, 'kind': 'http', 'outcome': 'denied',
+            {'time': 9, 'session': session, 'kind': 'http', 'outcome': 'denied',
              'host': 'qualification.invalid', 'port': 8443, 'reason': 'policy-denied'},
         ]
         return rows
@@ -875,29 +880,76 @@ class QualificationContracts(unittest.TestCase):
 
     def test_audited_record_helper_fails_closed_on_every_bad_row(self):
         gate = qualify.Gate({})
-        logs = self.scratch()
+        session = 'session.qualification'
         rows = self.audited_traffic_rows()
-        (logs / 'traffic.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in rows))
-        gate.verify_audited_records(logs, 'session.qualification')
-        base = rows[4]
-        corruptions = {
-            'duplicate key': '{"time": 5, "time": 5, "session": "session.qualification", "kind": "connect", '
-                             '"outcome": "denied", "host": "qualification-unsafe.invalid", "port": 443, '
-                             '"reason": "unsafe-address"}\n',
-            'not object': '"text"\n',
-            'bool port': json.dumps(base | {'port': True}) + '\n',
-            'missing time': json.dumps({k: v for k, v in base.items() if k != 'time'}) + '\n',
-            'bool time': json.dumps(base | {'time': True}) + '\n',
-            'missing outcome': json.dumps({k: v for k, v in base.items() if k != 'outcome'}) + '\n',
-            'extra field': json.dumps(base | {'extra': 0}) + '\n',
+        groups = {
+            0: 'denied connect qualification-denied.invalid:8443',
+            1: 'open connect qualification.invalid:443',
+            2: 'closed connect qualification.invalid:443',
+            3: 'open connect qualification.invalid:443',
+            4: 'denied connect qualification.invalid:443 (tls-identity)',
+            5: 'closed connect qualification.invalid:443',
+            6: 'denied connect qualification-unsafe.invalid:443',
+            7: 'denied connect 127.0.0.1:443',
+            8: 'denied http qualification.invalid:8443',
         }
-        for name, replacement in corruptions.items():
-            with self.subTest(name=name):
-                changed = [row for row in rows if row is not base]
-                (logs / 'traffic.jsonl').write_text(
-                    ''.join(json.dumps(row) + '\n' for row in changed) + replacement)
-                with self.assertRaises(qualify.GateError):
-                    gate.verify_audited_records(logs, 'session.qualification')
+
+        def write(rows_value):
+            logs = self.scratch()
+            (logs / 'traffic.jsonl').write_text(
+                ''.join(json.dumps(row) + '\n' for row in rows_value))
+            return logs
+
+        def assert_refused(expected, *, rows_value=None, raw=None):
+            logs = self.scratch()
+            if raw is not None:
+                text = raw
+            else:
+                text = ''.join(json.dumps(row) + '\n' for row in rows_value)
+            (logs / 'traffic.jsonl').write_text(text)
+            with self.assertRaises(qualify.GateError) as refused:
+                gate.verify_audited_records(logs, session)
+            self.assertIn(expected, str(refused.exception))
+
+        gate.verify_audited_records(write(rows), session)
+        for index, group in groups.items():
+            with self.subTest(kind='missing', index=index):
+                assert_refused(group, rows_value=rows[:index] + rows[index + 1:])
+            with self.subTest(kind='duplicate', index=index):
+                assert_refused(group, rows_value=rows + [rows[index]])
+        copied = [dict(row) for row in rows]
+        copied[6]['extra'] = 1
+        assert_refused(groups[6], rows_value=copied)
+        copied = [dict(row) for row in rows]
+        copied[6]['port'] = True
+        assert_refused(groups[6], rows_value=copied)
+        copied = [dict(row) for row in rows]
+        copied[4] = {key: value for key, value in copied[4].items() if key != 'time'}
+        assert_refused(groups[4], rows_value=copied)
+        copied = [dict(row) for row in rows]
+        copied[4]['time'] = True
+        assert_refused(groups[4], rows_value=copied)
+        raw_duplicate_key = ''.join(
+            (json.dumps(rows[i]) if i != 6 else
+             json.dumps(rows[i])[:-1] + ', "port": 443}') + '\n' for i in range(len(rows)))
+        assert_refused('unreadable record', raw=raw_duplicate_key)
+        assert_refused('non-object record', raw=json.dumps('text') + '\n')
+        copied = [dict(row) for row in rows]
+        copied[5]['bytes_out'] = copied[2]['bytes_out']
+        copied[5]['bytes_in'] = copied[2]['bytes_in']
+        assert_refused('closed connect qualification.invalid:443 with bytes_out > 0', rows_value=copied)
+        copied = [dict(row) for row in rows]
+        copied[2]['bytes_out'] = copied[2]['bytes_in'] = 0
+        assert_refused('closed connect qualification.invalid:443 with bytes_out > 0', rows_value=copied)
+        copied = [dict(row) for row in rows]
+        copied[5]['bytes_in'] = 1
+        assert_refused('closed connect qualification.invalid:443 with bytes_out == 0 and bytes_in == 0',
+                       rows_value=copied)
+        for index, key, value in ((2, 'bytes_out', True), (2, 'bytes_in', True), (5, 'bytes_in', False)):
+            with self.subTest(kind='bool bytes', index=index, key=key, value=value):
+                copied = [dict(row) for row in rows]
+                copied[index][key] = value
+                assert_refused('closed connect qualification.invalid:443', rows_value=copied)
 
     def test_audited_probe_source_expects_the_denial_statuses(self):
         source = (ROOT / 'network/qualification_probe.py').read_text()
@@ -1613,6 +1665,12 @@ class QualificationContracts(unittest.TestCase):
                                  process='cgroup', memory=1, nano_cpus=1, pids=1, timeout=0))
         audited = dict(base, audited=True)
         self.assertTrue(control.fixed_qualification_input(audited, PROFILE.command, 'audited', workspace))
+        audited_without_mirror = {key: value for key, value in audited.items() if key != 'mirror'}
+        audited_without_mirror['tls'] = False
+        self.assertTrue(control.fixed_qualification_input(
+            audited_without_mirror, PROFILE.command, 'audited', workspace))
+        self.assertTrue(control.fixed_qualification_input(
+            dict(audited, tls=False, mirror=False), PROFILE.command, 'audited', workspace))
         mirror = dict(base)
         self.assertTrue(control.fixed_qualification_input(mirror, PROFILE.command, 'mirror', workspace))
         self.assertTrue(control.fixed_qualification_input(dict(base, audited=False), PROFILE.command, 'mirror', workspace))
@@ -1625,12 +1683,36 @@ class QualificationContracts(unittest.TestCase):
                 (dict(base, audited=1), 'audited'),
                 (dict(audited, tls=False), 'audited'),
                 (dict(audited, mirror=False), 'audited'),
+                (dict(audited_without_mirror, tls=True), 'audited'),
                 (dict(audited, mirror='true'), 'audited'),
+                (dict(audited, tls=False, mirror=True), 'audited'),
+                (dict(base, tls=False, audited=False), 'mirror'),
+                (dict(base, tls=False, audited=False), 'offline'),
+                (dict(base, tls=False, audited=False), 'provider'),
                 (audited, 'mirror'),
+                (dict(base, audited=True, provider=True), 'provider'),
                 (dict(base, tls=False, mirror=False, audited=True), 'offline'),
+                (dict(base, tls=False, mirror=False, audited=True), 'mirror'),
+                (dict(base, tls=False, mirror=False, audited=True, provider=True), 'provider'),
                 (dict(audited, extra=True), 'audited')):
             with self.subTest(value=value, mode=mode):
                 self.assertFalse(control.fixed_qualification_input(value, PROFILE.command, mode, workspace))
+
+    def test_qualification_input_helper_agrees_with_fixed_input_contract(self):
+        import control
+        workspace = '/qualification/project'
+        gate = qualify.Gate({})
+        for mode in ('offline', 'mirror', 'audited', 'provider'):
+            identity = dict(self.identity(), mode=mode, security={'ipv6': 'absent'})
+            phases = ['shared', 'isolated'] + (['tls'] if mode in qualify.EGRESS_MODES else [])
+            for phase in phases:
+                value = gate.case_input(identity, ['10.89.0.2'], workspace, phase=phase)
+                with self.subTest(mode=mode, phase=phase):
+                    self.assertTrue(control.fixed_qualification_input(value, PROFILE.command, mode, workspace))
+                    self.assertEqual(value['tls'], phase == 'tls')
+                    self.assertEqual(value.get('mirror', False), phase == 'tls')
+                    self.assertEqual(value.get('audited', False), mode == 'audited')
+                    self.assertEqual(value['provider'], mode == 'provider')
 
     def protected_function(self, path, name):
         # The probe programs run only inside containers; load one function by name.

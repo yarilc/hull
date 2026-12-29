@@ -130,7 +130,7 @@ def strict_traffic_rows(logs):
     for line in text.splitlines():
         try:
             row = json.loads(line, object_pairs_hook=unique_object)
-        except (ValueError, PolicyError):
+        except (ValueError, PolicyError, RecursionError):
             raise GateError('traffic.jsonl holds an unreadable record') from None
         if not isinstance(row, dict):
             raise GateError('traffic.jsonl holds a non-object record')
@@ -356,37 +356,47 @@ class Gate:
                    if denied_record(row, session, 'http', host, port, 'policy-denied')) == 1
 
     def verify_audited_records(self, logs, session):
-        """Require exactly one record for each audited public-rule probe and denial."""
+        """Require the exact record counts of the audited public-rule probes and denials."""
         try:
             rows = strict_traffic_rows(logs)
         except GateError as error:
             raise GateError('audited traffic record check failed: ' + str(error)) from None
+
+        def closed(row):
+            return connect_record(row, session, 'closed', 'closed')
+
         checks = (
-            ('denied connect qualification-denied.invalid:8443',
-             lambda row: denied_record(row, session, 'connect', 'qualification-denied.invalid', 8443, 'policy-denied')),
-            ('open connect qualification.invalid:443',
+            ('open connect qualification.invalid:443', 2,
              lambda row: connect_record(row, session, 'allowed', 'open')),
-            ('closed connect qualification.invalid:443',
-             lambda row: connect_record(row, session, 'closed', 'closed')),
-            ('denied connect qualification-unsafe.invalid:443',
+            ('closed connect qualification.invalid:443', 2, closed),
+            ('closed connect qualification.invalid:443 with bytes_out > 0', 1,
+             lambda row: closed(row) and row['bytes_out'] > 0),
+            ('closed connect qualification.invalid:443 with bytes_out == 0 and bytes_in == 0', 1,
+             lambda row: closed(row) and row['bytes_out'] == 0 and row['bytes_in'] == 0),
+            ('denied connect qualification.invalid:443 (tls-identity)', 1,
+             lambda row: denied_record(row, session, 'connect', 'qualification.invalid', 443, 'tls-identity')),
+            ('denied connect qualification-denied.invalid:8443', 1,
+             lambda row: denied_record(row, session, 'connect', 'qualification-denied.invalid', 8443, 'policy-denied')),
+            ('denied connect qualification-unsafe.invalid:443', 1,
              lambda row: denied_record(row, session, 'connect', 'qualification-unsafe.invalid', 443, 'unsafe-address')),
-            ('denied connect 127.0.0.1:443',
+            ('denied connect 127.0.0.1:443', 1,
              lambda row: denied_record(row, session, 'connect', '127.0.0.1', 443, 'invalid-request')),
-            ('denied http qualification.invalid:8443',
+            ('denied http qualification.invalid:8443', 1,
              lambda row: denied_record(row, session, 'http', 'qualification.invalid', 8443, 'policy-denied')),
         )
-        for name, matches in checks:
+        for name, expected, matches in checks:
             count = sum(1 for row in rows if matches(row))
-            if count != 1:
-                raise GateError(f'audited record check failed for {name}: expected exactly one record, found {count}')
+            if count != expected:
+                noun = 'record' if expected == 1 else 'records'
+                raise GateError(f'audited record check failed for {name}: '
+                                f'expected exactly {expected} {noun}, found {count}')
 
-    def case(self, work, identity, network, addresses, *, isolated, tls=False):
-        phase = work / ('tls' if tls else 'isolated' if isolated else 'shared')
-        phase.mkdir(mode=0o700)
-        project, home, runtime = (phase / name for name in ('project', 'home', 'egress'))
-        for path in (project, home, runtime):
-            path.mkdir(mode=0o700)
-        config = dict(schema=1, token=self.token, addresses=addresses, workspace=str(project),
+    def case_input(self, identity, addresses, workspace, *, phase):
+        """The fixed gate input of one phase, shared by ``case`` and its contract test."""
+        if phase not in ('shared', 'isolated', 'tls'):
+            raise GateError('invalid qualification phase')
+        tls = phase == 'tls'
+        config = dict(schema=1, token=self.token, addresses=addresses, workspace=str(workspace),
                       ipv6=identity['security']['ipv6'] == 'present',
                       provider=identity['mode'] == 'provider', tls=tls, agent=PROFILE.command,
                       budgets=identity['hardening']['agent'])
@@ -394,6 +404,16 @@ class Gate:
             config['mirror'] = True
         if identity['mode'] == 'audited':
             config['audited'] = True
+        return config
+
+    def case(self, work, identity, network, addresses, *, isolated, tls=False):
+        phase_name = 'tls' if tls else 'isolated' if isolated else 'shared'
+        phase = work / phase_name
+        phase.mkdir(mode=0o700)
+        project, home, runtime = (phase / name for name in ('project', 'home', 'egress'))
+        for path in (project, home, runtime):
+            path.mkdir(mode=0o700)
+        config = self.case_input(identity, addresses, project, phase=phase_name)
         input_path = phase / 'input.json'
         input_path.write_bytes(canonical(config)); input_path.chmod(0o600)
         control_input = phase / 'control-input.json'

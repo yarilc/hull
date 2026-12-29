@@ -125,7 +125,7 @@ def fixed_qualification_input(value, command, mode, workspace):
                 value['provider'] != (mode == 'provider') or (value['tls'] and mode not in ('mirror', 'audited', 'provider')) or
                 type(value.get('mirror', False)) is not bool or (value.get('mirror', False) and not value['tls']) or
                 type(value.get('audited', False)) is not bool or value.get('audited', False) != (mode == 'audited') or
-                (mode == 'audited' and (not value['tls'] or value.get('mirror') is not True)) or
+                (mode == 'audited' and value['tls'] and value.get('mirror') is not True) or
                 value['workspace'] != workspace or not Path(workspace).is_absolute() or
                 # One IPv4 fixture address, plus one IPv6 address only when the host has IPv6.
                 not isinstance(value['addresses'], list) or len(value['addresses']) != (2 if value['ipv6'] else 1) or

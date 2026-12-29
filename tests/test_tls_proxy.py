@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import local_endpoints
 import mux
 import proxy
+import qualify
 import relay
 import tls_client_hello as tls
 from test_tls_client_hello import CCS, EARLY, HRR, extension, message, record, records, server_hello, sni
@@ -1060,6 +1061,58 @@ class AuditedProxyTests(ProxyHarness):
             with self.assertRaises(proxy.Rejected) as raised:
                 await instance.resolve_route('other.invalid', 443)
             self.assertEqual(raised.exception.reason, 'unsafe-address')
+
+
+    async def test_real_audited_proxy_records_pass_audited_gate(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        session = 'session.qualification'
+        self.instance.audit = proxy.Traffic(directory.name, session)
+        self.instance.audited_fixture = {('qualification.invalid', 443): ('127.0.0.1',)}
+
+        def resolver(host, port, *args, **kwargs):
+            return dns_answers('127.0.0.1', port=port)
+
+        with patch('socket.getaddrinfo', side_effect=resolver):
+            payload = records(message(sni(b'qualification.invalid'))) + b'qualification-positive-bytes'
+            stream = await self.channel.open(b'qualification.invalid:443')
+            for index in range(0, len(payload), 7):
+                await stream.send(payload[index:index + 7])
+            result = bytearray()
+            while len(result) < len(payload):
+                result.extend(await asyncio.wait_for(stream.read(), 2))
+            self.assertEqual(bytes(result), payload)
+            await stream.close()
+
+            stream = await self.channel.open(b'qualification.invalid:443')
+            await stream.send(records(message(sni(b'alternate.invalid'))))
+            await stream.eof()
+            try:
+                data = await asyncio.wait_for(stream.read(), 2)
+            except mux.StreamClosed:
+                data = b''
+            self.assertEqual(data, b'')
+            await stream.close()
+
+            self.assertEqual(await self.denied(b'qualification-denied.invalid:8443'), b'denied')
+            self.assertEqual(await self.denied(b'qualification-unsafe.invalid:443'), b'denied')
+            self.assertEqual(await self.denied(b'127.0.0.1:443'), b'invalid')
+
+            head = (b'GET http://qualification.invalid:8443/ HTTP/1.1\r\n'
+                    b'Host: qualification.invalid:8443\r\nConnection: close\r\n\r\n')
+            with self.assertRaises(mux.StreamClosed) as refused:
+                stream = await self.channel.open(head, kind=mux.HTTP_OPEN)
+                await asyncio.wait_for(stream.read(), 2)
+            self.assertEqual(refused.exception.reason, b'denied')
+
+        entries = []
+        for _ in range(200):
+            entries = [json.loads(line) for line in self.instance.audit.path.read_text().splitlines()]
+            if len(entries) == 9:
+                break
+            await asyncio.sleep(.02)
+        self.assertEqual(len(entries), 9)
+        qualify.Gate({}).verify_audited_records(Path(directory.name), session)
 
 
 class AuditedPrecedenceTests(AuditedProxyTests):
