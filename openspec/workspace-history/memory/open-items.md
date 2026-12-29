@@ -13,23 +13,20 @@ Windows or macOS use or add no information: record "Open items review
 They resolve every pending host follow-up from `hull-ref-19` to the new
 reference ("Open items review (2026-12-22)"). Record them in the new release
 record.
-- **Push `hull-ref-25` and all seven `main` branches after the local adoptions:**
-  `hull-ref-25` is tagged locally on `152418450` and `adopt-hull-ref-25` is
-  complete locally in `hull-core` and all six wrappers (with the `audited`
-  hook alignments in `hull-quartz` and `hull-slate` and the family parity sync).
-  Once the adoption branches are merged into `main`, push the tag and all seven
-  `main` branches, confirm 7/7 hosted CI, rerun `--hull-setup` on each
-  host/wrapper to rebuild the egress proxy and session engine images and
-  requalify (no agent runtime image or C guard rebuild is required), and run
-  `bash tools/adoption-run.sh <wrapper> hull-ref-24 hull-ref-25` at the next
-  release host runs.
+- **`hull-ref-25` / `adopt-hull-ref-25` remaining host checks:** publication
+  (7/7 hosted CI on attempt 1), the Apple Silicon `--hull-setup` refresh, and
+  live multi-harness `audited` sessions are complete. Pending: `bash
+  tools/adoption-run.sh <wrapper> hull-ref-24 hull-ref-25` for all six
+  wrappers on WSL and the macOS Podman Machine, plus `--hull-setup` refreshes
+  on the remaining hosts (Windows/WSL).
+  [Publication and live audited sync (2026-12-29)](../../../docs/validation.md#publication-and-live-audited-sync-for-hull-ref-25-2026-12-29);
   [Adoption of hull-ref-25 and parity sync (2026-12-29)](../../../docs/validation.md#adoption-of-hull-ref-25-and-parity-sync-2026-12-29).
-- **`support-large-mirror-indexes` host checks:** confirm the hosted CI run ID
-  for `083800ab` if needed; run the unavailable `--qualification`, `--network`
-  and 256 MiB proxy load checks on WSL and the macOS Podman Machine at the next
-  release host runs; run `bash tools/mirror-validate.sh` on WSL or the Windows
-  Podman Machine with an npm profile for `registry.npmjs.org` (`--hull-mirror
-  verify` and `npm install next typescript`).
+- **`support-large-mirror-indexes` host checks:** run the unavailable
+  `--qualification`, `--network` and 256 MiB proxy load checks on WSL and the
+  macOS Podman Machine at the next release host runs; run
+  `bash tools/mirror-validate.sh` on WSL or the Windows Podman Machine with an
+  npm profile for `registry.npmjs.org` (`--hull-mirror verify` and `npm install
+  next typescript`).
   [Record](../../../docs/validation.md#change-support-large-mirror-indexes-2026-12-28).
 - **`add-local-egress-endpoints` host checks:** runner modes `--network`,
   `--qualification` and `--network-policy` on WSL and the macOS Podman Machine
@@ -39,21 +36,20 @@ record.
   sessions; and `--hull-local add|list|remove|help` via the managed macOS
   command and Windows PowerShell 5.1.
   [Record](../../../docs/validation.md#change-add-local-egress-endpoints-2026-12-28).
-- **`add-audited-network-mode` host checks:** selected runner modes (`--setup`,
-  `--setup-runtime`, `--qualification`, `--wrapper`, default,
+- **`add-audited-network-mode` host checks:** live macOS managed `audited`
+  sessions with real authentication and public HTTPS `:443` GitHub fetches are
+  confirmed across the active wrappers; pending are selected runner modes
+  (`--setup`, `--setup-runtime`, `--qualification`, `--wrapper`, default,
   `--network-feasibility`, `--network-policy`, `--mux`, `--guard`, `--network`)
   on WSL and the macOS Podman Machine; task 4.3 engine runtime case
   (`test_egress_session_engine_proxy_environment_readiness_nested_and_build`)
   and recording the observed design D7 Buildah `--network=host` `RUN` proxy-var
   propagation (updating docs if the observation differs from the conservative
   `--build-arg` note); task 6.4 `audited` qualification (all three phases:
-  `shared`, `isolated`, `tls`) and network runtime cases; an operator live check
-  of an `audited` session with real public hosts (web fetch, release download
-  and `podman pull` from a public registry in the session engine, reviewed with
-  `--hull-netlog --summary`); an operator check of `podman pull` in a `mirror`
-  session with and without a registry tunnel grant; `<P>_NETWORK=audited` via
-  the managed macOS command and Windows PowerShell 5.1; and an agent wrapper's
-  `audited` session with real authentication after adoption.
+  `shared`, `isolated`, `tls`) and network runtime cases; an operator check of
+  `podman pull` in an `audited` session and in a `mirror` session with and
+  without a registry tunnel grant, reviewed with `--hull-netlog --summary`; and
+  `<P>_NETWORK=audited` on Windows PowerShell 5.1.
   [Record](../../../docs/validation.md#change-add-audited-network-mode-2026-12-29).
 - **`hull-ref-24` / `preserve-login-shell-path` / `adopt-hull-ref-24` host
   checks:** rebuilt `hull-jade` already confirmed live Codex default

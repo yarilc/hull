@@ -2,60 +2,59 @@
 
 Updated: 2026-12-29
 
-- **`hull-ref-25` tagged and `adopt-hull-ref-25` completed locally (2026-12-29):**
-  `hull-ref-25` is an annotated tag on
-  `152418450a3c8af3b94f1a6f7b5524f2413b5fb4`, the `--no-ff` merge of
-  `release-hull-ref-25` after
-  `polish-tls-proxy-fixture-and-sync-memory` (CI run `52478369652`
-  `completed / success`). All six wrappers adopted it locally on branch
-  `adopt-hull-ref-25`, transcribing `audited-network-mode` and
-  `local-egress-endpoints`, aligning the `audited` hooks in `hull-quartz`
-  and `hull-slate` (`HULL_QUARTZ_PROVIDER` / `HULL_SLATE_PROVIDER`,
-  `OPENAI_BASE_URL`, `AZURE_OPENAI_BASE_URL`), updating the package and
-  memory records, and synchronizing the family parity table. Final local
-  commits: `hull-amber` `a63fcf29`, `hull-cobalt` `d451a510`, `hull-jade`
-  `77ae7021`, `hull-opal` `4b72d92d`, `hull-quartz` `4784d0f7`,
-  `hull-slate` `78510d04`. The tag and the seven `main` branches are not
-  yet pushed.
+- **`hull-ref-25` published and `adopt-hull-ref-25` merged (2026-12-29):**
+  annotated tag `hull-ref-25` (`dbf98303` -> `15241845`) and all seven
+  `Merge adopt-hull-ref-25` `main` commits (`hull-core` `651cc00a`,
+  `hull-amber` `543db973`, `hull-cobalt` `fe3ee22f`, `hull-jade` `3b7381e8`,
+  `hull-opal` `5c754b11`, `hull-quartz` `cc2a2019`, `hull-slate` `e21aae6d`)
+  are published on `origin`, passed hosted CI 7/7 on attempt 1, and the
+  operator refreshed installations via `--hull-setup` and is running the active
+  five-role `bbrelay` group live in `audited` mode. All six wrappers had
+  adopted `hull-ref-25` locally on branch `adopt-hull-ref-25`, transcribing
+  `audited-network-mode` and `local-egress-endpoints`, aligning the `audited`
+  hooks in `hull-quartz` and `hull-slate` (`HULL_QUARTZ_PROVIDER` /
+  `HULL_SLATE_PROVIDER`, `OPENAI_BASE_URL`, `AZURE_OPENAI_BASE_URL`), updating
+  the package and memory records, and synchronizing the family parity table.
+  [Publication and live audited sync (2026-12-29)](../../../docs/validation.md#publication-and-live-audited-sync-for-hull-ref-25-2026-12-29);
   [Adoption of hull-ref-25 and parity sync (2026-12-29)](../../../docs/validation.md#adoption-of-hull-ref-25-and-parity-sync-2026-12-29);
   [Tag hull-ref-25 (2026-12-29)](../../../docs/validation.md#tag-hull-ref-25-2026-12-29).
-- **`add-audited-network-mode` merged locally (2026-12-29):** archived
-  (`c443c5b0`) and merged `--no-ff` onto local `hull-core` `main`
-  (`1d658de3`, not yet pushed); adds restricted `<P>_NETWORK=audited`
-  (public HTTPS `:443`, mandatory initial/retried SNI, special-address,
-  IP-literal and plain-HTTP refusals, empty `id`), six fixed loopback proxy
-  settings for egress session engines (`--egress 1`, plus `http_proxy = false`
-  in `launcher/engine/containers.conf`), `--hull-netlog --summary`, audited
+- **`add-audited-network-mode` published in `hull-ref-25` (2026-12-29):**
+  archived (`c443c5b0`) and merged `--no-ff` onto `hull-core` `main`
+  (`1d658de3`), then shipped in published `hull-ref-25` and `651cc00a`; adds
+  restricted `<P>_NETWORK=audited` (public HTTPS `:443`, mandatory
+  initial/retried SNI, special-address, IP-literal and plain-HTTP refusals,
+  empty `id`), six fixed loopback proxy settings for egress session engines
+  (`--egress 1`, plus `http_proxy = false` in
+  `launcher/engine/containers.conf`), `--hull-netlog --summary`, audited
   qualification and setup/platform entries, keeping the C guard and revisions
   unchanged (`MUX_PROTOCOL = 3`, `GUARD_MUX = 2`,
   `REVISION = local-enforcement-v3`), syncing `audited-network-mode` and eight
-  modified specs (45/45 specs valid). Setup must be rerun to rebuild the egress
-  proxy and engine images and requalify. The maintenance update
-  `polish-tls-proxy-fixture-and-sync-memory` fixes `tests/test_tls_proxy.py`
-  fixture isolation (W1/S2) and syncs shared memory before pushing `hull-core`
-  `main` and tagging `hull-ref-25`.
+  modified specs (45/45 specs valid). Setup rebuilds the egress proxy and
+  engine images and requalifies. The maintenance update
+  `polish-tls-proxy-fixture-and-sync-memory` (`61e018dd`, CI run `52478369652`
+  `completed / success`) fixes `tests/test_tls_proxy.py` fixture isolation
+  (W1/S2) and syncs shared memory.
   [Change add-audited-network-mode (2026-12-29)](../../../docs/validation.md#change-add-audited-network-mode-2026-12-29).
-- **`add-local-egress-endpoints` merged locally (2026-12-29):** archived
-  (`7f0b4c14`) and merged `--no-ff` onto local `hull-core` `main`
-  (`294b8210`, not yet pushed); adds global host-managed `--hull-local`
-  endpoints (plain HTTP and HTTPS on explicit ports across local/LAN address
-  classes only, refusing metadata, loopback and public addresses),
-  `MUX_PROTOCOL = 3` (`HTTP_OPEN = 9`, unchanged C guard `GUARD_MUX = 2`),
-  bounded trusted plain-HTTP forward proxy, IP-literal HTTPS `CONNECT`
-  requiring no SNI (private CAs via `TRUST_HOST_CA`), `http` traffic-log
-  records, and qualification `local-enforcement-v3` (`http-forward-denied`),
-  syncing `local-egress-endpoints` and five modified specs. Setup must rebuild
-  the egress proxy image and requalify.
+- **`add-local-egress-endpoints` published in `hull-ref-25` (2026-12-29):**
+  archived (`7f0b4c14`) and merged `--no-ff` onto `hull-core` `main`
+  (`294b8210`), then shipped in published `hull-ref-25` and `651cc00a`; adds
+  global host-managed `--hull-local` endpoints (plain HTTP and HTTPS on
+  explicit ports across local/LAN address classes only, refusing metadata,
+  loopback and public addresses), `MUX_PROTOCOL = 3` (`HTTP_OPEN = 9`,
+  unchanged C guard `GUARD_MUX = 2`), bounded trusted plain-HTTP forward proxy,
+  IP-literal HTTPS `CONNECT` requiring no SNI (private CAs via `TRUST_HOST_CA`),
+  `http` traffic-log records, and qualification `local-enforcement-v3`
+  (`http-forward-denied`), syncing `local-egress-endpoints` and five modified
+  specs. Setup rebuilds the egress proxy image and requalifies.
   [Change add-local-egress-endpoints (2026-12-28)](../../../docs/validation.md#change-add-local-egress-endpoints-2026-12-28).
 - **`support-large-mirror-indexes` published (2026-12-28):** archived
   (`3a71ce1e`), merged `--no-ff` onto `hull-core` `main` (`083800ab`), and
-  pushed by the operator (`origin/main` `083800ab`) with operator-reported
-  green hosted CI (`hull-ref-25` tag and wrapper adoption held to bundle with
-  `add-local-egress-endpoints` and `add-audited-network-mode`). Streams large
-  npm packuments and compressed mirror indexes inside the 256 MiB proxy memory
-  budget (verified at 8 concurrent 63 MiB npm requests, peak 133.6 MiB),
-  syncing `dependency-mirror` (+3 requirements); setup rebuilds the egress
-  proxy image and requalifies.
+  pushed by the operator (`origin/main` `083800ab`), hosted CI run
+  `52378687470` (`completed / success`, attempt 1), then shipped in published
+  `hull-ref-25` and `651cc00a`. Streams large npm packuments and compressed
+  mirror indexes inside the 256 MiB proxy memory budget (verified at 8
+  concurrent 63 MiB npm requests, peak 133.6 MiB), syncing `dependency-mirror`
+  (+3 requirements); setup rebuilds the egress proxy image and requalifies.
   [Change support-large-mirror-indexes (2026-12-28)](../../../docs/validation.md#change-support-large-mirror-indexes-2026-12-28).
 - **`hull-jade` `disable-codex-daemon-in-all-modes` (2026-12-28):**
   archived (`85dda88`) and merged `--no-ff` onto `hull-jade` `main`
@@ -527,7 +526,8 @@ Updated: 2026-12-29
   `kit-ref-8` (`aac83f7e`, peeling to `adea130e`), `hull-ref-21` (`cfa98a2`,
   peeling to `ac7cbfe`), `hull-ref-22` (`d77f13a`, peeling to `439f740`),
   `hull-ref-23` (`f70a698`, peeling to `b9ec8a2`), `hull-ref-24` (`aac8a909`,
-  peeling to `f28a6b6e`), and `bbrelay-toolchain` `v0.1.0` (`4bbbd9c4`,
+  peeling to `f28a6b6e`), `hull-ref-25` (`dbf98303`, peeling to `15241845`),
+  and `bbrelay-toolchain` `v0.1.0` (`4bbbd9c4`,
   peeling to `79632f1`), `v0.2.0` (`e9e34e27`, peeling to `d5a7b45`) and
   `v0.3.0` (`57c459eb`, peeling to `8d25d3f`). Every repository publishes only
   `main`; the merged local branches were deleted on 2026-12-25 after hosted CI
@@ -539,8 +539,9 @@ Updated: 2026-12-29
   leaving all 19 repositories on `main` at that time;
   `record-remediation-push-and-ci` merged and was removed, and the later
   merged local branches from the 2026-12-27/28 `hull-ref-24`, `bbrelay` and
-  `bbrelay-toolchain` cycles, and the later record branches, remain local
-  until deleted. GitHub's `hull-ref-12^{}` still peels to `48fa126e…`. CI
+  `bbrelay-toolchain` cycles, the `hull-ref-25` cycle's merged local branches,
+  and the later record branches, remain local until deleted. GitHub's
+  `hull-ref-12^{}` still peels to `48fa126e…`. CI
   passed at the published commits of all eleven kits. The adoption pushes
   of 2026-12-19 failed at
   "Host unit tests" in five wrappers. On 2026-12-20 the push of the
