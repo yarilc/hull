@@ -31,6 +31,8 @@ logs=''
 summary=''
 not_prepared=0
 where=''
+run_skip_entries=()
+run_skip_reason=''
 
 run_read_checklist() {
     local kind name command
@@ -67,11 +69,11 @@ run_select_only() {
     done
 }
 
-# run_open_logs <label> <checklist>: ~/sbx-logs-<label>-<host>-<time>[-N], never reused.
+# run_open_logs <label> <checklist>: ~/<label>-<host>-<time>[-N], never reused.
 run_open_logs() {
     local host base count=1
     host=$(hostname -s 2>/dev/null || printf '%s' "${HOSTNAME%%.*}")
-    base="$HOME/sbx-logs-$1-$host-$(date +%Y%m%d-%H%M%S)"
+    base="$HOME/$1-$host-$(date +%Y%m%d-%H%M%S)"
     logs=$base
     while [[ -e "$logs" || -e "$logs.tar.gz" ]]; do
         count=$((count + 1))
@@ -169,7 +171,7 @@ run_skips() {
 # own log, also after a failure; manual steps and workspace checks are listed.
 # It fails when an entry failed or a test skipped because an image was not prepared.
 run_entries() {
-    local i kind name log line id reason status failed=0
+    local i kind name log line id reason status failed=0 skipped=0 skip_name setup_tags=0
     for i in "${!kinds[@]}"; do
         kind=${kinds[$i]}
         name=${names[$i]}
@@ -180,9 +182,20 @@ run_entries() {
             *) continue ;;
         esac
         [[ "$selected" == *" $name "* ]] || continue
+        skipped=0
+        for skip_name in ${run_skip_entries[@]+"${run_skip_entries[@]}"}; do
+            [[ "$name" == "$skip_name" ]] && skipped=1
+        done
+        if (( skipped )); then
+            note "$name: not run (${run_skip_reason:-skipped})"
+            failed=1
+            continue
+        fi
         log="$logs/$name.log"
         where=''
-        [[ "$name" != setup-runtime ]] || tags "$logs/tags-before.txt"
+        setup_tags=0
+        [[ "$name" == setup-runtime || "$name" == *-setup-runtime ]] && setup_tags=1
+        (( setup_tags == 0 )) || tags "$logs/tags-$name-before.txt"
         if [[ "$kind" == unit ]]; then
             run_unit "$log" "$1" "${commands[$i]}"
         else
@@ -192,12 +205,12 @@ run_entries() {
         line=$(grep -E '^(OK|FAILED)' "$log" | tail -n 1)
         note "$name exit=$status ${line:-no result line}${where:+ ($where)}"
         (( status == 0 )) || failed=1
-        if [[ "$name" == setup-runtime ]]; then
-            tags "$logs/tags-after.txt"
-            if diff "$logs/tags-before.txt" "$logs/tags-after.txt" > "$logs/tags-diff.txt"; then
-                note 'setup-runtime tags: equal before and after'
+        if (( setup_tags )); then
+            tags "$logs/tags-$name-after.txt"
+            if diff "$logs/tags-$name-before.txt" "$logs/tags-$name-after.txt" > "$logs/tags-$name-diff.txt"; then
+                note "$name tags: equal before and after"
             else
-                note 'setup-runtime tags: different, see tags-diff.txt'
+                note "$name tags: different, see tags-$name-diff.txt"
             fi
         fi
         while IFS=$'\t' read -r id reason; do

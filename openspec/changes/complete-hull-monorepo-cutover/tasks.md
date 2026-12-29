@@ -248,7 +248,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
 
 ## 7. Host scripts on product trees
 
-- [ ] 7.1 Rewrite `tools/release-run.sh` (design D13):
+- [x] 7.1 Rewrite `tools/release-run.sh` (design D13):
   - it takes `vX.Y.Z` and refuses a `hull-ref-N` tag;
   - it prepares and builds every product, the guard toolchain and the
     engine;
@@ -257,7 +257,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
 
   Update `tests/test_release_run.py` for every scenario of `release-runner`.
   Verify the tests, `bash -n` and ShellCheck.
-- [ ] 7.2 Make the validators take a product tree, refuse the monorepo root,
+- [x] 7.2 Make the validators take a product tree, refuse the monorepo root,
   and name the assembly command:
   - `tools/mirror-validate.sh`, with `--product NAME`;
   - `tools/mirror-validate.ps1` and `tools/windows-validate.ps1`.

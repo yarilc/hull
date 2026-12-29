@@ -1,7 +1,7 @@
 """Credential-free checks for tools/mirror-validate.sh and tools/mirror-validate.ps1.
 
-Reference-only, like tests/test_adoption_run.py. Stubs need executable storage:
-HULL_TEST_TMPDIR overrides the temporary directory when /tmp is noexec.
+Reference-only. Stubs need executable storage: HULL_TEST_TMPDIR overrides
+the temporary directory when /tmp is noexec.
 """
 import json
 import os
@@ -271,12 +271,46 @@ class MirrorValidateShellTests(unittest.TestCase):
         self.assertIn('RESULT PASS Mirror CLI: add Rocky 9 RPM profile:', result.stdout)
         self.assertIn('RESULT PASS Offline qualification:', result.stdout)
 
-    def test_real_sandbox_container_checkout_passes_build_context_preflight(self):
+    def test_monorepo_checkout_is_refused_with_assembly_command(self):
         stub = self.make_stub('hull-core')
         setup_json = self.make_setup_json('mirror')
         result = self.run_tool(ROOT, stub, setup_json, 'HULL_CORE', extra_args=('--no-live',))
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('monorepo checkout', result.stderr)
+        self.assertIn('python3 -I tools/assemble.py build <name> --output <dir>', result.stderr)
+        self.assertFalse(self.stub_log.exists())
+
+    def test_product_option_assembles_privately_and_validates_the_product_tree(self):
+        stub = self.make_stub('hull-amber')
+        setup_json = self.make_setup_json('mirror')
+        tmp_root = self.base / 'assembly-tmp'
+        env = dict(os.environ)
+        env.update({
+            'HOME': str(self.home),
+            'HULL_MIRROR_VALIDATE_NO_ENTER': '1',
+            'HULL_MIRROR_VALIDATE_TMPDIR': str(tmp_root),
+            'HULL_MIRROR_VALIDATE_SETUP_JSON': str(setup_json),
+            'STUB_LOG': str(self.stub_log),
+            'STUB_PREFIX': 'HULL_AMBER',
+            'STUB_NESTED_PRESENT': '0',
+            'STUB_GO_PRESENT': '0',
+        })
+        result = subprocess.run(
+            ['bash', str(SH_TOOL), '--no-enter', '--no-live', '--product', 'hull-amber',
+             '--command', str(stub), '--log-dir', str(self.logs)],
+            env=env, capture_output=True, text=True, timeout=120,
+        )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('RESULT PASS Build context preflight:', result.stdout)
+        self.assertIn('RESULT PASS Mirror CLI: add Rocky 9 RPM profile:', result.stdout)
+        self.assertIn('RESULT PASS Mirror qualification:', result.stdout)
+        calls = self.stub_log.read_text(encoding='utf-8')
+        self.assertIn('mode=mirror ', calls)
+        session_lines = [line for line in calls.splitlines() if ' -c ' in line]
+        self.assertTrue(session_lines)
+        for line in session_lines:
+            self.assertIn('--hull-shell -c ', line)
+        self.assertEqual(sorted(path.name for path in tmp_root.iterdir()), [])
 
 
 class MirrorValidatePowerShellStaticTests(unittest.TestCase):
@@ -305,6 +339,26 @@ class MirrorValidatePowerShellStaticTests(unittest.TestCase):
         self.assertIn('"sumdb": {"base_url": "https://sum.golang.org/"}', sh_text)
         self.assertIn('CHECK_LIVE_GO', sh_text)
         self.assertNotIn('https://pypi.org/simple/', sh_text)
+        self.assertIn('monorepo checkout', text)
+        self.assertIn('python3 -I tools/assemble.py build <name> --output <dir>', text)
+        self.assertIn('product tree', text)
+
+    def test_windows_validator_and_smokes_take_product_trees(self):
+        validator = (ROOT / 'tools/windows-validate.ps1').read_bytes()
+        self.assertNotIn(b'\r', validator)
+        text = validator.decode('ascii')
+        self.assertIn('monorepo checkout', text)
+        self.assertIn('python3 -I tools/assemble.py build <name> --output <dir>', text)
+        self.assertIn('product tree', text)
+        for name in ('tests/smoke-macos.sh', 'tests/smoke-windows.ps1'):
+            with self.subTest(file=name):
+                data = (ROOT / name).read_bytes()
+                self.assertTrue(data.isascii())
+                self.assertNotIn(b'\r', data)
+                smoke = data.decode('ascii')
+                self.assertIn('product tree', smoke)
+                self.assertIn('monorepo checkout', smoke)
+                self.assertIn('python3 -I tools/assemble.py build <name> --output <dir>', smoke)
 
 
 if __name__ == '__main__':

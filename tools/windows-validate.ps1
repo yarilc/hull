@@ -5,9 +5,11 @@
 # started by Podman, and another WSL distribution (for example Ubuntu) running.
 # It stops at once when the machine is stopped, without starting it:
 #
-#   .\tools\windows-validate.ps1 [-Checkout <wrapper checkout>] [-StopMachine] [-Install] [-SavedDelegation]
+#   .\tools\windows-validate.ps1 [-Checkout <product tree>] [-StopMachine] [-Install] [-SavedDelegation]
 #
-# It runs the windows-launcher scenario matrix against the checkout's entry.
+# It takes a product tree, extracted from a .zip or assembled, and runs the
+# windows-launcher scenario matrix against the product's entry. The monorepo
+# checkout itself is refused and the refusal names the assembly command.
 # Each case runs in a child process of the same PowerShell edition, so its
 # arguments are parsed as in an interactive window and all of its output is
 # captured. It prints one RESULT line per scenario and a summary for
@@ -45,7 +47,18 @@ Set-StrictMode -Version 3
 $ErrorActionPreference = 'Stop'
 
 $Checkout = (Resolve-Path -LiteralPath $Checkout).ProviderPath
-$wrapperProfile = [IO.File]::ReadAllText([IO.Path]::Combine($Checkout, 'agent', 'profile.json')) | ConvertFrom-Json
+$profileFile = [IO.Path]::Combine($Checkout, 'agent', 'profile.json')
+if (-not (Test-Path -LiteralPath $profileFile)) {
+    $assembler = [IO.Path]::Combine($Checkout, 'tools', 'assemble.py')
+    $definitions = [IO.Path]::Combine($Checkout, 'products')
+    if ((Test-Path -LiteralPath $assembler) -and (Test-Path -LiteralPath $definitions)) {
+        [Console]::Error.WriteLine('windows-validate: ' + $Checkout + ' is the monorepo checkout, not a product tree; assemble one with: python3 -I tools/assemble.py build <name> --output <dir>')
+    } else {
+        [Console]::Error.WriteLine('windows-validate: missing ' + $profileFile + '; pass a product tree (python3 -I tools/assemble.py build <name> --output <dir>)')
+    }
+    exit 2
+}
+$wrapperProfile = [IO.File]::ReadAllText($profileFile) | ConvertFrom-Json
 $name = $wrapperProfile.name
 $P = $wrapperProfile.env_prefix
 # An agent wrapper passes every other argument to its agent, so -c reaches Bash

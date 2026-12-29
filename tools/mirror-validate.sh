@@ -3,14 +3,17 @@
 # native Linux (Rocky Linux 9), WSL, and inside a Windows Podman Machine.
 #
 # Usage:
-#   bash tools/mirror-validate.sh [--require-nested] [--no-live] \
-#       [--command <path>] [--log-dir <dir>] [--no-enter] [<checkout>]
+#   bash tools/mirror-validate.sh [--product NAME] [--require-nested] [--no-live] \
+#       [--command <path>] [--log-dir <dir>] [--no-enter] [<product tree>]
 #
-# Reference-only: lives in hull-core and is never copied to wrappers.
-# Reads <checkout>/agent/profile.json so the same script validates both
-# hull-core and the six sibling agent wrappers. Uses an isolated
-# private 0700 XDG_DATA_HOME mirror library and temporary workspace so the
-# operator's real ~/.local/share/hull-mirrors is never modified.
+# Reference-only: lives in the monorepo and is never copied to products.
+# Reads <product tree>/agent/profile.json so the same script validates every
+# product tree, assembled or extracted from a release archive. With
+# --product NAME it assembles that product into a private directory first.
+# The monorepo checkout itself is refused and the refusal names the assembly
+# command. Uses an isolated private 0700 XDG_DATA_HOME mirror library and
+# temporary workspace so the operator's real ~/.local/share/hull-mirrors is
+# never modified.
 set -Euo pipefail
 
 here=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
@@ -18,8 +21,8 @@ reference=$(CDPATH='' cd -- "$here/.." && pwd -P)
 
 usage() {
     cat >&2 <<'EOF'
-Usage: bash tools/mirror-validate.sh [--require-nested] [--no-live]
-           [--command <path>] [--log-dir <dir>] [--no-enter] [<checkout>]
+Usage: bash tools/mirror-validate.sh [--product NAME] [--require-nested] [--no-live]
+           [--command <path>] [--log-dir <dir>] [--no-enter] [<product tree>]
 EOF
     exit 2
 }
@@ -30,26 +33,40 @@ no_enter=${HULL_MIRROR_VALIDATE_NO_ENTER:-0}
 command_override=''
 log_dir_override=''
 checkout_arg=''
+product_name=''
+assemble_parent=''
+
+usage_refusal() {
+    cat >&2 <<'EOF'
+Usage: bash tools/mirror-validate.sh [--product NAME] [--require-nested] [--no-live]
+           [--command <path>] [--log-dir <dir>] [--no-enter] [<product tree>]
+EOF
+    exit 2
+}
 
 orig_args=("$@")
 while (($# > 0)); do
     case "$1" in
+        --product) (($# >= 2)) || usage_refusal; product_name=$2; shift 2 ;;
+        --product=*) product_name=${1#--product=}; shift ;;
         --require-nested) require_nested=1; shift ;;
         --no-live) no_live=1; shift ;;
         --no-enter) no_enter=1; shift ;;
-        --command) (($# >= 2)) || usage; command_override=$2; shift 2 ;;
+        --command) (($# >= 2)) || usage_refusal; command_override=$2; shift 2 ;;
         --command=*) command_override=${1#--command=}; shift ;;
-        --log-dir) (($# >= 2)) || usage; log_dir_override=$2; shift 2 ;;
+        --log-dir) (($# >= 2)) || usage_refusal; log_dir_override=$2; shift 2 ;;
         --log-dir=*) log_dir_override=${1#--log-dir=}; shift ;;
-        -h|--help) usage ;;
-        -*) usage ;;
+        -h|--help) usage_refusal ;;
+        -*) usage_refusal ;;
         *)
-            [[ -z "$checkout_arg" ]] || usage
+            [[ -z "$checkout_arg" ]] || usage_refusal
             checkout_arg=$1
             shift
             ;;
     esac
 done
+[[ -z "$product_name" || -z "$checkout_arg" ]] \
+    || { printf 'mirror-validate: pass either a product tree or --product NAME, not both\n' >&2; exit 2; }
 
 # Inside a Windows Podman Machine WSL distribution outside the machine's
 # systemd namespaces, re-enter those namespaces through enter.sh automatically.
@@ -66,16 +83,39 @@ if [[ "$no_enter" != 1 ]] && [[ -f "$reference/launcher/windows/enter.sh" ]] \
     done
 fi
 
-if [[ -n "$checkout_arg" ]]; then
+command -v python3 >/dev/null || { printf 'mirror-validate: host python3 is required\n' >&2; exit 2; }
+cleanup_tree() {
+    [[ -z "$assemble_parent" ]] || rm -rf -- "$assemble_parent"
+}
+trap cleanup_tree EXIT
+if [[ -n "$product_name" ]]; then
+    tmp_parent=${HULL_MIRROR_VALIDATE_TMPDIR:-$HOME/.cache}
+    mkdir -p -- "$tmp_parent" || exit 2
+    assemble_parent=$(mktemp -d "$tmp_parent/hull-mirror-validate-tree-XXXXXX") || exit 2
+    chmod 0700 "$assemble_parent"
+    if ! python3 -I "$reference/tools/assemble.py" build "$product_name" --output "$assemble_parent"; then
+        printf 'mirror-validate: cannot assemble %s; assemble it with: python3 -I tools/assemble.py build %s --output <dir>\n' \
+            "$product_name" "$product_name" >&2
+        exit 2
+    fi
+    checkout=$assemble_parent/$product_name
+elif [[ -n "$checkout_arg" ]]; then
     checkout=$(CDPATH='' cd -- "$checkout_arg" 2>/dev/null && pwd -P) \
         || { printf 'mirror-validate: no checkout at %s\n' "$checkout_arg" >&2; exit 2; }
 else
     checkout=$reference
 fi
 
-command -v python3 >/dev/null || { printf 'mirror-validate: host python3 is required\n' >&2; exit 2; }
-[[ -f "$checkout/agent/profile.json" ]] \
-    || { printf 'mirror-validate: missing %s/agent/profile.json\n' "$checkout" >&2; exit 2; }
+if [[ ! -f "$checkout/agent/profile.json" ]]; then
+    if [[ -f "$checkout/tools/assemble.py" && -d "$checkout/products" ]]; then
+        printf 'mirror-validate: %s is the monorepo checkout, not a product tree; assemble one with: python3 -I tools/assemble.py build <name> --output <dir>\n' \
+            "$checkout" >&2
+    else
+        printf 'mirror-validate: missing %s/agent/profile.json; pass a product tree or --product NAME (python3 -I tools/assemble.py build <name> --output <dir>)\n' \
+            "$checkout" >&2
+    fi
+    exit 2
+fi
 
 profile_info=$(python3 - "$checkout" <<'PY'
 import json, pathlib, sys
@@ -150,6 +190,7 @@ tmp_bad="/tmp/sbx-mirror-validate-bad-$$.json"
 cleanup() {
     rm -f -- "$tmp_bad"
     rm -rf -- "$work_root"
+    cleanup_tree
 }
 trap cleanup EXIT
 
