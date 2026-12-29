@@ -131,7 +131,7 @@ which is removed after the plan.
      - `test_products` 13 and `test_product_packaging` 3: fixtures that copy
        the root entry and profile.
 
-     They are rewritten in tasks 3 and 4.
+     They are rewritten in tasks 2.2 to 2.4.
 5. **Which changes move a product's functional digest?**
    `product_functional_hashes(root, 'all')` was compared before and after
    four edits:
@@ -156,6 +156,16 @@ which is removed after the plan.
    - `legacy-names.py` then reported one line, the new `product-naming` text
      "`sandbox-ref-N` tags SHALL remain as history". Its citation is updated
      in task 6.4.
+   - After the verification-driven revision, which added the `network-egress`
+     delta and the `shared-launcher` successors, the same dry-run on a clone
+     of the implemented branch archived with "Totals: + 52, ~ 45, - 100".
+     `openspec validate --specs` passed 49 of 49, `--strict` showed only the
+     12 earlier failures, and `legacy-names.py` found nothing. The archived
+     `network-egress` and `shared-launcher` specs then held no requirement on
+     sibling wrapper checkouts, reference tags, adoption checklists or parity
+     tables. The word "sibling" remains only for other products' host paths,
+     the sibling `powershell-toolchain` kit, and statements that no sibling
+     checkout is needed.
 7. **How long does assembly take?**
    In memory: `hull-core` alone took 0.17 s (93 files), and all seven took
    1.05 s.
@@ -237,8 +247,9 @@ byte for byte, and refuses a missing shared entry. The shim tests
 The launcher tests copy `entry/hull.sh` instead of the checkout's
 `<name>.sh`.
 
-The bytes do not change, so no functional digest changes from this step
-alone.
+Only their comments change, to product-neutral text; their code is
+unchanged. The entries are functional files, so the comment change moves
+every product's functional digest, which D9 already expects.
 
 ### D4. No product at the root
 
@@ -544,7 +555,7 @@ Kit mode keeps its contract. The resolved slug is printed for the record.
 ### D12. One changelog
 
 Hull-core's `CHANGELOG.md` becomes the family changelog. Product-specific
-entries start with the bold product name. Task 9.2 reads each wrapper's
+entries start with the bold product name. Task 8.6 reads each wrapper's
 `CHANGELOG.md` `[Unreleased]` section at its `main`, read-only, and sorts its
 entries into two kinds:
 
@@ -629,7 +640,7 @@ Every refusal names `tools/assemble.py build <name> --output <dir>` or
 
 The id stays `hull-core`, to avoid rewriting 64 locations for a label. It can
 become `hull` in the post-rename follow-up. `tests/test_update_check.py`
-asserts that no repository or location names a former wrapper. Task 6.6
+asserts that no repository or location names a former wrapper. Task 6.5
 checks that `inventory` reports zero gaps and zero differing copies.
 
 ### D16. Test map
@@ -734,7 +745,8 @@ new images and new smoke runs anyway.
   heading.
 - **`docs/network-contract.md`** loses the "Six-wrapper parity checklist",
   the parity table and the sibling-wrapper sentences. Its egress contract
-  stays. "Reference shell examples" run from an assembled tree.
+  stays, and the N12 row of its acceptance map names the contract without
+  parity. "Reference shell examples" run from an assembled tree.
 - **`docs/launcher-contract.md` and `docs/launcher-test-map.md`** name product
   trees and `tests/products/<name>/` instead of wrappers and adoption. The
   spec-impact table row that names `reference-propagation` is updated.
@@ -798,6 +810,11 @@ recorded as unavailable, and follow at the `v1.3.0` host runs.
 - Otherwise it is REMOVED, with a migration that names its ADDED successor
   (spike 2).
 - Behavior specs that say "wrapper" for an assembled product stay unchanged.
+  A behavior requirement that relies on sibling checkouts, reference tags,
+  adoption checklists or a parity table gets a successor in the same way:
+  `network-egress` takes product identifiers from `products/` and drops the
+  parity status, and `shared-launcher` assembles the Windows shim and the
+  macOS launcher into every product.
 
 ## Risks / Trade-offs
 
@@ -820,7 +837,7 @@ recorded as unavailable, and follow at the `v1.3.0` host runs.
 - **[The CI time grows with seven test trees]** The reference tree runs only
   the three generic modules. If CI time becomes a problem, a later change can
   skip `hull-core` in the product step, because the root run covers it.
-- **[The wrapper changelog merge loses an entry]** Task 9.2 lists every
+- **[The wrapper changelog merge loses an entry]** Task 8.6 lists every
   wrapper entry with its decision, in `verification.md`.
 - **[Local images go stale]** Recipe comments change the build-inputs hash.
   Operators rebuild under maintenance, as for any recipe change, and the
@@ -853,5 +870,5 @@ tools. The wrappers, untouched, still hold their `v1.2.0` releases.
 ## Open Questions
 
 - The exact wording of the `**BREAKING**` changelog entry and of the landing
-  page's introduction. Task 9.2 and task 3.4 write them, and the spec fixes
+  page's introduction. Task 8.6 and task 2.5 write them, and the spec fixes
   only what they must contain.

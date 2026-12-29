@@ -13,6 +13,41 @@ Each product's `<name>.ps1`, next to its Bash entry, SHALL be the shared `entry/
 - **WHEN** `bash tools/powershell.sh .` runs the shim tests
 - **THEN** their fixture checkouts copy `entry/hull.ps1` under the fixture's name
 
+### Requirement: Shared Windows shim and bootstrap in every product
+The shared launcher SHALL include the Windows shim `launcher/windows/core.ps1`, the installer scripts under `launcher/windows/` and the bootstrap `launcher/windows/bootstrap.sh`, which assembly copies byte for byte into every product tree, beside its `<name>.ps1` from `entry/hull.ps1`. None SHALL contain agent identifiers: the shim and the installer SHALL read the product name, file name and variable prefix from `agent/profile.json`. Setup SHALL install the bootstrap in every release.
+
+#### Scenario: Assembled products carry the shared shim
+- **WHEN** two products are assembled
+- **THEN** their `launcher/windows/` files are byte-identical to the monorepo's `launcher/windows/`, and their `<name>.ps1` to `entry/hull.ps1`
+
+#### Scenario: Shim named by a product definition
+- **WHEN** a product definition's install files name a path under `launcher/windows/`
+- **THEN** assembly refuses the definition, naming the path, because the shim comes only from the shared directory
+
+#### Scenario: Agent-neutral shim
+- **WHEN** the alignment test scans the shim and the bootstrap
+- **THEN** neither contains any product's name, prefix or other profile identifiers
+
+#### Scenario: Agent-neutral installer
+- **WHEN** the alignment test scans the installer scripts
+- **THEN** none contains any product's name, prefix or other profile identifiers, and each is ASCII
+
+### Requirement: Agent-neutral macOS launcher in every product
+The shared launcher SHALL include the macOS entry path and guest bootstrap under `launcher/macos/`, which assembly copies byte for byte into every product tree. Each product's `<name>.sh`, from `entry/hull.sh`, SHALL dispatch a macOS host to `launcher/macos/entry.py`. Product identity and forwarding rules SHALL come from the agent profile and shared contracts. Setup SHALL package every guest-side file required by the bootstrap in the protected release.
+
+#### Scenario: Comparing two products' macOS launchers
+- **WHEN** the macOS launchers of two assembled products are compared
+- **THEN** their `launcher/macos/` files are byte-identical to the monorepo's and contain no agent identifiers
+- **AND** their Bash entries are `entry/hull.sh`, which dispatches a Darwin host to `launcher/macos/entry.py`
+
+#### Scenario: macOS launcher change selects the Apple Silicon check
+- **WHEN** a change touches `launcher/macos/`
+- **THEN** `python3 -I tools/select-tests.py` prints `test_macos_launcher` and the manual macOS step, which verifies setup and launch of an assembled product tree on Apple Silicon
+
+#### Scenario: Subsequent launch from another project
+- **WHEN** a managed macOS session launches from a different project after setup
+- **THEN** the guest bootstrap and Linux launcher are loaded from the protected release
+
 ## MODIFIED Requirements
 
 ### Requirement: One shared launcher core
@@ -52,8 +87,23 @@ The core SHALL be tested by `tests/test_launcher.py` with the shared fake engine
 - **WHEN** the core issues an engine command the shared fake does not implement
 - **THEN** the fake fails the test instead of succeeding silently
 
+### Requirement: Shared variables stay outside product prefixes
+Shared files SHALL name the variables they define with the `HULL_` prefix. No shared variable SHALL start with the environment prefix of any product that the monorepo defines under `products/`.
+
+#### Scenario: Shared variable inside a product prefix
+- **WHEN** a shared file names a variable that starts with `HULL_CORE_` or with another product's prefix, such as `HULL_AMBER_`
+- **THEN** the shared identifier scan reports the file and line
+
 ## REMOVED Requirements
 
 ### Requirement: Thin PowerShell entry script
 **Reason**: Its adoption scenario names the propagation guide, and the entry now comes from `entry/hull.ps1` through assembly.
 **Migration**: "Shared PowerShell entry script".
+
+### Requirement: Shared Windows shim and bootstrap
+**Reason**: Its files are copied from the reference tag and checked by the wrapper's reference-copy test; assembly now copies them into every product.
+**Migration**: "Shared Windows shim and bootstrap in every product".
+
+### Requirement: Agent-neutral macOS launcher
+**Reason**: Its scenario adopts the launcher from a reference tag through an adoption checklist; assembly now copies it into every product.
+**Migration**: "Agent-neutral macOS launcher in every product".

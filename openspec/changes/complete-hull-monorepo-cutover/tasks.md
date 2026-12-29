@@ -382,6 +382,88 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   verify that they no longer exist. Stop here: the session does not sync
   specs, archive, merge, tag, push or rename.
 
+## 11. Remediation of the verification findings
+
+- [ ] 11.1 Update the manual steps in `tools/test-areas.json`:
+  - `macos`: verify setup and launch of an assembled product tree on Apple
+    Silicon with rootless `libkrun`, using that tree's rendered
+    `docs/macos.md` checklist. No step copies the Darwin dispatch, which
+    `entry/hull.sh` already holds;
+  - `windows`: on Windows PowerShell 5.1, run
+    `.\tools\windows-validate.ps1 -Checkout <assembled or extracted product tree>`,
+    never on the monorepo root.
+
+  Verify that `tests/test_areas.py` passes, and that
+  `python3 -I tools/select-tests.py --full --checklist` prints both new
+  steps.
+- [ ] 11.2 Fix two anchors in `docs/validation/v1.3.md`:
+  - `#import-hull-wrappers-into-monorepo-2026-12-29` becomes
+    `#change-import-hull-wrappers-into-monorepo-2026-12-29`;
+  - `#consolidate-hull-monorepo-foundation-2026-12-29` becomes
+    `#change-consolidate-hull-monorepo-foundation-2026-12-29`.
+
+  Verify that every local link and anchor of `docs/validation/v1.3.md`
+  resolves, using the packager's `local_links()` and `markdown_headings()`
+  from a script under scratch.
+- [ ] 11.3 Replace the `../<kit>` links of the root `README.md` with the
+  public repository URLs that `docs/templates/toolchains.md.tmpl` links for
+  each kit. Make the landing-page check in `tests/test_products.py` take each
+  kit's expected URL from that template, and fail naming the kit when its
+  link is missing. Verify:
+  - `test_products` passes;
+  - deleting one kit link makes the check fail, naming the kit;
+  - `python3 -I -B .github/scripts/privacy.py staged` passes.
+- [ ] 11.4 Rewrite the shared `[Unreleased]` entries of `CHANGELOG.md`:
+  - `HULL_CORE_ENGINE` becomes `<P>_ENGINE`, and `HULL_CORE_TOOLCHAINS=0`
+    becomes `<P>_TOOLCHAINS=0`, where `<P>` is the product's variable
+    prefix;
+  - "The `hull-core` image reads stale once" states accurately which
+    product images read stale once;
+  - the merged Guides entries lose every bullet about a wrapper-repository
+    file that no product archive ships.
+
+  Released sections stay as they are. Verify that `--check-version` passes,
+  and that `--extract-notes` on a scratch copy whose `[Unreleased]` is
+  renamed to a fixture version prints the rewritten entries, with no
+  `HULL_CORE_` name in an entry without a product prefix.
+- [ ] 11.5 Cover the revised `shared-launcher` and `network-egress`
+  requirements:
+  - add a test to `tests/test_products.py` that every assembled product's
+    `launcher/windows/` and `launcher/macos/` files are byte-identical to the
+    monorepo's, and that its `<name>.sh` and `<name>.ps1` are byte-identical
+    to `entry/hull.sh` and `entry/hull.ps1`;
+  - reword the N12 row of the acceptance map in `docs/network-contract.md`,
+    so that it names the contract and versioned evidence without parity.
+
+  Verify:
+  - the new test passes;
+  - changing one byte of an assembled shim makes it fail, naming the product
+    and the path;
+  - `git grep -n -i -E "parity|sibling" docs/network-contract.md` finds no
+    line about per-repository parity or sibling wrappers.
+- [ ] 11.6 Polish, then verify the remediation again:
+  - pass `copy_function=shutil.copy` to the `shutil.copytree` calls of
+    `tools/product-tests.py` and `tests/sandbox_profile.py`, so that copying
+    from `virtiofs` to native storage does not fail with `EACCES` on
+    `security.selinux`;
+  - add two blank lines before `def main` in
+    `.github/scripts/package_release.py` (PEP 8 E302).
+
+  Then run:
+  - what `python3 -I tools/select-tests.py` prints for the files of 11.1
+    to 11.6;
+  - `git diff --check main`;
+  - `python3 -I tools/assemble.py check` and
+    `python3 -I tools/render_docs.py --check`;
+  - `python3 -I tools/legacy-names.py .`;
+  - `openspec validate complete-hull-monorepo-cutover --strict`.
+
+  Record the reruns in `verification.md`, commit after
+  `python3 -I -B .github/scripts/privacy.py staged`, and remove the
+  session's scratch. Verify that
+  `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passes and
+  that `git status` is clean.
+
 ## Follow-up after closure
 
 - Image builds of the seven products and their runner modes, where 10.1
@@ -415,6 +497,11 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   `reference-release-adoption` and `adoption-runner`, and creates
   `shared-test-harness`. Then confirm that `openspec validate --specs`
   passes 49 of 49, and that `python3 -I tools/legacy-names.py .` passes.
+- After the sync, rewrite the `## Purpose` sections of `family-alignment`,
+  `mirror-validation` and `test-selection`, which a delta cannot change.
+  They still describe the parity table and the spec comparison with the
+  wrappers, the six sibling wrappers, and wrapper adoptions. Then run
+  `openspec validate --specs`.
 - Merge `complete-hull-monorepo-cutover` into `main` with `--no-ff`, and run
   `privacy.py check` on `main`.
 - Record the merge and the operator cutover steps in the shared memory

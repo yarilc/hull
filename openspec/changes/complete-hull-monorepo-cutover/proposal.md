@@ -136,7 +136,11 @@ wrapper repositories.
   guideline check, product runner modes in the checklist.
 - `product-naming`: names without wrapper repositories, release tags after
   the cutover, the legacy check without parity tables.
-- `shared-launcher`: shared entry scripts and tests copied by assembly.
+- `shared-launcher`: shared entry scripts, the Windows shim and the macOS
+  launcher, which assembly copies into every product, and the shared tests.
+- `network-egress`: the shared-component identifier scan takes every product
+  definition's identifiers without sibling checkouts, and the network
+  contract keeps no per-repository parity table.
 - `shared-runtime-base`: base digest updates recorded in release records.
 - `toolchain-state`: the family table matches the product definitions.
 - `mirror-validation`: the validators take a product tree.
