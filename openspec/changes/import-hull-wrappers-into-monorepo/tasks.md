@@ -217,14 +217,14 @@ six wrappers only, and change none of them. Put session scratch under
 
 ## 5. Product test trees
 
-- [ ] 5.1 Move the fake-Podman launch helpers of `tests/test_wrapper.py` and
+- [x] 5.1 Move the fake-Podman launch helpers of `tests/test_wrapper.py` and
   `tests/test_setup_wrapper.py` into `tests/wrapper_harness.py`. Make the
   generic end-to-end modules read every product fact from the profile, and
   select reference-only cases by profile facts (design D9). Verify that
   `python3 -B tools/parallel_tests.py test_wrapper test_setup_wrapper test_image_pins`
   in `hull-core` runs the same test names with the same results as on
   `main`, compared by a scratch name diff.
-- [ ] 5.2 Write `tools/product-tests.py` (design D9). Add `tests/test_product_tests.py`
+- [x] 5.2 Write `tools/product-tests.py` (design D9). Add `tests/test_product_tests.py`
   with cases for:
   - the tree layout and overlay;
   - the refusal of an unknown product and of the reference product;
@@ -235,7 +235,7 @@ six wrappers only, and change none of them. Put session scratch under
   Verify with `python3 -B tools/parallel_tests.py test_product_tests`, and
   check that `python3 -B tools/parallel_tests.py` lists no module of
   `tests/products/`.
-- [ ] 5.3 Make `tests/run-runtime.sh`, `tests/image-smoke.sh` and
+- [x] 5.3 Make `tests/run-runtime.sh`, `tests/image-smoke.sh` and
   `tests/network_tls_fixture.py` profile-driven (design D9):
   - `run-runtime.sh` reads the image and prefix from the profile and uses
     the `test_runtime*.py`, `test_network_runtime*.py` and
@@ -246,7 +246,7 @@ six wrappers only, and change none of them. Put session scratch under
   Verify with `bash -n`, `bash tools/shellcheck.sh .`, a unit case for each
   API shape, and the reference's `bash tests/run-runtime.sh --wrapper` if the
   session supports it. Otherwise record it as unavailable with its reason.
-- [ ] 5.4 Port each wrapper's own cases into `tests/products/<name>/` as
+- [x] 5.4 Port each wrapper's own cases into `tests/products/<name>/` as
   `*_agent.py` modules: `test_wrapper_agent.py`,
   `test_setup_wrapper_agent.py`, `test_image_pins_agent.py`,
   `test_runtime_agent.py`, `test_network_runtime_agent.py`,

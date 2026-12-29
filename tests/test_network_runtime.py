@@ -277,10 +277,13 @@ class NetworkRuntime(unittest.TestCase):
     def test_leftover_delegation_opt_in_and_other_values(self):
         # Host Podman delegation was removed: the exact old opt-in stops every
         # restricted launch, and other values or the old socket override change nothing.
+        extra = {real_env('PODMAN'): '1'}
+        if REAL_PROFILE.approval_bypass_env:
+            extra[REAL_PROFILE.approval_bypass_env] = '1'
         for state in ('', self.env[real_env('STATE_DIR')]):
             for arguments in ((), ('--hull-shell',), ('-c', 'true')):
                 result = subprocess.run([str(self.wrapper), *arguments], cwd=self.project,
-                    env=self.env | {real_env('STATE_DIR'): state, real_env('PODMAN'): '1', 'HULL_AMBER_YOLO': '1'},
+                    env=self.env | {real_env('STATE_DIR'): state} | extra,
                     input='', capture_output=True, text=True, timeout=10)
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(real_env('PODMAN') + '=1: host Podman delegation was removed', result.stderr)
@@ -292,7 +295,7 @@ class NetworkRuntime(unittest.TestCase):
 
     def test_offline_session_engine_has_no_external_path(self):
         # session-container-engine: Engine shares the session network boundary / Offline nested container.
-        engine_image = os.environ.get('HULL_CORE_ENGINE_IMAGE', 'localhost/hull-core-engine:latest')
+        engine_image = os.environ.get(real_env('ENGINE_IMAGE'), REAL_PROFILE.image('engine', 'latest'))
         sample = os.environ.get('HULL_TEST_ENGINE_SAMPLE',
                                 DEFAULT_ENGINE_SAMPLES.get(platform.machine(), DEFAULT_ENGINE_SAMPLES['x86_64']))
         for image in (engine_image, sample):
@@ -332,7 +335,7 @@ echo OFFLINE_ENGINE_OK
 
     def test_image_recipe_check_runs_without_network(self):
         # toolchain-library: Verified against the runtime image / Image check without network.
-        engine_image = os.environ.get('HULL_CORE_ENGINE_IMAGE', 'localhost/hull-core-engine:latest')
+        engine_image = os.environ.get(real_env('ENGINE_IMAGE'), REAL_PROFILE.image('engine', 'latest'))
         sample = os.environ.get('HULL_TEST_ENGINE_SAMPLE',
                                 DEFAULT_ENGINE_SAMPLES.get(platform.machine(), DEFAULT_ENGINE_SAMPLES['x86_64']))
         for image in (engine_image, sample):
@@ -1493,7 +1496,7 @@ echo acl-runtime-ok
     def test_guarded_storage_classes_landlock_and_readonly_agents(self):
         # Verify reduced tmpfs caps, guest-backed /hull-home, /hull-scratch execution vs
         # /hull-cache noexec, Landlock/seccomp Unix socket denial on guest mounts,
-        # isolated .cache/.npm overlays, and HULL_CORE_AGENTS_DIR=1 read-only mount.
+        # isolated .cache/.npm overlays, and the AGENTS_DIR=1 read-only mount.
         agents = Path(self.env['HOME']) / '.agents'
         agents.mkdir(mode=0o700, exist_ok=True)
         (agents / 'skill.md').write_text('guarded-skill')

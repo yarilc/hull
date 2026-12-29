@@ -9,10 +9,9 @@ import tempfile
 import unittest
 import uuid
 
-from sandbox_profile import REAL_PROFILE
+from sandbox_profile import REAL_PROFILE as PROFILE, REAL_ROOT as ROOT, REAL_WRAPPER as WRAPPER, \
+    real_env as name
 from test_setup import pty_run
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 @unittest.skipUnless(os.environ.get('HULL_RUNTIME_TESTS') == '1', 'requires real rootless WSL engine')
@@ -37,14 +36,14 @@ class SetupRuntime(unittest.TestCase):
         self.workspace = self.base / 'workspace with spaces'
         self.workspace.mkdir()
         self.root = self.base / 'installation'
-        self.command = self.base / 'bin/hull-core'
+        self.command = self.base / 'bin' / PROFILE.name
         self.env = {'PATH': os.environ['PATH'], 'HOME': str(self.home),
                     'CONTAINER_HOST': os.environ['CONTAINER_HOST']}
         self.tags = set()
         self.addCleanup(self.clean_tags)
         self.real_podman = shutil.which('podman')
         prepared_runtime = subprocess.check_output([self.real_podman, 'image', 'inspect',
-            '--format', '{{.Id}}', os.environ.get('HULL_CORE_IMAGE', 'localhost/hull-core:latest')],
+            '--format', '{{.Id}}', os.environ.get(name('IMAGE'), PROFILE.image('agent', 'latest'))],
             env=self.env, text=True).strip()
         # Route prepared lookups to the requested runtime image.
         # Do not retag or replace any operator-owned image.
@@ -53,8 +52,8 @@ class SetupRuntime(unittest.TestCase):
         shim = shim_dir / 'podman'
         shim.write_text('#!/usr/bin/env python3\nimport os,sys\nfrom pathlib import Path\n'
             + 'args=sys.argv[1:]\n'
-            + "if args[:2] == ['image','exists'] and args[-1] in " + repr(('localhost/hull-core:latest', prepared_runtime)) + ": sys.exit(0)\n"
-            + "if args[:2] == ['image','inspect'] and '{{.Id}}' in args and args[-1] in " + repr(('localhost/hull-core:latest', prepared_runtime)) + ":\n"
+            + "if args[:2] == ['image','exists'] and args[-1] in " + repr((PROFILE.image('agent', 'latest'), prepared_runtime)) + ": sys.exit(0)\n"
+            + "if args[:2] == ['image','inspect'] and '{{.Id}}' in args and args[-1] in " + repr((PROFILE.image('agent', 'latest'), prepared_runtime)) + ":\n"
             + ' print(' + repr(prepared_runtime) + '); sys.exit(0)\n'
             + 'os.execv(' + repr(self.real_podman) + ',[' + repr(self.real_podman) + ',*args])\n')
         shim.chmod(0o700)
@@ -91,9 +90,10 @@ class SetupRuntime(unittest.TestCase):
 
     def setup_run(self, mode, source=ROOT, ca=False):
         answers = self.answers(mode, ca=ca)
-        return pty_run(['bash', str(source / 'hull-core.sh'), '--hull-advanced-setup'],
+        return pty_run(['bash', str(source / PROFILE.wrapper), '--hull-advanced-setup'],
                        self.env, self.workspace, answers, timeout=180)
 
+    @unittest.skipUnless(PROFILE.default_mode == 'offline', 'the profile default is not offline')
     def test_fresh_offline_new_terminal_rerun_and_failed_update(self):
         # Regression: a caller-owned 0755 root from manual installation is
         # protected but not private. Preserve it without chmod or replacement.
@@ -128,7 +128,7 @@ class SetupRuntime(unittest.TestCase):
             self.assertEqual(result.stdout.strip(), marker)
             self.assertIn('network mode=offline', result.stderr)
             self.assertIn('enforced revision=abi3-seccomp-mux-v2', result.stderr)
-        history = self.base / 'state/.config/hull-core/bash_history'
+        history = self.base / 'state' / PROFILE.config_home / 'bash_history'
         self.assertEqual(history.read_text().split(), ['first', 'second'])
         code, output = self.setup_run('offline')
         self.assertEqual(code, 0, output)
@@ -157,6 +157,7 @@ class SetupRuntime(unittest.TestCase):
             if 'Prepared runtime image tag: ' in line:
                 self.tags.add(line.split('Prepared runtime image tag: ', 1)[1].strip())
 
+    @unittest.skipUnless(PROFILE.command in ('bash', 'sh'), 'the profile command is not a shell')
     def test_unrestricted_fresh_setup_and_shell(self):
         code, output = self.setup_run('unrestricted')
         self.assertEqual(code, 0, output)
@@ -170,7 +171,7 @@ class SetupRuntime(unittest.TestCase):
         # Move the managed command through the actual wizard, then verify that
         # no obsolete host entry point is left behind in the former workspace.
         previous_command = self.command
-        self.command = self.base / 'relocated-bin/hull-core'
+        self.command = self.base / 'relocated-bin' / PROFILE.name
         code, output = self.setup_run('unrestricted')
         self.assertEqual(code, 0, output)
         self.assertFalse(previous_command.exists())

@@ -1,4 +1,4 @@
-"""Credential-free checks that the reference image inputs are pinned (B05)."""
+"""Credential-free checks that the checkout image inputs are pinned (B05)."""
 import ast
 import fnmatch
 import hashlib
@@ -8,11 +8,14 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
-# The reference image is a shell: no agent CLI may be installed.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sandbox_profile import REAL_PROFILE as PROFILE, REAL_ROOT as ROOT  # noqa: E402
+
+# A profile whose image is a plain shell has no agent CLI installed.
 AGENT_CLIS = ('@anthropic-ai/claude-code', '@openai/codex', 'opencode-ai', '@mariozechner/pi-coding-agent')
 # OpenSpec comes from the operator toolchain library, never from the image.
 OPENSPEC = ('@fission-ai/openspec', 'OPENSPEC_VERSION')
@@ -257,6 +260,7 @@ class ImagePinTests(unittest.TestCase):
     def setUp(self):
         self.recipe = (ROOT / 'Containerfile').read_text()
 
+    @unittest.skipUnless(PROFILE.command in ('bash', 'sh'), 'the reference shell image starts Bash')
     def test_shipped_recipe_is_pinned_and_starts_bash(self):
         self.assertEqual(violations(self.recipe), [])
         _, args, installs = pins(self.recipe)
@@ -266,6 +270,7 @@ class ImagePinTests(unittest.TestCase):
         self.assertIn('ENTRYPOINT ["bash"]', self.recipe)
         self.assertRegex(self.recipe, r'(?m)^\s+HOME=/hull-home$')
 
+    @unittest.skipUnless(PROFILE.command in ('bash', 'sh'), 'the reference shell image has no agent CLI')
     def test_mutated_recipes_are_rejected(self):
         digest = re.search(r'@sha256:[a-f0-9]{64}', self.recipe)
         anchor = "    && echo 'unset historylog' >> /etc/nanorc \\\n"
@@ -417,6 +422,7 @@ class ImagePinTests(unittest.TestCase):
         self.assertEqual(workdir_violations(self.recipe), [])
         self.assertIn('WORKDIR /workspace', self.recipe)
         mutated = self.recipe.replace('mkdir -p /hull-home /workspace', 'mkdir -p /hull-home')
+        mutated = mutated.replace('mkdir -p /workspace', 'mkdir -p /other')
         self.assertNotEqual(mutated, self.recipe)
         self.assertEqual(workdir_violations(mutated), ['WORKDIR is not created by a build step: /workspace'])
         self.assertTrue(workdir_violations('FROM x@sha256:' + 'a' * 64 + '\nRUN mkdir -p /other\nWORKDIR /workspace\n'))

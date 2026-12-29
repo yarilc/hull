@@ -76,6 +76,10 @@ def copy_checkout(source, target):
         shutil.copytree(source / name, target / name, ignore=ignore)
     shutil.copytree(source / 'docs/templates', target / 'docs/templates', ignore=ignore)
     (target / 'docs').mkdir(parents=True, exist_ok=True)
+    if (source / 'docs/validation').is_dir():
+        shutil.copytree(source / 'docs/validation', target / 'docs/validation', ignore=ignore)
+    if (source / 'docs/validation.md').is_file():
+        shutil.copy2(source / 'docs/validation.md', target / 'docs/validation.md')
     (target / 'agent').mkdir(parents=True, exist_ok=True)
     (target / 'tools').mkdir(parents=True, exist_ok=True)
     for rel in ('hull-core.sh', 'hull-core.ps1', 'LICENSE', 'VERSION', 'CHANGELOG.md',

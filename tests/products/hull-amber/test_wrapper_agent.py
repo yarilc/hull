@@ -1,0 +1,266 @@
+"""Claude-specific launcher checks: the real entry script with Claude's agent part.
+
+The launcher behavior is tested once, for every wrapper, by the shared
+tests/test_launcher.py against fixture agent parts. These cases cover what only
+Claude's own profile and agent part show: the shipped provider inventories, the
+approval bypass hook and its help, the provider-only optional-traffic settings
+and the API key that follows the selected policy profile.
+"""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+WRAPPER = ROOT / 'hull-amber.sh'
+FAKE = (ROOT / 'tests/fake_podman.py').read_text()
+sys.path.insert(0, str(ROOT / 'tests'))
+from wrapper_harness import build_inputs_hash, synthetic_install  # noqa: E402
+
+PROVIDER_ONLY = ('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1', 'DISABLE_AUTOUPDATER=1', 'DISABLE_TELEMETRY=1',
+                 'DISABLE_ERROR_REPORTING=1', 'ENABLE_CLAUDEAI_MCP_SERVERS=false', 'CLAUDE_CODE_DISABLE_ARTIFACT=1')
+BYPASS = '--dangerously-skip-permissions'
+# The runtime image copies network/revisions.py, so the hash includes it.
+LABEL_HASH = build_inputs_hash(ROOT, ('network/revisions.py',))
+
+
+class AccountInventoryTests(unittest.TestCase):
+    """Claude-specific exact provider inventories (N21)."""
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / 'network'))
+        import agent_profile
+        import policy
+        self.policy = policy
+        self.rules = agent_profile.load(ROOT / agent_profile.PROFILE).policy_rules()
+        self.value = json.loads((ROOT / agent_profile.POLICY).read_text())
+
+    def hosts(self, name):
+        return {(d['host'], d['port']) for d in self.value['profiles'][name]['destinations']}
+
+    def test_shipped_inventories_are_exact(self):
+        self.policy.validate(json.loads(json.dumps(self.value)), self.rules)
+        self.assertEqual(self.hosts('anthropic-api'), {('api.anthropic.com', 443)})
+        self.assertEqual(self.hosts('anthropic-account'), {('api.anthropic.com', 443), ('platform.claude.com', 443)})
+        self.assertEqual(self.value['revision'], 'anthropic-2026-11-08-v2')
+
+    def test_removed_account_hosts_require_a_separate_profile(self):
+        for host in ('claude.ai', 'claude.com'):
+            with self.subTest(host=host):
+                value = json.loads(json.dumps(self.value))
+                value['profiles']['anthropic-account']['destinations'].append({'host': host, 'port': 443})
+                with self.assertRaisesRegex(self.policy.PolicyError, 'exact base profile'):
+                    self.policy.validate(value, self.rules)
+        value = json.loads(json.dumps(self.value))
+        value['profiles']['account-with-web'] = {
+            'authentication': 'account', 'disable_optional_traffic': True,
+            'destinations': [*value['profiles']['anthropic-account']['destinations'],
+                             {'host': 'claude.ai', 'port': 443}, {'host': 'claude.com', 'port': 443}]}
+        self.policy.validate(value, self.rules)
+
+
+class WrapperTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix='claude-wrapper-', dir=os.environ.get('HULL_TEST_TMPDIR'))
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        self.bin = self.base / 'bin'
+        self.bin.mkdir()
+        podman = self.bin / 'podman'
+        podman.write_text(FAKE)
+        podman.chmod(0o755)
+        self.project = self.base / 'parent with spaces' / 'my project'
+        self.project.mkdir(parents=True)
+        self.log = self.base / 'calls.jsonl'
+        self.state = self.base / 'state'
+        # The shared launcher tests cover the session container engine; these
+        # checks start without it (always-start-session-engine, design D8).
+        self.env = {'PATH': str(self.bin) + ':' + os.environ['PATH'], 'HOME': str(self.base / 'host-home'),
+                    'HULL_AMBER_NETWORK': 'unrestricted', 'HULL_AMBER_MAINTENANCE': '1', 'HULL_AMBER_ENGINE': '0',
+                    'FAKE_LABEL_HASH': LABEL_HASH, 'FAKE_LOG': str(self.log)}
+        fstype = subprocess.run(['findmnt', '-n', '-o', 'FSTYPE', '-T', str(self.base)],
+                                text=True, capture_output=True).stdout.strip()
+        if fstype in ('virtiofs', 'drvfs', '9p', 'vboxsf', 'fuse.osxfs'):
+            # The core keeps guest cache and scratch off host shares, as the reference's test_wrapper.py does.
+            native_tmp = tempfile.TemporaryDirectory(prefix='hull-amber-native-')
+            self.addCleanup(native_tmp.cleanup)
+            native_base = Path(native_tmp.name)
+            (native_base / 'cache').mkdir(mode=0o700)
+            (native_base / 'state').mkdir(mode=0o700)
+            self.env['XDG_CACHE_HOME'] = str(native_base / 'cache')
+            self.env['XDG_STATE_HOME'] = str(native_base / 'state')
+
+    def run_wrapper(self, *args, wrapper=WRAPPER, **env):
+        return subprocess.run([str(wrapper), *args], cwd=self.project, env=self.env | env, input='input payload',
+                              text=True, capture_output=True, timeout=30)
+
+    def calls(self):
+        return [json.loads(s) for s in self.log.read_text().splitlines()] if self.log.exists() else []
+
+    def agent_create(self):
+        return next(c for c in self.calls() if c[0] == 'create' and not any('.egress=' in a for a in c))
+
+    @staticmethod
+    def environment(create):
+        return [create[i + 1] for i, arg in enumerate(create) if arg == '--env']
+
+    def test_help_documents_the_approval_bypass(self):
+        result = subprocess.run(['/bin/bash', str(WRAPPER), '--hull-help'], cwd=self.project,
+                                env={'PATH': '/usr/bin:/bin', 'HOME': self.env['HOME']},
+                                text=True, capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('HULL_AMBER_YOLO', result.stdout)
+        self.assertIn(BYPASS, result.stdout)
+        self.assertIn('anthropic-api: api.anthropic.com', result.stdout)
+        self.assertIn('anthropic-account: api.anthropic.com, platform.claude.com', result.stdout)
+        self.assertLess(result.stdout.index('HULL_AMBER_NETWORK'), result.stdout.index('HULL_AMBER_YOLO'))
+        self.assertIn('Host Podman delegation was removed: HULL_AMBER_PODMAN=1 stops startup.', result.stdout)
+        self.assertEqual(self.calls(), [])
+
+    def test_four_independent_permission_combinations(self):
+        # State mode and permission bypass; host Podman delegation was removed.
+        for isolated in (False, True):
+            for yolo in ('0', '1'):
+                with self.subTest(isolated=isolated, yolo=yolo):
+                    self.log.unlink(missing_ok=True)
+                    result = self.run_wrapper('-p', 'test', HULL_AMBER_YOLO=yolo,
+                                              HULL_AMBER_STATE_DIR=str(self.state) if isolated else '')
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    create = self.agent_create()
+                    self.assertEqual(BYPASS in create, yolo == '1')
+                    self.assertFalse(any('podman.sock' in a for a in create))
+                    self.assertEqual(create[-2:], ['-p', 'test'])
+                    self.assertNotIn('--privileged', create)
+                    self.assertFalse(any('label=disable' in a for a in create))
+
+    def test_bypass_precedes_claude_arguments_and_never_reaches_the_shell(self):
+        result = self.run_wrapper('-p', 'hello world', '', HULL_AMBER_YOLO='yes')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.agent_create()[-4:], [BYPASS, '-p', 'hello world', ''])
+        self.log.unlink()
+        result = self.run_wrapper('--hull-shell', '-c', 'echo ok', HULL_AMBER_YOLO='1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        create = self.agent_create()
+        self.assertNotIn(BYPASS, create)
+        self.assertIn('/bin/bash', create)
+        self.assertEqual(create[-2:], ['-c', 'echo ok'])
+
+    def test_invalid_bypass_value_stops_before_the_engine(self):
+        result = self.run_wrapper('-p', 'test', HULL_AMBER_YOLO='maybe')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('HULL_AMBER_YOLO', result.stderr)
+        self.assertFalse(any(c[0] in ('build', 'create') for c in self.calls()))
+
+    def test_unrestricted_sessions_get_no_provider_settings_or_api_key(self):
+        result = self.run_wrapper('-p', 'test', ANTHROPIC_API_KEY='host-key')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        environment = self.environment(self.agent_create())
+        self.assertNotIn('ANTHROPIC_API_KEY', environment)
+        for setting in PROVIDER_ONLY:
+            self.assertNotIn(setting, environment)
+        self.log.unlink()
+        result = self.run_wrapper('-p', 'test', ANTHROPIC_API_KEY='host-key',
+                                  HULL_AMBER_ENV_VARS='ANTHROPIC_API_KEY')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        environment = self.environment(self.agent_create())
+        self.assertIn('ANTHROPIC_API_KEY', environment)
+        self.assertNotIn('host-key', ' '.join(self.agent_create()))
+
+    def test_revision_input_change_requires_runtime_image_rebuild(self):
+        # The runtime image copies network/revisions.py, so a change to it alone
+        # makes the image stale.
+        wrapper = synthetic_install(self.base, ROOT, WRAPPER.name)
+        result = self.run_wrapper('-p', 'test', wrapper=wrapper)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with (wrapper.parent / 'network/revisions.py').open('a') as file:
+            file.write('\n# Different runtime input\n')
+        self.log.unlink(missing_ok=True)
+        result = self.run_wrapper('-p', 'test', wrapper=wrapper)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('is stale for the current build inputs', result.stderr)
+        self.assertIn('--hull-build', result.stderr)
+        self.assertFalse(any(call[0] in ('create', 'build', 'pull') for call in self.calls()))
+
+
+class ProviderTests(WrapperTests):
+    """Provider sessions through a synthetic installation (argument instrumentation only)."""
+    def setUp(self):
+        super().setUp()
+        self.wrapper = synthetic_install(self.base, ROOT, WRAPPER.name)
+        self.policy = self.wrapper.parent / 'agent/policies/default.json'
+        self.policy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / 'agent/policies/default.json', self.policy)
+        self.runtime = self.base / 'runtime'
+        self.runtime.mkdir(mode=0o700)
+
+    def run_provider(self, profile, **env):
+        return self.run_wrapper('-p', 'test', wrapper=self.wrapper, HULL_AMBER_NETWORK='provider',
+                                HULL_AMBER_NETWORK_PROFILE=profile,
+                                HULL_AMBER_NETWORK_POLICY=str(self.policy),
+                                HULL_AMBER_NETWORK_RUNTIME_DIR=str(self.runtime),
+                                HULL_AMBER_EGRESS_IMAGE='sha256:' + 'e' * 64,
+                                ANTHROPIC_API_KEY='host-key', FAKE_NETWORK='1', FAKE_INFO='true linux true',
+                                CONTAINER_HOST='unix:///run/service.sock', **env)
+
+    def run_audited(self, **env):
+        return self.run_wrapper('-p', 'test', wrapper=self.wrapper, HULL_AMBER_NETWORK='audited',
+                                HULL_AMBER_NETWORK_RUNTIME_DIR=str(self.runtime),
+                                HULL_AMBER_EGRESS_IMAGE='sha256:' + 'e' * 64,
+                                ANTHROPIC_API_KEY='host-key', FAKE_NETWORK='1', FAKE_INFO='true linux true',
+                                CONTAINER_HOST='unix:///run/service.sock', **env)
+
+    def test_audited_runs_mirror_relay_without_provider_settings_or_reserved_key(self):
+        result = self.run_audited()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('network mode=audited', result.stderr)
+        create = self.agent_create()
+        command = create[create.index('--') + 1:]
+        self.assertEqual(command[:4], ['/usr/bin/python3', '-I', '/opt/hull-egress/relay.py',
+                                       '--mirror-with-provider'])
+        environment = self.environment(create)
+        for setting in PROVIDER_ONLY:
+            self.assertNotIn(setting, environment)
+        self.assertNotIn('ANTHROPIC_API_KEY', environment)
+        self.assertNotIn('host-key', ' '.join(create))
+        # Audited reserves no credential variable: the API key forwards only by explicit name.
+        self.log.unlink(missing_ok=True)
+        result = self.run_audited(HULL_AMBER_ENV_VARS='ANTHROPIC_API_KEY')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        create = self.agent_create()
+        self.assertIn('ANTHROPIC_API_KEY', self.environment(create))
+        self.assertNotIn('skipping ANTHROPIC_API_KEY', result.stderr)
+        self.assertNotIn('host-key', ' '.join(create))
+
+    def test_api_profile_receives_the_key_and_the_provider_settings(self):
+        result = self.run_provider('anthropic-api')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        create = self.agent_create()
+        environment = self.environment(create)
+        self.assertIn('ANTHROPIC_API_KEY', environment)
+        self.assertNotIn('host-key', ' '.join(create))
+        for setting in PROVIDER_ONLY:
+            self.assertIn(setting, environment)
+
+    def test_account_profile_never_receives_the_api_key(self):
+        result = self.run_provider('anthropic-account', HULL_AMBER_ENV_VARS='ANTHROPIC_API_KEY')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        environment = self.environment(self.agent_create())
+        self.assertNotIn('ANTHROPIC_API_KEY', environment)
+        self.assertIn('ANTHROPIC_API_KEY', result.stderr)
+        for setting in PROVIDER_ONLY:
+            self.assertIn(setting, environment)
+
+    # The unrestricted cases of the parent class run once, there.
+    test_help_documents_the_approval_bypass = None
+    test_four_independent_permission_combinations = None
+    test_bypass_precedes_claude_arguments_and_never_reaches_the_shell = None
+    test_invalid_bypass_value_stops_before_the_engine = None
+    test_unrestricted_sessions_get_no_provider_settings_or_api_key = None
+    test_revision_input_change_requires_runtime_image_rebuild = None
+
+
+if __name__ == '__main__':
+    unittest.main()
