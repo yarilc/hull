@@ -405,7 +405,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   Verify that every local link and anchor of `docs/validation/v1.3.md`
   resolves, using the packager's `local_links()` and `markdown_headings()`
   from a script under scratch.
-- [ ] 11.3 Replace the `../<kit>` links of the root `README.md` with the
+- [x] 11.3 Replace the `../<kit>` links of the root `README.md` with the
   public repository URLs that `docs/templates/toolchains.md.tmpl` links for
   each kit. Make the landing-page check in `tests/test_products.py` take each
   kit's expected URL from that template, and fail naming the kit when its

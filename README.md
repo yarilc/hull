@@ -32,17 +32,17 @@ inside the same restricted container boundary.
 The toolchain kits are separate repositories beside the monorepo, linked here
 so one page reaches every kit:
 
-- [go-toolchain](../go-toolchain)
-- [node-toolchain](../node-toolchain)
-- [python-toolchain](../python-toolchain)
-- [rust-toolchain](../rust-toolchain)
-- [jvm-toolchain](../jvm-toolchain)
-- [openspec-toolchain](../openspec-toolchain)
-- [powershell-toolchain](../powershell-toolchain)
-- [al2023-systemd-toolchain](../al2023-systemd-toolchain)
-- [rocky9-systemd-toolchain](../rocky9-systemd-toolchain)
-- [docgen-toolchain](../docgen-toolchain)
-- [bbrelay-toolchain](../bbrelay-toolchain)
+- [go-toolchain](https://github.com/yarilc/go-toolchain)
+- [node-toolchain](https://github.com/yarilc/node-toolchain)
+- [python-toolchain](https://github.com/yarilc/python-toolchain)
+- [rust-toolchain](https://github.com/yarilc/rust-toolchain)
+- [jvm-toolchain](https://github.com/yarilc/jvm-toolchain)
+- [openspec-toolchain](https://github.com/yarilc/openspec-toolchain)
+- [powershell-toolchain](https://github.com/yarilc/powershell-toolchain)
+- [al2023-systemd-toolchain](https://github.com/yarilc/al2023-systemd-toolchain)
+- [rocky9-systemd-toolchain](https://github.com/yarilc/rocky9-systemd-toolchain)
+- [docgen-toolchain](https://github.com/yarilc/docgen-toolchain)
+- [bbrelay-toolchain](https://github.com/yarilc/bbrelay-toolchain)
 
 ## Contributing
 

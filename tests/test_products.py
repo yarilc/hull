@@ -116,6 +116,17 @@ def parity_kits(root=ROOT):
     return module.KITS
 
 
+def kit_template_urls(root=ROOT):
+    template = (Path(root) / 'docs/templates/toolchains.md.tmpl').read_text(encoding='utf-8')
+    urls = {}
+    for kit in parity_kits(root):
+        match = re.search(rf'^\| \[`{re.escape(kit)}`\]\((https://[^)\s]+)\)', template, re.M)
+        if not match:
+            raise ValueError(f'toolchains template has no link to kit {kit}')
+        urls[kit] = match.group(1)
+    return urls
+
+
 def landing_page_problems(root=ROOT, text=None):
     root = Path(root)
     readme = (root / 'README.md').read_text(encoding='utf-8') if text is None else text
@@ -133,8 +144,9 @@ def landing_page_problems(root=ROOT, text=None):
             problems.append(f'README.md: {name} row does not name harness {profile.harness["name"]}')
         if f'`{name}-vX.Y.Z.tar.gz`' not in row or f'`{name}-vX.Y.Z.zip`' not in row:
             problems.append(f'README.md: {name} row does not name both archives')
+    urls = kit_template_urls(root)
     for kit in parity_kits(root):
-        if f'[{kit}](../{kit})' not in readme:
+        if f'[{kit}]({urls[kit]})' not in readme:
             problems.append(f'README.md: missing link to kit {kit}')
     return problems
 
@@ -617,6 +629,10 @@ class StaticProductTests(unittest.TestCase):
         missing = next(line for line in text.splitlines() if line.startswith('| `hull-quartz` |'))
         problems = landing_page_problems(ROOT, text.replace(missing + '\n', '', 1))
         self.assertTrue(any('hull-quartz' in item for item in problems), problems)
+        kit = 'go-toolchain'
+        kit_line = next(line for line in text.splitlines() if line.startswith(f'- [{kit}]('))
+        problems = landing_page_problems(ROOT, text.replace(kit_line + '\n', '', 1))
+        self.assertTrue(any(f'missing link to kit {kit}' in item for item in problems), problems)
 
     def test_monorepo_reference_tree_is_built_and_removed(self):
         checkout = copy_checkout(ROOT, self.base / 'reference-checkout')
