@@ -60,17 +60,56 @@ class ProductTestsToolTests(unittest.TestCase):
         self.assertIn('test_wrapper_agent', modules)
         self.assertNotIn('test_policy_agent', modules)
 
-    def test_refusal_of_unknown_and_reference_product(self):
-        for product, text in (('no-such-product', 'no-such-product'), ('hull-core', 'ordinary run')):
-            with self.subTest(product=product):
-                env = os.environ | {'HULL_TEST_TMPDIR': str(self.hull_tmp)}
-                result = subprocess.run(
-                    [sys.executable, '-I', str(TOOL), '--product', product],
-                    cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(product, result.stderr)
-                self.assertIn(text, result.stderr)
-                self.assertFalse((self.hull_tmp / 'product-tests').exists())
+    def test_refusal_of_unknown_product(self):
+        env = os.environ | {'HULL_TEST_TMPDIR': str(self.hull_tmp)}
+        result = subprocess.run(
+            [sys.executable, '-I', str(TOOL), '--product', 'no-such-product'],
+            cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('unknown product: no-such-product', result.stderr)
+        self.assertFalse((self.hull_tmp / 'product-tests').exists())
+
+    def test_reference_product_and_all_selection(self):
+        names = self.tool.select_products(ROOT, 'all')
+        self.assertIn('hull-core', names)
+        self.assertEqual(self.tool.select_products(ROOT, 'hull-core'), ['hull-core'])
+        modules = self.tool.host_module_names(ROOT)
+        self.assertIn('test_wrapper', modules)
+
+    def test_prepare_writes_the_tree_and_runs_nothing(self):
+        destination = self.base / 'prepared'
+        destination.mkdir(mode=0o700)
+        env = os.environ | {'HULL_TEST_TMPDIR': str(self.hull_tmp)}
+        result = subprocess.run(
+            [sys.executable, '-I', str(TOOL), '--product', 'hull-core', '--prepare', str(destination)],
+            cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, '')
+        profile = json.loads((destination / 'agent/profile.json').read_text(encoding='utf-8'))
+        self.assertEqual(profile['name'], 'hull-core')
+        self.assertTrue((destination / 'hull-core.sh').is_file())
+        self.assertTrue((destination / 'tests/test_wrapper.py').is_file())
+        self.assertFalse((destination / 'tests/products').exists())
+        version = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
+        version_run = subprocess.run(['bash', str(destination / 'hull-core.sh'), '--hull-version'],
+                                     cwd=destination, capture_output=True, text=True, timeout=60)
+        self.assertEqual(version_run.returncode, 0, version_run.stdout + version_run.stderr)
+        self.assertIn(f'hull-core {version}', version_run.stdout)
+
+    def test_build_runs_hull_build_under_maintenance(self):
+        tree = self.base / 'fake-build-tree'
+        tree.mkdir()
+        log = self.base / 'build.log'
+        wrapper = tree / 'hull-core.sh'
+        wrapper.write_text('#!/bin/sh\n'
+                           'printf "%s|%s|%s|%s\\n" "$HULL_CORE_NETWORK" "$HULL_CORE_MAINTENANCE" "$PWD" "$*" > "$BUILD_LOG"\n')
+        wrapper.chmod(0o755)
+        env = {'PATH': os.environ['PATH'], 'BUILD_LOG': str(log)}
+        profile = {'name': 'hull-core', 'wrapper': 'hull-core.sh', 'env_prefix': 'HULL_CORE'}
+        code = self.tool.run_build(tree, profile, env)
+        self.assertEqual(code, 0)
+        self.assertEqual(log.read_text(encoding='utf-8').strip(),
+                         f'unrestricted|1|{tree}|--hull-build')
 
     def test_runner_mode_without_an_image_prints_the_build_command(self):
         bin_dir = self.base / 'bin'

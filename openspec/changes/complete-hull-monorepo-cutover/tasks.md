@@ -10,7 +10,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
 
 ## 1. Reference identity and test harness
 
-- [ ] 1.1 Add `REFERENCE_PRODUCT = 'hull-core'` to `tools/assemble.py`
+- [x] 1.1 Add `REFERENCE_PRODUCT = 'hull-core'` to `tools/assemble.py`
   (design D2). Replace every read of the root `agent/profile.json` name in
   `tools/product-tests.py`, `tools/render_docs.py`, `tools/select-tests.py`
   and the assembler loader of `.github/scripts/package_release.py`.
@@ -18,7 +18,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   `git grep -n "agent/profile.json" -- tools .github` shows no remaining read
   of the checkout root, and that `test_assemble`, `test_products` and
   `test_product_packaging` pass.
-- [ ] 1.2 Split `tests/sandbox_profile.py` into `REPOSITORY` and `REAL_ROOT`
+- [x] 1.2 Split `tests/sandbox_profile.py` into `REPOSITORY` and `REAL_ROOT`
   (design D5). When the checkout holds no `agent/profile.json`, build the
   reference into a private temporary tree once per process, copy the
   checkout's `tests/` into it without `products/` and caches, and remove it
@@ -30,7 +30,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
 
   Verify that the full `python3 -B tools/parallel_tests.py` run gives the
   same results as on `main`.
-- [ ] 1.3 Extend `tools/product-tests.py` (design D5):
+- [x] 1.3 Extend `tools/product-tests.py` (design D5):
   - `--product hull-core` is accepted, and `--product all` includes it;
   - `--build` builds the product image from its test tree under maintenance;
   - `--prepare DIR` writes the test tree into an empty directory and runs
@@ -39,7 +39,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   Update its tests. Verify that `python3 -I tools/product-tests.py --product
   hull-core` passes, and that `--prepare` into an empty scratch directory
   writes a tree whose `hull-core.sh --hull-version` prints the version.
-- [ ] 1.4 Make `tests/run-runtime.sh` exit nonzero at a checkout root without
+- [x] 1.4 Make `tests/run-runtime.sh` exit nonzero at a checkout root without
   `agent/profile.json`, naming `python3 -I tools/product-tests.py --product
   hull-core --mode <mode>`. Move the `SessionEngineTests` and
   `CommonRuntimeTests` class checks for files under `tests/products/` from

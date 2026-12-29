@@ -647,6 +647,13 @@ def load_assembler(root):
     return module
 
 
+def reference_product(root):
+    root = Path(root)
+    if (root / 'products').is_dir() and (root / 'tools/assemble.py').is_file():
+        return load_assembler(root).REFERENCE_PRODUCT
+    return read_profile_name(root)
+
+
 def selected_products(root, product):
     assembler = load_assembler(root)
     names = assembler.list_products(root)
@@ -1084,13 +1091,13 @@ def main(argv=None):
                 print(f"Packaged {Path(result['tarball']).name} and {Path(result['zipfile']).name}")
             return 0
         if args.check_version:
-            name = read_profile_name(root)
+            name = reference_product(root)
             version = read_version(root)
             print(f'{name} {version}')
             return 0
         if args.check_tag:
             check_tag(root, args.check_tag)
-            print(f'{read_profile_name(root)} {args.check_tag}')
+            print(f'{reference_product(root)} {args.check_tag}')
             return 0
         if args.check_smoke:
             for arch, run in check_smoke(root, args.check_smoke).items():
@@ -1108,7 +1115,7 @@ def main(argv=None):
             sys.stdout.write(build_release_notes(root, args.extract_notes))
             return 0
         if args.functional_hash:
-            name = read_profile_name(root)
+            name = reference_product(root)
             print(f'{name} {functional_digest(root, name)}')
             return 0
         if args.verify_archives:

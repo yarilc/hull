@@ -23,6 +23,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+REFERENCE_PRODUCT = 'hull-core'
 PRODUCTS_DIR = 'products'
 CONTAINERFILE_BASE = 'Containerfile.base'
 WRAPPER_ENTRY_SH = 'hull-core.sh'
@@ -78,18 +79,6 @@ def _render_docs_module(root):
         spec.loader.exec_module(module)
         _MODULES[key] = module
     return _MODULES[key]
-
-
-def _root_profile_name(root):
-    path = Path(root) / 'agent/profile.json'
-    try:
-        data = json.loads(path.read_text(encoding='utf-8'))
-        name = data['name']
-    except (OSError, ValueError, KeyError, TypeError):
-        raise AssembleError(f'cannot read the root product name from {path}') from None
-    if not isinstance(name, str) or not re.fullmatch(r'[a-z][a-z0-9]*(?:-[a-z0-9]+)*', name):
-        raise AssembleError(f'invalid root product name in {path}')
-    return name
 
 
 def _product_names(root):
@@ -430,7 +419,7 @@ def product_tree(name, root=ROOT):
             raise AssembleError(f'product {name!r}: missing family file: {rel}')
         add(rel, _normal_mode(path), path.read_bytes(), f'family file {rel}')
 
-    root_name = _root_profile_name(root)
+    root_name = REFERENCE_PRODUCT
     for suffix in ('.sh', '.ps1'):
         source = root / (root_name + suffix)
         if not source.is_file():
@@ -583,7 +572,7 @@ def check(root=ROOT):
     if not names:
         raise AssembleError('no product definitions found')
     trees = {name: product_tree(name, root) for name in names}
-    root_name = _root_profile_name(root)
+    root_name = REFERENCE_PRODUCT
     if root_name not in trees:
         raise AssembleError(f'root product {root_name!r} has no definition in {PRODUCTS_DIR}/')
     differences = _root_differences(root, root_name, trees[root_name])
@@ -597,7 +586,7 @@ def check(root=ROOT):
 def sync_root(root=ROOT):
     """Rewrite only the root files that differ from the root product's definition."""
     root = Path(root).resolve()
-    root_name = _root_profile_name(root)
+    root_name = REFERENCE_PRODUCT
     tree = product_tree(root_name, root)
     differences = _root_differences(root, root_name, tree)
     changed = []

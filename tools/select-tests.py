@@ -73,9 +73,17 @@ def shared_code(root=ROOT):
     return ()
 
 
+def assembler_module(root=ROOT):
+    spec = importlib.util.spec_from_file_location('select_tests_assemble', Path(root) / 'tools/assemble.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def profile_images(root=ROOT):
     try:
-        return json.loads((Path(root) / 'agent/profile.json').read_text()).get('images', {})
+        reference = assembler_module(root).REFERENCE_PRODUCT
+        return json.loads((Path(root) / 'products' / reference / 'agent/profile.json').read_text()).get('images', {})
     except (OSError, ValueError):
         return {}
 

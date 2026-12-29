@@ -1,4 +1,5 @@
 """Reference-only static checks for the seven product definitions (design D10)."""
+import ast
 import importlib.util
 import json
 import os
@@ -93,6 +94,24 @@ def copy_checkout(source, target):
             place.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, place)
     return target
+
+
+def product_runtime_class_problems(root):
+    problems = []
+    directory = Path(root) / 'tests/products'
+    if not directory.is_dir():
+        return problems
+    for path in sorted(directory.rglob('*.py')):
+        rel = path.relative_to(root).as_posix()
+        try:
+            tree = ast.parse(path.read_text(encoding='utf-8'))
+        except (OSError, SyntaxError) as error:
+            problems.append(f'{rel}: cannot read: {error}')
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef) and node.name in ('SessionEngineTests', 'CommonRuntimeTests'):
+                problems.append(f'{rel}: defines its own {node.name}; import the shared class')
+    return problems
 
 
 def profile_of(root, name):
@@ -500,6 +519,38 @@ class StaticProductTests(unittest.TestCase):
 
     def test_family_table_matches_every_product(self):
         self.assertEqual(family_table_problems(ROOT, self.trees), [])
+
+    def test_product_runtime_files_do_not_define_shared_classes(self):
+        self.assertEqual(product_runtime_class_problems(ROOT), [])
+        with tempfile.TemporaryDirectory(prefix='hull-product-runtime-', dir=test_setting('TEST_TMPDIR')) as temp:
+            copy = Path(temp)
+            target = copy / 'tests/products/hull-amber/test_runtime_agent.py'
+            target.parent.mkdir(parents=True)
+            target.write_text('import unittest\n\nclass SessionEngineTests(unittest.TestCase):\n    pass\n')
+            self.assertEqual(product_runtime_class_problems(copy),
+                             ['tests/products/hull-amber/test_runtime_agent.py: defines its own '
+                              'SessionEngineTests; import the shared class'])
+
+    def test_monorepo_reference_tree_is_built_and_removed(self):
+        checkout = copy_checkout(ROOT, self.base / 'reference-checkout')
+        shutil.rmtree(checkout / 'agent')
+        shutil.copytree(ROOT / 'tests', checkout / 'tests',
+                        ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+        tmp = self.base / 'reference-tmp'
+        tmp.mkdir(mode=0o700)
+        env = os.environ | {'HULL_TEST_TMPDIR': str(tmp), 'PYTHONDONTWRITEBYTECODE': '1'}
+        code = ("import sys; sys.path.insert(0, 'tests'); import sandbox_profile; "
+                "print(sandbox_profile.REAL_PROFILE.name); print(sandbox_profile.REAL_ROOT); "
+                "print((sandbox_profile.REAL_ROOT / 'tests/test_wrapper.py').is_file()); "
+                "print((sandbox_profile.REAL_ROOT / 'tests/products').exists())")
+        result = subprocess.run([sys.executable, '-B', '-c', code], cwd=checkout, env=env,
+                                capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[0], 'hull-core')
+        self.assertTrue(Path(lines[1]).is_relative_to(tmp.resolve()))
+        self.assertEqual(lines[2:], ['True', 'False'])
+        self.assertFalse(Path(lines[1]).exists())
 
 
 class RealProductIsolationTests(unittest.TestCase):
