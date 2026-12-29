@@ -66,12 +66,13 @@ def installation_files():
 
     Every path of the qualified shared code except the guard pair, so a file that
     joins the gate's identity is never missing; the wrapper with its recipe and
-    agent part; setup/common.py, which the toolchain and mirror modules import;
-    the engine's build inputs from their one list; the whole network/ package.
+    agent part; setup/common.py and setup/local.py, which the toolchain, mirror
+    and local endpoint commands import or run; the engine's build inputs from
+    their one list; the whole network/ package.
     """
     names = [path for path in records.SHARED_CODE if path not in GUARD_FILES]
-    names += [REAL_PROFILE.wrapper, 'agent/launcher.sh', 'setup/common.py', 'Containerfile', '.containerignore',
-              *engine.INPUTS, *REAL_PROFILE.install_files]
+    names += [REAL_PROFILE.wrapper, 'agent/launcher.sh', 'setup/common.py', 'setup/local.py', 'Containerfile',
+              '.containerignore', *engine.INPUTS, *REAL_PROFILE.install_files]
     names += ['network/' + source.name for source in (ROOT / 'network').glob('*.py')]
     return {name: ROOT / name for name in dict.fromkeys(names)}
 
