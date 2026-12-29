@@ -69,6 +69,26 @@ def product_definition(root, name):
         raise ProductTestsError(f'{name}: cannot read {path}: {error}') from None
 
 
+def copy_tree(source, destination, *, ignore=None, symlinks=False):
+    """Copy a tree with directories, mode-preserving files and optional symlinks."""
+    source = Path(source)
+    destination = Path(destination)
+    names = sorted(os.listdir(source))
+    skipped = set(ignore(source, names)) if ignore is not None else set()
+    os.makedirs(destination, exist_ok=True)
+    for name in names:
+        if name in skipped:
+            continue
+        src = source / name
+        dst = destination / name
+        if src.is_symlink() and symlinks:
+            os.symlink(os.readlink(src), dst)
+        elif src.is_dir():
+            copy_tree(src, dst, ignore=ignore, symlinks=symlinks)
+        else:
+            shutil.copy(src, dst)
+
+
 def prepare_tree(root, name, destination):
     """Assemble ``name`` at ``destination`` and overlay its product test files."""
     root = Path(root)
@@ -97,7 +117,7 @@ def prepare_tree(root, name, destination):
             ignored.add('products')
         return [entry for entry in entries if entry in ignored or entry.endswith('.pyc')]
 
-    shutil.copytree(tests, target_tests, ignore=ignore, symlinks=True, copy_function=shutil.copy)
+    copy_tree(tests, target_tests, ignore=ignore, symlinks=True)
     overlay = tests / 'products' / name
     if overlay.is_dir():
         for path in sorted(overlay.rglob('*')):
@@ -109,7 +129,7 @@ def prepare_tree(root, name, destination):
                 target.mkdir(parents=True, exist_ok=True)
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, target)
+            shutil.copy(path, target)
     return destination
 
 

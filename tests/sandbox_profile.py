@@ -37,6 +37,26 @@ def test_setting(name, default=None):
     return os.environ.get('HULL_' + name, default)
 
 
+def copy_tree(source, destination, *, ignore=None, symlinks=False):
+    """Copy a tree with directories, mode-preserving files and optional symlinks."""
+    source = Path(source)
+    destination = Path(destination)
+    names = sorted(os.listdir(source))
+    skipped = set(ignore(source, names)) if ignore is not None else set()
+    os.makedirs(destination, exist_ok=True)
+    for name in names:
+        if name in skipped:
+            continue
+        src = source / name
+        dst = destination / name
+        if src.is_symlink() and symlinks:
+            os.symlink(os.readlink(src), dst)
+        elif src.is_dir():
+            copy_tree(src, dst, ignore=ignore, symlinks=symlinks)
+        else:
+            shutil.copy(src, dst)
+
+
 def _reference_root():
     if (REPOSITORY / 'agent/profile.json').is_file():
         return REPOSITORY
@@ -57,7 +77,7 @@ def _reference_root():
                 if Path(directory).resolve() == tests.resolve():
                     ignored.add('products')
                 return [entry for entry in entries if entry in ignored or entry.endswith('.pyc')]
-            shutil.copytree(tests, tree / 'tests', ignore=ignore, symlinks=True, copy_function=shutil.copy)
+            copy_tree(tests, tree / 'tests', ignore=ignore, symlinks=True)
     except BaseException:
         shutil.rmtree(holder, ignore_errors=True)
         raise
@@ -86,11 +106,11 @@ def fixture_root(fixture=AGENT_FIXTURE, parent=None):
     root = Path(tempfile.mkdtemp(prefix='hull-fixture-', dir=parent)).resolve()
     for name in ('network', 'setup', 'tests', 'launcher'):
         if (REPOSITORY / name).is_dir():
-            shutil.copytree(REPOSITORY / name, root / name, ignore=SKIPPED, copy_function=shutil.copy)
+            copy_tree(REPOSITORY / name, root / name, ignore=SKIPPED)
     # The fixture's rendered help (tests/test_render_docs.py keeps it current) is
     # the per-wrapper `help/` of the root, as the renderer writes it for a wrapper.
-    shutil.copytree(fixture, root / 'agent', ignore=shutil.ignore_patterns('help'), copy_function=shutil.copy)
-    shutil.copytree(fixture / 'help', root / 'help', copy_function=shutil.copy)
+    copy_tree(fixture, root / 'agent', ignore=shutil.ignore_patterns('help'))
+    copy_tree(fixture / 'help', root / 'help')
     for name in ('Containerfile', '.containerignore', 'VERSION'):
         source = REAL_ROOT / name
         if source.exists():

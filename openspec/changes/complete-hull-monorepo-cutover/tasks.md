@@ -464,6 +464,71 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passes and
   that `git status` is clean.
 
+## 12. Second remediation of the verification findings
+
+- [x] 12.1 Copy test trees without metadata. Task 11.6's
+  `copy_function=shutil.copy` was not enough:
+  - `shutil.copytree` still calls `copystat` on every directory it creates,
+    and on symlinks with `symlinks=True`;
+  - `prepare_tree` in `tools/product-tests.py` still called `shutil.copy2`
+    for single files;
+  - both copy extended attributes, which fails with `EACCES` on
+    `security.selinux` when the source is on `virtiofs` and the target on
+    native `/hull-scratch`.
+
+  Add one metadata-free tree copy helper, and use it in place of
+  `shutil.copytree` and `shutil.copy2` in `prepare_tree` in
+  `tools/product-tests.py` and in `tests/sandbox_profile.py` (the tests copy
+  and the fixture copies). The helper:
+  - walks the source and creates directories with `os.makedirs`;
+  - copies files with `shutil.copy`, which keeps the mode bits;
+  - recreates symlinks with `os.symlink` where the call used
+    `symlinks=True`;
+  - applies the same ignore patterns, and never calls `copystat`,
+    `copy2` or an extended-attribute function.
+
+  Verify from the `virtiofs` checkout into new private `0700` directories
+  under `/hull-scratch/`:
+  - `python3 -I tools/product-tests.py --product hull-core --prepare <dir>`
+    and `--product hull-amber --prepare <dir>` exit 0, and each prepared
+    tree's `<name>.sh --hull-version` prints `<name> <version>`;
+  - `HULL_TEST_TMPDIR=<dir> python3 -B -c 'import sandbox_profile'`, run
+    from `tests/`, exits 0 and leaves no private reference tree after it
+    exits;
+  - `test_product_tests` and `test_products` pass;
+  - `git grep -n -E "copytree|copy2|copystat" -- tools/product-tests.py
+    tests/sandbox_profile.py` finds no call.
+- [ ] 12.2 Make the `[Unreleased]` section of `CHANGELOG.md` accurate:
+  - in "Build input hash covers the relay modules", remove the sentences
+    "An agent part that already declares the module keeps its label." and
+    "Wrapper image labels do not change when a wrapper adopts this change.";
+  - in the merged product `Guides` and guide-correction entries of
+    `hull-amber`, `hull-cobalt`, `hull-jade`, `hull-opal`, `hull-quartz` and
+    `hull-slate`, keep a bullet only when the content it describes is
+    present in that product's assembled archive file. Remove, or redirect to
+    the file that holds the content, every claim that attributes
+    wrapper-repository content to the shared `docs/network-contract.md` or to
+    the rendered `docs/setup.md`: `hull-ref-23`, `HULL_<PRODUCT>_ENGINE=0`,
+    "six wrappers", `HULL_JADE_PODMAN=1` and the like.
+
+  Released sections stay as they are. Verify:
+  - for each kept product bullet, a search of the file it names in
+    `python3 -I tools/assemble.py build <name> --output <dir>` finds the
+    content it describes;
+  - `--check-version` passes;
+  - `--extract-notes 1.3.0`, on a scratch copy whose `[Unreleased]` is
+    renamed `[1.3.0]` and whose `VERSION` is `1.3.0`, prints no `hull-ref-`,
+    `adopts`, `six wrappers` or misattributed `docs/network-contract.md`
+    claim;
+  - `git diff --check main`;
+  - `openspec validate complete-hull-monorepo-cutover --strict`.
+
+  Record both reruns in `verification.md`, commit after
+  `python3 -I -B .github/scripts/privacy.py staged`, and remove the
+  session's scratch. Verify that
+  `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passes and
+  that `git status` is clean.
+
 ## Follow-up after closure
 
 - Image builds of the seven products and their runner modes, where 10.1
