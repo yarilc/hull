@@ -449,6 +449,153 @@ echo DELEGATION_SESSION_OK
         self.assertIn('NESTED_DEFAULT_PIDS max' if 'pids' in controllers else 'NESTED_DEFAULT_PIDS absent', output)
         self.assertEqual(self.engines(), [])
 
+    def egress_installation(self):
+        """A disposable protected installation with the built guard and a test proxy image."""
+        install = self.native / 'egress-install'
+        shutil.copytree(REAL_ROOT, install, ignore=shutil.ignore_patterns(
+            '.git', '.test-state', 'tests', 'openspec', '__pycache__'))
+        for path in (install, *install.rglob('*')):
+            path.chmod(path.stat().st_mode & 0o755)
+        install.chmod(0o700)
+        toolchain = os.environ.get('HULL_GUARD_TOOLCHAIN',
+                                   REAL_PROFILE.image('toolchain', 'development'))
+        if subprocess.run(['podman', 'image', 'exists', toolchain], env=self.env,
+                          capture_output=True).returncode:
+            self.skipTest('prepare the guard toolchain image ' + toolchain + ' for the egress engine case')
+        binary_dir = install / 'network/bin'
+        binary_dir.mkdir(mode=0o700)
+        built = subprocess.run(['bash', str(REAL_ROOT / 'network/build-guard.sh'), str(binary_dir)],
+                               env=self.env | {real_env('MAINTENANCE'): '1'},
+                               capture_output=True, text=True, timeout=120)
+        self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+        # The qualification gate needs the engine seccomp profile in the installation.
+        seccomp = install / 'launcher/engine/seccomp.json'
+        if not seccomp.is_file():
+            default = subprocess.run(
+                ['podman', 'info', '--format', '{{.Host.Security.SECCOMPProfilePath}}'],
+                env=self.env, capture_output=True, text=True, check=True).stdout.strip()
+            content = subprocess.run(
+                ['podman', 'run', '--rm', '--network=none', '--volume', default + ':/default.json:ro',
+                 '--entrypoint', 'cat', IMAGE, '/default.json'],
+                env=self.env, capture_output=True, check=True).stdout
+            source = self.native / 'default-seccomp.json'
+            source.write_bytes(content)
+            sys.path.insert(0, str(REAL_ROOT / 'setup'))
+            import engine as engine_module
+            engine_module.write_seccomp(source, seccomp)
+        recipe = (REAL_ROOT / 'network/Containerfile').read_text()
+        base = next(line.split()[1] for line in recipe.splitlines() if line.startswith('FROM '))
+        if subprocess.run(['podman', 'image', 'exists', base], env=self.env,
+                          capture_output=True).returncode:
+            self.skipTest('prepare the proxy image base ' + base + ' for the egress engine case')
+        tag = 'localhost/hull-test-egress-proxy:' + uuid.uuid4().hex[:12]
+        self.addCleanup(subprocess.run, ['podman', 'rmi', '--force', tag],
+                        env=self.env, capture_output=True, timeout=60)
+        built = subprocess.run(
+            ['podman', 'build', '--pull=never', '--tag', tag, '--file',
+             str(REAL_ROOT / 'network/Containerfile'), str(REAL_ROOT / 'network')],
+            env=self.env, capture_output=True, text=True, timeout=180)
+        self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+        proxy_id = subprocess.run(['podman', 'image', 'inspect', '--format', '{{.Id}}', tag],
+                                  env=self.env, capture_output=True, text=True, check=True).stdout.strip()
+        return install, proxy_id
+
+    def test_egress_session_engine_proxy_environment_readiness_nested_and_build(self):
+        install, proxy_id = self.egress_installation()
+        runtime = self.native / 'egress-runtime'
+        runtime.mkdir(mode=0o700)
+        caller = {'HTTP_PROXY': 'http://caller.invalid:9999', 'http_proxy': 'http://caller.invalid:9999',
+                  'ALL_PROXY': 'socks5://caller.invalid:1080', 'all_proxy': 'socks5://caller.invalid:1080'}
+        env = self.env | caller | {
+            real_env('NETWORK'): 'audited', real_env('NETWORK_RUNTIME_DIR'): str(runtime),
+            real_env('EGRESS_IMAGE'): proxy_id,
+        }
+        wrapper = install / REAL_WRAPPER.name
+        command = ['bash', str(wrapper), '--hull-shell']
+        script = r'''set -Eeuo pipefail
+test "$CONTAINER_HOST" = tcp://127.0.0.1:2375
+test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
+echo SESSION_READY
+while [ ! -e .continue ]; do sleep .2; done
+proxies=$(podman run --rm --network=none localhost/hull-test-sample:1 sh -c 'env | grep -i proxy || true')
+test -z "$proxies" || { echo "nested-proxies:$proxies"; exit 1; }
+echo NESTED_NO_PROXY
+mkdir .build
+cat > .build/Containerfile <<'EOF'
+FROM localhost/hull-test-sample:1
+RUN echo "BUILD_PROXY_ENV=$(env | sort | grep -i _proxy | tr '\n' ';')"; \
+    if nc -w 3 127.0.0.1 18080 </dev/null >/dev/null 2>&1; then echo BUILD_REACHED_18080=yes; else echo BUILD_REACHED_18080=no; fi
+EOF
+podman build --pull=never --network=host --tag localhost/hull-test-egress-build .build
+echo PROBE_DONE
+'''
+        session = subprocess.Popen(command, cwd=self.project, env=env, stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        def stop_session():
+            if session.poll() is None:
+                session.terminate()
+                try:
+                    session.wait(timeout=25)
+                except subprocess.TimeoutExpired:
+                    session.kill()
+            session.communicate()
+        self.addCleanup(stop_session)
+        session.stdin.write(script)
+        session.stdin.close()
+        session.stdin = None
+        deadline = time.monotonic() + 300
+        ready = False
+        while time.monotonic() < deadline:
+            readable, _, _ = select.select([session.stdout], [], [], 1)
+            if readable:
+                line = session.stdout.readline()
+                if not line:
+                    break
+                if line.strip() == 'SESSION_READY':
+                    ready = True
+                    break
+            elif session.poll() is not None:
+                break
+        if not ready:
+            stdout, stderr = session.communicate(timeout=30)
+            self.fail('egress session did not become ready\n' + stdout + stderr)
+        engines = []
+        while time.monotonic() < deadline:
+            engines = self.engines()
+            if engines:
+                break
+            time.sleep(.2)
+        self.assertEqual(len(engines), 1, engines)
+        engine_name = engines[0]
+        raw_environment = subprocess.run(
+            ['podman', 'inspect', '--format', '{{json .Config.Env}}', engine_name],
+            env=self.env, capture_output=True, text=True, check=True).stdout
+        entries = json.loads(raw_environment)
+        proxy_environment = {item.split('=', 1)[0]: item.split('=', 1)[1]
+                             for item in entries if item.split('=', 1)[0].upper().endswith('_PROXY')}
+        self.assertEqual(proxy_environment, {
+            'HTTP_PROXY': 'http://127.0.0.1:18080', 'HTTPS_PROXY': 'http://127.0.0.1:18080',
+            'http_proxy': 'http://127.0.0.1:18080', 'https_proxy': 'http://127.0.0.1:18080',
+            'NO_PROXY': 'localhost,127.0.0.1,::1', 'no_proxy': 'localhost,127.0.0.1,::1',
+        })
+        self.assertNotIn('caller.invalid', raw_environment)
+        # The launcher readiness probe and the loopback engine API leave no proxy traffic.
+        sessions = list(runtime.glob('session.*'))
+        self.assertEqual(len(sessions), 1)
+        traffic = sessions[0] / 'logs' / 'traffic.jsonl'
+        if traffic.exists():
+            self.assertEqual(traffic.read_text(), '')
+        (self.project / '.continue').touch()
+        stdout, stderr = session.communicate(timeout=180)
+        self.assertEqual(session.returncode, 0, stdout + stderr)
+        self.assertIn('NESTED_NO_PROXY', stdout)
+        self.assertIn('PROBE_DONE', stdout)
+        self.assertIn('BUILD_REACHED_18080=yes', stdout)
+        build_line = next((line for line in stdout.splitlines() if line.startswith('BUILD_PROXY_ENV=')), '')
+        self.assertNotIn('caller.invalid', build_line)
+        print('egress build RUN observed: ' + build_line, flush=True)
+        self.assertEqual(self.engines(), [])
+
     def test_live_image_and_isolated_concurrent_sessions(self):
         # session-container-engine: Image added during a session / Two sessions.
         marker = self.project / '.image-added'

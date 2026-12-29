@@ -13,6 +13,15 @@ import sys
 # The engine's API service on loopback in the session's network namespace (design D2).
 PORT = 2375
 ENDPOINT = f'tcp://127.0.0.1:{PORT}'
+# The fixed loopback proxy settings of an egress session engine (design D6). They
+# match network/session.py's PROXY_URL and LOCAL.
+PROXY_URL = 'http://127.0.0.1:18080'
+NO_PROXY = 'localhost,127.0.0.1,::1'
+PROXY_ENVIRONMENT = (
+    ('HTTP_PROXY', PROXY_URL), ('HTTPS_PROXY', PROXY_URL),
+    ('http_proxy', PROXY_URL), ('https_proxy', PROXY_URL),
+    ('NO_PROXY', NO_PROXY), ('no_proxy', NO_PROXY),
+)
 # The library's image store and where every engine mounts it read-only (design D5).
 STORE = '.images'
 STORE_MOUNT = '/var/lib/shared'
@@ -88,7 +97,7 @@ def write_seccomp(source, destination):
     return hashlib.sha256(data).hexdigest()
 
 
-def container_options(*, name, seccomp, store='', mounts=(), ca_bundle='', labels=()):
+def container_options(*, name, seccomp, store='', mounts=(), ca_bundle='', labels=(), egress=False):
     """podman run options of an engine container (design D2, D4, D5, D6).
 
     SETUID and SETGID serve the user-namespace helpers; SYS_CHROOT serves layer
@@ -115,6 +124,9 @@ def container_options(*, name, seccomp, store='', mounts=(), ca_bundle='', label
                '--device=/dev/net/tun', '--http-proxy=false',
                '--mount', 'type=tmpfs,destination=/run/secrets,ro=true',
                '--volume', STORAGE]
+    if egress:
+        for name_, value in PROXY_ENVIRONMENT:
+            options += ['--env', name_ + '=' + value]
     if store:
         options += ['--volume', str(Path(store) / 'storage') + ':' + STORE_MOUNT + ':ro',
                     '--label', STORE_LABEL + '=' + str(store)]
@@ -222,14 +234,18 @@ def inputs_identity(root):
 
 def parse_options(argv):
     """engine.py options --name N --seccomp P [--store S] [--mount PATH]... [--ca-bundle F] [--label L]..."""
-    values = {'mounts': [], 'labels': [], 'ca_bundle': '', 'store': ''}
+    values = {'mounts': [], 'labels': [], 'ca_bundle': '', 'store': '', 'egress': False}
     single = {'--name': 'name', '--seccomp': 'seccomp', '--store': 'store', '--ca-bundle': 'ca_bundle'}
     repeated = {'--mount': 'mounts', '--label': 'labels'}
     while argv:
-        if len(argv) < 2 or argv[0] not in {**single, **repeated}:
+        if len(argv) < 2 or argv[0] not in {**single, **repeated, '--egress': 'egress'}:
             raise EngineError('invalid engine option: ' + (argv[0] if argv else ''))
         key, value = argv[0], argv[1]
-        if key in single:
+        if key == '--egress':
+            if value != '1':
+                raise EngineError('invalid engine option: --egress ' + value)
+            values['egress'] = True
+        elif key in single:
             values[single[key]] = value
         else:
             values[repeated[key]].append(value)
@@ -249,7 +265,7 @@ def main(argv):
         sys.stdout.write(''.join(value + '\0' for value in container_options(**parse_options(argv[1:]))))
         return 0
     print('usage: engine.py seccomp <default-profile> <destination> | options --name N --seccomp P '
-          '[--store S] [--mount PATH]... [--ca-bundle FILE] [--label LABEL]...', file=sys.stderr)
+          '[--store S] [--mount PATH]... [--ca-bundle FILE] [--label LABEL]... [--egress 1]', file=sys.stderr)
     return 2
 
 
