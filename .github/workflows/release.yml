@@ -42,7 +42,7 @@ jobs:
           export SOURCE_DATE_EPOCH
           SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           rm -rf dist
-          python3 -I -B .github/scripts/package_release.py --tag "$tag" --output-dir dist
+          python3 -I -B .github/scripts/package_release.py --product all --tag "$tag" --output-dir dist
           (cd dist && sha256sum -c SHA256SUMS)
           python3 -I -B .github/scripts/package_release.py --verify-archives dist
           python3 -I -B .github/scripts/package_release.py --extract-notes "$version" > "$RUNNER_TEMP/RELEASE_NOTES.md"
@@ -57,12 +57,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -Eeuo pipefail
-          product=$(python3 -c 'import json; print(json.load(open("agent/profile.json"))["name"])')
           tag=${GITHUB_REF_NAME}
-          gh release create "$tag" \
-            dist/*.tar.gz \
-            dist/*.zip \
-            dist/SHA256SUMS \
-            --title "$product $tag" \
+          gh release create "$tag" dist/* \
+            --title "Hull $tag" \
             --notes-file "$RUNNER_TEMP/RELEASE_NOTES.md" \
             --verify-tag

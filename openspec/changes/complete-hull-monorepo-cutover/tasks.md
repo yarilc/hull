@@ -158,7 +158,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
 
 ## 5. Release workflow, CI and published release verification
 
-- [ ] 5.1 Rewrite `.github/workflows/release.yml` for the family release
+- [x] 5.1 Rewrite `.github/workflows/release.yml` for the family release
   (design D7). Add tests to `tests/test_release_packaging.py` that check:
   - the workflow names no product and no repository;
   - it runs `--check-smoke`, `--product all`, `--verify-archives` and attests
@@ -167,7 +167,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   - every action stays SHA-pinned.
 
   Verify the tests, and run the workflow lint that the selector prints.
-- [ ] 5.2 Update `.github/workflows/ci.yml` (design D7 and "Continuous
+- [x] 5.2 Update `.github/workflows/ci.yml` (design D7 and "Continuous
   integration covers every product of the monorepo"). Remove the
   root-product packaging, the `--product <root>` comparison and the
   `render_docs.py` presence guard. Keep `--report-smoke`, and run the seven
@@ -175,7 +175,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   - the workflow tests;
   - the same commands as the packaging dry-run, run locally;
   - a count of 14 archives and 14 sorted `SHA256SUMS` lines.
-- [ ] 5.3 Add the family mode of `tools/verify-published-release.py`
+- [x] 5.3 Add the family mode of `tools/verify-published-release.py`
   (design D11): the slug from `--repo` or `origin`, resolved through
   `gh api`, two archives per product, attestations per archive and the
   self-check of every pair. Kit mode is kept. Add tests to

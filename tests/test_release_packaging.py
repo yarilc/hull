@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -898,6 +899,40 @@ class SmokeRecordTests(unittest.TestCase):
         self.assertIn('shell only', notes)
         self.assertIn('`CLAUDE_CODE_VERSION`', notes)
         self.assertIn('Harness CLI (`.version`): `1.12.0`', notes)
+
+
+class WorkflowTests(unittest.TestCase):
+    """The family release and monorepo CI workflows."""
+
+    def test_release_workflow_publishes_family_release(self):
+        text = (REPO_ROOT / '.github/workflows/release.yml').read_text(encoding='utf-8')
+        names = packager.load_assembler(REPO_ROOT).list_products(REPO_ROOT)
+        for name in names:
+            self.assertNotIn(name, text)
+        self.assertNotIn('/hull', text)
+        for needle in ('--check-smoke "$tag"', '--product all', '--verify-archives dist',
+                       '--extract-notes "$version"', 'Hull $tag', "subject-path: 'dist/*'",
+                       '--tag "$tag" --output-dir dist', 'sha256sum -c SHA256SUMS'):
+            self.assertIn(needle, text)
+        uses = re.findall(r'(?m)^\s*uses:\s*(\S+)', text)
+        self.assertTrue(uses)
+        for action in uses:
+            if action.startswith('./'):
+                continue
+            self.assertRegex(action, r'^[^@]+@[0-9a-f]{40}$')
+
+    def test_ci_workflow_covers_monorepo_products(self):
+        text = (REPO_ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+        names = packager.load_assembler(REPO_ROOT).list_products(REPO_ROOT)
+        for name in names:
+            self.assertNotIn(name, text)
+        self.assertNotIn('if [ -f tools/render_docs.py ]', text)
+        self.assertNotIn('dist-dry', text)
+        self.assertNotIn('agent/profile.json', text)
+        for needle in ('--report-smoke', '--product all', '--verify-archives',
+                       'LC_ALL=C sort -c -k2,2', 'smoke_candidate_tests.ps1',
+                       'python3 -I tools/render_docs.py --check', 'python3 -I tools/product-tests.py --product all'):
+            self.assertIn(needle, text)
 
 
 if __name__ == '__main__':
