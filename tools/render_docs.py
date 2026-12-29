@@ -594,6 +594,8 @@ def _method_list(profile):
 def _setup_tokens(profile, slots, is_reference):
     """Tokens for docs/templates/setup.md.tmpl, computed from the product profile."""
     tokens = {f'SETUP_NOTES_{slot.upper()}': slots.get(slot, '') for slot in SETUP_NOTES_SLOTS}
+    tokens['SETUP_SESSION_ARGS'] = (" -c 'git status'" if profile.command == 'bash'
+                                    else " --hull-shell -c 'git status'")
     if is_reference:
         tokens.update(SETUP_REFERENCE_TEXT)
         return tokens
