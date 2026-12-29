@@ -14,8 +14,8 @@
 
 ## 2. Build inputs hash covers the relay modules
 
-- [ ] 2.1 In `launcher/core.sh` `core_build_inputs_hash`, append `network/revisions.py` after `agent_build_inputs`, keeping the deduplication on first occurrence (design D6). Update the `build_inputs_hash` helper in `tests/test_launcher.py`, and add a case proving that declaring the module in `agent_build_inputs` gives the same label as not declaring it. Update `docs/launcher-contract.md` (Build, M12) and the `CHANGELOG.md` Unreleased entry: the hull-core image reads stale once, a maintenance rebuild fixes it, and wrapper labels do not change. Verify with `bash -n launcher/core.sh`, `bash tools/shellcheck.sh .` and `python3 -B tools/parallel_tests.py test_launcher`.
-- [ ] 2.2 For each of the six sibling wrappers, read the agent part without changing the wrapper, and compute the label with the old and the new core in a scratch copy under `.scratch/consolidate-hull-monorepo-foundation/`. Verify that the six labels are unchanged, and keep the output for the record.
+- [x] 2.1 In `launcher/core.sh` `core_build_inputs_hash`, append `network/revisions.py` after `agent_build_inputs`, keeping the deduplication on first occurrence (design D6). Update the `build_inputs_hash` helper in `tests/test_launcher.py`, and add a case proving that declaring the module in `agent_build_inputs` gives the same label as not declaring it. Update `docs/launcher-contract.md` (Build, M12) and the `CHANGELOG.md` Unreleased entry: the hull-core image reads stale once, a maintenance rebuild fixes it, and wrapper labels do not change. Verify with `bash -n launcher/core.sh`, `bash tools/shellcheck.sh .` and `python3 -B tools/parallel_tests.py test_launcher`.
+- [x] 2.2 For each of the six sibling wrappers, read the agent part without changing the wrapper, and compute the label with the old and the new core in a scratch copy under `.scratch/consolidate-hull-monorepo-foundation/`. Verify that the six labels are unchanged, and keep the output for the record.
 
 ## 3. Setup guide rendered from a template
 

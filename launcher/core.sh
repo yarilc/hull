@@ -1557,7 +1557,7 @@ core_build_inputs_hash() {
             || die "hook agent_build_args returned an invalid build argument: $relative"
     done
     for relative in Containerfile .containerignore network/relay.py network/mux.py \
-        "${AGENT_INSTALL_FILES[@]}" "${agent_build_inputs[@]}"; do
+        "${AGENT_INSTALL_FILES[@]}" "${agent_build_inputs[@]}" network/revisions.py; do
         [[ "$seen" != *$'\n'"$relative"$'\n'* ]] || continue
         seen+="$relative"$'\n'
         [[ "$relative" != /* && "/$relative/" != */../* && -f "$script_dir/$relative" ]] \

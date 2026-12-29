@@ -481,8 +481,8 @@ size.
   Builds use `--format docker` and no build timeout.
 - **Build (H6, M11, U8).** `build-inputs-hash` covers `Containerfile`,
   `.containerignore`, `network/relay.py`, `network/mux.py`, the profile's
-  `install.files` and `agent_build_inputs`, in that order; the CA bundle is
-  excluded. A build first pulls any missing exact `FROM` base, then runs
+  `install.files`, `agent_build_inputs` and `network/revisions.py`, in that
+  order; the CA bundle is excluded. A build first pulls any missing exact `FROM` base, then runs
   `podman build --pull=never --format docker` with `</dev/null`, as setup's
   recipe build does today; `create` also runs with `</dev/null` (L9).
 - **Build-only path (U3, M11, U16, U17).** `--hull-build` with no

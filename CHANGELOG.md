@@ -84,6 +84,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Build input hash covers the relay modules.** `build-inputs-hash` now also
+  covers `network/revisions.py`, after the agent's own build inputs, with each
+  path counted once. An agent part that already declares the module keeps its
+  label. The `hull-core` image reads stale once; rebuild it through setup or
+  `--hull-build` under maintenance. Wrapper image labels do not change when a
+  wrapper adopts this change.
 - **Local endpoints require maintenance.** Rerun `--hull-setup` and rebuild
   the egress proxy image so its protected code includes
   `network/local_endpoints.py`, then requalify installations: the
