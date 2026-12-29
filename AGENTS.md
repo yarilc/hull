@@ -79,9 +79,11 @@ OpenCode, Pi and Rovo Dev wrappers:
   `.containerignore` and `agent/launcher.sh` are generated outputs of
   `products/hull-core/`; `docs/setup.md`, the other rendered guides, `help/`
   and `README.md` are rendered from `docs/templates/` and the product
-  definition. Edit `products/hull-core/` (or the templates and the root
-  `agent/readme-notes.md`/`agent/setup-notes.md` copies), then run
-  `python3 -I tools/assemble.py sync-root`.
+  definition. Root `agent/readme-notes.md` and `agent/setup-notes.md` are
+  generated copies of the files under `products/hull-core/agent/`; edit them
+  only there, because `python3 -I tools/assemble.py sync-root` overwrites the
+  root copies. Edit `products/hull-core/` or the templates in `docs/templates/`,
+  then run `python3 -I tools/assemble.py sync-root`.
 - `tools/assemble.py` lists, validates and assembles products in memory or
   into a destination, checks that the root product matches its definition
   (`python3 -I tools/assemble.py check`) and synchronizes the root files.
