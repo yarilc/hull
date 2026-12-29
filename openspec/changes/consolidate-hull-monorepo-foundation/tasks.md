@@ -32,13 +32,13 @@
 
 ## 4. Functional digest and the multi-pair self-check
 
-- [ ] 4.1 Add the functional digest to `.github/scripts/package_release.py` (design D11) and the `--functional-hash` action, which without `--product` prints `<name> <digest>` for the checkout. Add cases to `tests/test_release_packaging.py` on synthetic fixture checkouts:
+- [x] 4.1 Add the functional digest to `.github/scripts/package_release.py` (design D11) and the `--functional-hash` action, which without `--product` prints `<name> <digest>` for the checkout. Add cases to `tests/test_release_packaging.py` on synthetic fixture checkouts:
   - metadata and Markdown changes keep the digest;
   - a core, launcher part, Windows entry and mode change each change it;
   - the checkout digest equals the extracted archive's.
 
   Verify with `python3 -B tools/parallel_tests.py test_release_packaging`, run on the session's Python and on Python 3.9.
-- [ ] 4.2 Let `--verify-archives` accept several pairs of one version (design D12), print one result line and the digest per product, and keep the one-pair output unchanged. Add cases for two good pairs, a missing `.zip`, mixed versions and a repeated product. Verify with `python3 -B tools/parallel_tests.py test_release_packaging test_verify_published_release`.
+- [x] 4.2 Let `--verify-archives` accept several pairs of one version (design D12), print one result line and the digest per product, and keep the one-pair output unchanged. Add cases for two good pairs, a missing `.zip`, mixed versions and a repeated product. Verify with `python3 -B tools/parallel_tests.py test_release_packaging test_verify_published_release`.
 
 ## 5. Product assembler
 
