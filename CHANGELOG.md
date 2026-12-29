@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Product definitions and packaging foundation.** `products/<name>/` defines
+  each product as data, `Containerfile.base` holds the shared runtime base and
+  `tools/assemble.py` assembles, checks and synchronizes the root product.
+  `docs/setup.md` is rendered from `docs/templates/setup.md.tmpl` and
+  `agent/setup-notes.md`. `package_release.py --product <name|all>` packages
+  assembled products with one `SHA256SUMS`, a functional payload digest and a
+  multi-pair archive self-check. The `hull-core` image reads stale once; rebuild
+  it under maintenance and rerun setup to requalify. Wrapper image labels and
+  hand-written setup guides do not change.
 - **Audited network mode (`<P>_NETWORK=audited`).** A restricted mode available
   in `hull-core` and every agent wrapper without a provider policy or profile.
   It is confined like `mirror` (unchanged static guard run with `--mirror`,
