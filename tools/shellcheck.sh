@@ -28,7 +28,11 @@ trap cleanup EXIT
 mounts=(--volume "$checkout:$checkout:ro")
 if [[ -f "$checkout/tools/assemble.py" ]]; then
     command -v python3 >/dev/null || { printf 'python3 is required to assemble products for ShellCheck\n' >&2; exit 2; }
-    generated_root=$(mktemp -d "${checkout%/*}/.hull-shellcheck.XXXXXX")
+    temp_parent=${checkout%/*}
+    if [[ -d "$temp_parent/.scratch" && -w "$temp_parent/.scratch" ]]; then
+        temp_parent=$temp_parent/.scratch
+    fi
+    generated_root=$(mktemp -d "$temp_parent/.hull-shellcheck.XXXXXX")
     chmod 700 "$generated_root"
     python3 -I "$checkout/tools/assemble.py" build all --output "$generated_root/products" >/dev/null
     for file in "$generated_root"/products/*/agent/launcher.sh; do
