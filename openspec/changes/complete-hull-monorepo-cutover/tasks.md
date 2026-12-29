@@ -426,7 +426,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   and that `--extract-notes` on a scratch copy whose `[Unreleased]` is
   renamed to a fixture version prints the rewritten entries, with no
   `HULL_CORE_` name in an entry without a product prefix.
-- [ ] 11.5 Cover the revised `shared-launcher` and `network-egress`
+- [x] 11.5 Cover the revised `shared-launcher` and `network-egress`
   requirements:
   - add a test to `tests/test_products.py` that every assembled product's
     `launcher/windows/` and `launcher/macos/` files are byte-identical to the

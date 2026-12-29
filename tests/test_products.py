@@ -151,6 +151,33 @@ def landing_page_problems(root=ROOT, text=None):
     return problems
 
 
+def shared_launcher_problems(root, trees):
+    root = Path(root)
+    problems = []
+    for directory in ('launcher/windows', 'launcher/macos'):
+        expected = {rel: data for rel, (_, data) in read_tree(root / directory).items()}
+        prefix = directory + '/'
+        for name in sorted(trees):
+            actual = {rel[len(prefix):]: data for rel, (_, data) in trees[name].items()
+                      if rel.startswith(prefix)}
+            for rel in sorted(set(expected) | set(actual)):
+                path = prefix + rel
+                if rel not in actual:
+                    problems.append(f'{name}: missing {path}')
+                elif rel not in expected:
+                    problems.append(f'{name}: unexpected {path}')
+                elif actual[rel] != expected[rel]:
+                    problems.append(f'{name}: {path} differs from the monorepo shared file')
+    for name in sorted(trees):
+        for target, entry in ((f'{name}.sh', 'entry/hull.sh'), (f'{name}.ps1', 'entry/hull.ps1')):
+            expected = (root / entry).read_bytes()
+            if target not in trees[name]:
+                problems.append(f'{name}: missing {target}')
+            elif trees[name][target][1] != expected:
+                problems.append(f'{name}: {target} differs from {entry}')
+    return problems
+
+
 def profile_of(root, name):
     return agent_profile.load(Path(root) / 'products' / name / 'agent/profile.json')
 
@@ -696,6 +723,21 @@ class RealProductIsolationTests(unittest.TestCase):
                         for value in values:
                             self.assertNotIn(value.lower(), lowered,
                                              f'{own}/{rel} names {other} as {value}')
+
+    def test_shared_launchers_and_entries_match_the_monorepo(self):
+        self.assertEqual(shared_launcher_problems(ROOT, self.trees), [])
+        mutated = {name: dict(files) for name, files in self.trees.items()}
+        name, shim = 'hull-amber', 'launcher/windows/core.ps1'
+        mode, data = mutated[name][shim]
+        mutated[name][shim] = (mode, data[:-1] + bytes([data[-1] ^ 1]))
+        problems = shared_launcher_problems(ROOT, mutated)
+        self.assertIn(f'{name}: {shim} differs from the monorepo shared file', problems)
+        mutated = {name: dict(files) for name, files in self.trees.items()}
+        entry = f'{name}.sh'
+        mode, data = mutated[name][entry]
+        mutated[name][entry] = (mode, data + b'\n')
+        problems = shared_launcher_problems(ROOT, mutated)
+        self.assertIn(f'{name}: {entry} differs from entry/hull.sh', problems)
 
     def test_changing_one_real_definition_leaves_the_others_unchanged(self):
         before = self.base / 'before'
