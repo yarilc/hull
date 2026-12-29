@@ -271,7 +271,7 @@ The managed macOS launcher SHALL hold its machine session lease from guest start
 - **THEN** qualification uses its own fixed fixture input and the application receives the original input after the gate succeeds
 
 ### Requirement: Host data directory handoff on macOS
-The macOS entry SHALL verify `~/.config/hull` is caller-owned, non-symlink, and `0700`, forwarding it to the guest. The guest SHALL verify it lies on writable `virtiofs`, admit writable state mounts only inside wrapper/shared subtrees (excluding `shared/acl` and `shared/.agents`) with `0700`, admit `shared/.agents` strictly read-only under `<P>_AGENTS_DIR=1`, and require native guest storage for guest project cache, trusted mirror cache, and scratch roots.
+The macOS entry SHALL verify `~/.config/hull` is caller-owned, non-symlink, and `0700`, forwarding it to the guest. The guest SHALL verify it lies on writable `virtiofs`, admit writable state mounts only inside wrapper/shared subtrees (excluding `shared/acl`, `shared/local` and `shared/.agents`) with `0700`, admit `shared/.agents` strictly read-only under `<P>_AGENTS_DIR=1`, and require native guest storage for guest project cache, trusted mirror cache, and scratch roots.
 
 #### Scenario: Host sandbox root forwarded and verified on virtiofs
 - **WHEN** the macOS entry runs `--hull-setup`, `--hull-advanced-setup`, or an ordinary launch
@@ -283,7 +283,7 @@ The macOS entry SHALL verify `~/.config/hull` is caller-owned, non-symlink, and 
 - **THEN** the macOS entry stops before contacting the guest with a path-specific error and does not modify existing permissions
 
 #### Scenario: Cross-wrapper or control path overlap under ~/.config/hull refused
-- **WHEN** a macOS launch or setup attempts to mount `~/.config/hull`, `~/.config/hull/machine.json`, `shared/mirrors/`, `shared/toolchains/`, `shared/acl/`, `shared/.agents`, `preferences.json`, or another wrapper's directory as writable state
+- **WHEN** a macOS launch or setup attempts to mount `~/.config/hull`, `~/.config/hull/machine.json`, `shared/mirrors/`, `shared/toolchains/`, `shared/acl/`, `shared/local/`, `shared/.agents`, `preferences.json`, or another wrapper's directory as writable state
 - **THEN** the guest launcher refuses the launch before container creation
 
 #### Scenario: Read-only global skills admitted under ~/.config/hull
