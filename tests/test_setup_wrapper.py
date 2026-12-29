@@ -322,7 +322,7 @@ class SetupWrapperTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 1, result.stderr)
                     self.assertEqual(result.stdout, '')
                     if override == 'invalid':
-                        self.assertIn('must be offline, mirror or unrestricted', result.stderr)
+                        self.assertIn('must be offline, mirror, audited or unrestricted', result.stderr)
                         self.assertFalse(self.calls())
                     elif override == 'provider':
                         # The managed launcher refuses provider inputs it cannot validate.

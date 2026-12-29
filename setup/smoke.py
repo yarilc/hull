@@ -109,14 +109,16 @@ def main(mode, trust_ca, home, config_env, command, memory, nano_cpus, pids, enf
         left, right = socket.socketpair()
         left.close()
         right.close()
-    if mode == 'provider':
+    if mode in ('provider', 'audited'):
         assert os.environ['HTTPS_PROXY'] == 'http://127.0.0.1:18080'
+        port = '8443' if mode == 'audited' else '443'
         with socket.create_connection(('127.0.0.1', 18080), timeout=5) as proxy:
             proxy.settimeout(5)
-            proxy.sendall(b'CONNECT setup-denied.invalid:443 HTTP/1.1\r\nHost: setup-denied.invalid:443\r\n\r\n')
+            proxy.sendall(('CONNECT setup-denied.invalid:' + port + ' HTTP/1.1\r\n'
+                           'Host: setup-denied.invalid:' + port + '\r\n\r\n').encode('ascii'))
             response = proxy.recv(1024)
             assert response.startswith(b'HTTP/1.1 403'), 'proxy deny-path check failed'
-    if mode == 'mirror':
+    if mode in ('mirror', 'audited'):
         with socket.create_connection(('127.0.0.1', 18081), timeout=5) as mirror:
             mirror.settimeout(5)
             mirror.sendall(b'POST /mirror/setup-denied/upstream/unused HTTP/1.1\r\nHost: 127.0.0.1:18081\r\n\r\n')

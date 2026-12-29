@@ -724,6 +724,8 @@ try {
         Assert-Equal 0 (Invoke-Entry { & $Entry }).Code 'delegation disabled'
         $env:FIXTURE_AGENT_NETWORK = 'unrestricted'
         Assert-Equal 'unrestricted' (Get-LaunchCall (Invoke-Entry { & $Entry })).Env['FIXTURE_AGENT_NETWORK'] 'forwarded mode'
+        $env:FIXTURE_AGENT_NETWORK = 'audited'
+        Assert-Equal 'audited' (Get-LaunchCall (Invoke-Entry { & $Entry })).Env['FIXTURE_AGENT_NETWORK'] 'forwarded audited mode'
     }
     Test-Case 'Pipeline input refused, redirected input unchanged / Pipeline input' {
         Assert-Refused (Invoke-Entry { 'text' | & $Entry -c cat }) 'pipeline input is unsupported'
@@ -754,7 +756,7 @@ try {
         Assert-Equal 0 $r.Code 'status'
         foreach ($text in @('FIXTURE_AGENT_WINDOWS_MACHINE', 'FIXTURE_AGENT_WSL_DISTRO', 'FIXTURE_AGENT_WSL_USER',
                 'FIXTURE_AGENT_WSL_INSTALLATION',
-                'FIXTURE_AGENT_NETWORK           unrestricted, offline, mirror or provider (default: the mode setup saved)',
+                'FIXTURE_AGENT_NETWORK           unrestricted, offline, mirror, audited or provider (default: the mode setup saved)',
                 'Host Podman delegation was removed: FIXTURE_AGENT_PODMAN=1 is refused.', 'pipeline input', '--hull-install', '--hull-uninstall',
                 'Authentication keys forwarded when set: FIXTURE_API_KEY.')) {
             Assert-Text $text $r.Out 'Windows part'

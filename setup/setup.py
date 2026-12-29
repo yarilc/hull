@@ -20,7 +20,7 @@ try:
 except ValueError as error:
     print('hull-egress: setup incomplete: ' + str(error), file=sys.stderr)
     sys.exit(1)
-from common import (BUDGETS, IMAGE_ID, MANIFEST, PROFILE, SetupError, absolute, allowed_host_sandbox_mount,
+from common import (BUDGETS, EGRESS_MODES, IMAGE_ID, MANIFEST, PROFILE, SetupError, absolute, allowed_host_sandbox_mount,
                     container_accessible, default_config_dir, default_state_dir, defaults, endpoint_url,
                     host_preferences_path, host_sandbox_dir, installation_directory, label_for_containers, load,
                     load_host_preferences, overlap, prepare_state, private, protect_mounts, read_preferences,
@@ -86,7 +86,7 @@ def current_release(root):
 
 # Provider mode needs an authentication method; a profile without one offers
 # provider policy only when there are authentication methods.
-NETWORK_MODES = ('offline', 'mirror', *(('provider',) if PROFILE.auth else ()), 'unrestricted')
+NETWORK_MODES = ('offline', 'mirror', 'audited', *(('provider',) if PROFILE.auth else ()), 'unrestricted')
 
 
 def read_acknowledgements(root):
@@ -96,17 +96,25 @@ def read_acknowledgements(root):
     if not path.exists():
         return set()
     value = read_preferences(path)
-    if (not isinstance(value, list) or not all(mode in ('provider', 'mirror') for mode in value)
+    if (not isinstance(value, list) or not all(mode in ('provider', 'mirror', 'audited') for mode in value)
             or len(set(value)) != len(value)):
         raise SetupError('Invalid network acknowledgement record.')
     return set(value)
 
 
 def acknowledge_network(mode, root):
-    if mode != 'mirror' or mode in read_acknowledgements(root):
+    if mode not in ('mirror', 'audited') or mode in read_acknowledgements(root):
         return True
-    print('Approved dependency upstreams can see the request paths and timing in this mode.')
-    if not yes('Acknowledge that approved mirror upstreams can see request paths and timing?'):
+    if mode == 'mirror':
+        print('Approved dependency upstreams can see the request paths and timing in this mode.')
+        question = 'Acknowledge that approved mirror upstreams can see request paths and timing?'
+    else:
+        print('Audited mode can send data to any public HTTPS service on port 443. The proxy records only '
+              'destination, port, timing, outcome and byte counts; it never inspects tunnel contents. '
+              'Review the traffic afterwards with --hull-netlog --summary.')
+        question = ('Acknowledge that audited mode can send data to any public HTTPS service on port 443, '
+                    'is recorded but not inspected, and is reviewed afterwards with --hull-netlog --summary?')
+    if not yes(question):
         return False
 
     # Record only under protected installation storage outside the current workspace.
@@ -171,7 +179,8 @@ def launch_service(previous):
 
 def confirm_unrestricted(saved):
     """Explain why only unrestricted networking can be prepared and require explicit consent."""
-    restricted = 'Offline, mirror and provider networking need' if PROFILE.auth else 'Offline and mirror networking need'
+    restricted = ('Offline, mirror, audited and provider networking need' if PROFILE.auth
+                  else 'Offline, mirror and audited networking need')
     print('No same-host Podman launch service answers at CONTAINER_HOST, the saved endpoint or the default endpoint, '
           'and no usable systemd user manager can start one, as in a Podman machine distribution on WSL.')
     print(restricted + ' such a service, so only unrestricted networking can be prepared here: '
@@ -246,17 +255,18 @@ def questionnaire(*, advanced=True):
         confirm_unrestricted(previous['network'] if old else '')
         value['network'] = 'unrestricted'
     elif PROFILE.auth:
-        print('offline: no external network; mirror: approved read-only dependencies; '
-              'provider: remote inference through approved hosts and the dependency mirror; '
-              'unrestricted: ordinary network access.')
+        print('offline: no external network; mirror: approved read-only dependencies; audited: public HTTPS on port 443, '
+              'recorded but not inspected; provider: remote inference through approved hosts and the dependency mirror; '
+              'unrestricted: emergency fallback with ordinary network access and no guard, proxy or traffic log.')
     else:
-        print('offline: no external network; mirror: read-only approved dependencies; unrestricted: ordinary network access. '
-              'The profile declares no authentication method, so provider mode is unavailable.')
+        print('offline: no external network; mirror: read-only approved dependencies; audited: public HTTPS on port 443, '
+              'recorded but not inspected; unrestricted: emergency fallback with ordinary network access and no guard, '
+              'proxy or traffic log. The profile declares no authentication method, so provider mode is unavailable.')
     if service:
         value['network'] = choose_network(value['network'], root)
     default_auth = next(iter(PROFILE.auth), 'none')
     value['auth'] = 'none'
-    if value['network'] in ('provider', 'unrestricted') and PROFILE.auth:
+    if value['network'] in ('provider', 'audited', 'unrestricted') and PROFILE.auth:
         print('; '.join(method + ' ' + item['description'] for method, item in PROFILE.auth.items())
               + '. No secret is requested here.')
         value['auth'] = ask('Authentication method', previous['auth'] if previous['auth'] != 'none' else default_auth, tuple(PROFILE.auth))
@@ -303,7 +313,7 @@ def questionnaire(*, advanced=True):
             break
         except SetupError as error:
             print(error)
-    if value['network'] in ('mirror', 'provider'):
+    if value['network'] in EGRESS_MODES:
         value['runtime_dir'] = path_question(machine_path_label('Private native egress runtime directory'), value['runtime_dir'])
     return value, old
 
@@ -655,7 +665,7 @@ def planned_paths(value):
         except ValueError as error:
             raise SetupError(str(error)) from None
     prepare_state(env)
-    if value['network'] in ('mirror', 'provider'):
+    if value['network'] in EGRESS_MODES:
         private(value['runtime_dir'])
     if value['trust_ca'] and (not Path(value['ca_bundle']).is_file() or not os.access(value['ca_bundle'], os.R_OK)):
         raise SetupError('The selected CA bundle must be a readable regular file: ' + value['ca_bundle'])
@@ -992,7 +1002,7 @@ def prepare_artifacts(value, previous, release, env, images, refresh, changes, o
             maintenance | {'HULL_GUARD_TOOLCHAIN': toolchain,
                            'HULL_GUARD_SETUP_CIDFILE': str(release / 'network/bin' / ('.setup-guard.' + uuid.uuid4().hex))}, timeout=None)
     value['guard_sources_sha256'] = identity
-    if value['network'] in ('mirror', 'provider'):
+    if value['network'] in EGRESS_MODES:
         # A reused proxy image gets the candidate's tag too: other wrappers' setups
         # may name the same image, and its older tags look stale.
         proxy_tag = PROFILE.image('proxy', 'setup-' + release.name)
@@ -1195,7 +1205,7 @@ def authenticate(value, release, *, offer_login=True):
         else:
             print('Authentication pending. Supply ' + item['credential_env']
                   + ' using the existing runtime environment mechanism; no key is stored by setup.')
-        if value['network'] == 'unrestricted':
+        if value['network'] in ('audited', 'unrestricted'):
             print('The current direct API-key forwarding mechanism is provider mode; select provider/' + method
                   + ' for environment-key forwarding, or configure ' + NAME + ' credentials explicitly.')
     return status
@@ -1385,7 +1395,7 @@ def main(*, advanced=True):
             images['toolchain'] = reusable_product_image(
                 previous['toolchain_image'] if previous and previous['toolchain_image'] else TOOLCHAIN_IMAGE, env)
             images['guard_release'] = str(old_release) if old_release else ''
-        if value['network'] in ('mirror', 'provider'):
+        if value['network'] in EGRESS_MODES:
             reusable = proxy_reusable(previous, old_release)
             images['proxy'] = reusable_product_image(previous['proxy_image'], env) if reusable else ''
         print('\nSetup plan:')
@@ -1400,7 +1410,7 @@ def main(*, advanced=True):
                   + '/current, written on the Mac after activation)')
         if value['network'] == 'provider':
             print(f"  Remote inference uses the {PROFILE.policy_profile(value['auth'])} provider profile.")
-        if value['network'] in ('mirror', 'provider'):
+        if value['network'] in EGRESS_MODES:
             print('  private egress runtime: ' + value['runtime_dir'])
         for name in ('runtime', 'engine', 'toolchain', 'proxy'):
             if name in images:
@@ -1427,7 +1437,7 @@ def main(*, advanced=True):
         labels = container_labels(value, root) if selinux else []
         for path in labels:
             print('  label for container use (SELinux, container_file_t:s0, recursive): ' + str(path))
-        if value['network'] in ('mirror', 'provider'):
+        if value['network'] in EGRESS_MODES:
             if 'memory' not in enforced:
                 print('  proxy memory budget not enforced: ' + agent_budgets.cgroup_reason('memory', manager))
             if process != 'cgroup':
@@ -1470,7 +1480,7 @@ def main(*, advanced=True):
             for path in labels:
                 label_for_containers(path, recursive=True)
                 changes.append('Labeled for container use (SELinux): ' + str(path))
-            if value['network'] in ('mirror', 'provider'):
+            if value['network'] in EGRESS_MODES:
                 private(value['runtime_dir'], create=True)
             prepare_artifacts(value, previous, candidate, env, images, refresh, changes, owned_tags, selinux=selinux)
             validate(value)

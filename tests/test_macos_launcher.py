@@ -242,6 +242,13 @@ class MacOSLauncherTests(unittest.TestCase):
         self.assertEqual(command.read_bytes(), dispatcher)
         self.assertEqual(sorted(path.name for path in installation.iterdir()), ['current', 'releases'])
 
+    def test_audited_network_mode_reaches_the_guest_unchanged(self):
+        home, _, _ = self.mac_home()
+        status, payloads, _, err = self.mac_main(home, args=('-c', 'true'),
+                                                 extra_env={PROFILE.env('NETWORK'): 'audited'})
+        self.assertEqual(status, 0, err)
+        self.assertEqual(payloads[0]['env'][PROFILE.env('NETWORK')], 'audited')
+
     def test_host_data_commands_reach_the_guest_unchanged(self):
         # --hull-acl, --hull-netlog, --hull-cache and --hull-toolchain run like --hull-mirror: the guest
         # gets the exact arguments and the Mac directory, which selects the project.
