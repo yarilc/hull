@@ -44,7 +44,7 @@ operator carries out this sequence when pushing and cutting over GitHub:
    instead of `hull-core`); update the inventory id to `hull` if wanted.
 5. Smoke-test the `v1.3.0` candidates on the supported hosts (`x86_64`
    Windows/WSL and `aarch64` macOS Podman Machine), write `release-smoke.json`
-   in `hull-core`, publish the annotated `v1.3.0` family release with
+   in the monorepo checkout, publish the annotated `v1.3.0` family release with
    `VERSION` and `CHANGELOG.md` at `1.3.0`, and verify the published release
    with `python3 -I tools/verify-published-release.py --repo <owner>/hull
    v1.3.0`.
@@ -102,26 +102,26 @@ operator carries out this sequence when pushing and cutting over GitHub:
   (2026-12-21)", [Family update check (2026-12-27)](../../../docs/validation/archive/hull-core.md#family-update-check-2026-12-27)).
 
 ## Candidate changes
-- **Low-priority non-blocking follow-up: `copy_tree` in test fixture helpers
-  (`virtiofs` -> `/hull-scratch`).** The metadata-free `copy_tree` helper
-  added to `tools/product-tests.py` and `tests/sandbox_profile.py` in
-  `complete-hull-monorepo-cutover` (task 12.1) does not yet cover the
-  remaining test fixture helpers that still use `shutil.copytree` /
-  `shutil.copy2` (for example `tests/test_products.py`,
-  `tests/test_product_tests.py`, `tests/test_alignment.py`,
-  `tests/test_setup.py`, `tests/test_render_docs.py`, and the product test
-  overlays). Copying from a `virtiofs` checkout into `/hull-scratch` can
-  still fail with `EACCES` on `security.selinux`; extend the helper there.
-  Record:
-  [Phase 3 verification](../../changes/archive/2026-12-29-complete-hull-monorepo-cutover/verification.md).
-- **Low-priority non-blocking follow-up: Bash 5.1.8 multiline `declare -p
-  COMP_WORDBREAKS` in `_hook_snapshot` on Rocky 9.** On Rocky Linux 9's
-  Bash 5.1.8, `declare -p COMP_WORDBREAKS` can emit a multiline declaration
-  that `tools/assemble.py`'s `_hook_snapshot` parser rejects (it expects
-  one-line `declare -... name=` records); teach the snapshot parser
-  multiline values or normalize its output. Record:
-  [Phase 3 verification](../../changes/archive/2026-12-29-complete-hull-monorepo-cutover/verification.md).
 
+- **Low-priority non-blocking follow-up: `copy_tree` in test fixture helpers
+  (`virtiofs` -> `/hull-scratch`).** Running
+  `python3 -B tools/parallel_tests.py test_product_tests test_products` from
+  a `virtiofs` checkout with `HULL_TEST_TMPDIR` on `/hull-scratch` failed
+  with 15 `shutil.Error ... Permission denied` errors from `copy_checkout`
+  (`tests/test_products.py:78`); the full suite in that configuration hit 82
+  such errors across fixture helpers in `test_update_check`,
+  `test_products`, `test_parity`, `test_smoke_candidate`, `test_assemble`,
+  `test_product_packaging` and `test_release_packaging` (all pass with
+  `HULL_TEST_TMPDIR` on the workspace mount or from a native clone). Extend
+  the metadata-free `copy_tree` helper from `tools/product-tests.py` and
+  `tests/sandbox_profile.py` to the remaining fixture helpers.
+- **Low-priority non-blocking follow-up: Bash 5.1.8 multiline `declare -p
+  COMP_WORDBREAKS` in `_hook_snapshot` on Rocky 9.** In the Rocky Linux 9
+  image, Bash 5.1.8 prints `declare -p COMP_WORDBREAKS` with a literal
+  newline, causing `tools/assemble.py` `_hook_snapshot` (`tools/assemble.py:260`)
+  to fail with "cannot parse the Bash hook check output" (Bash 5.2 in AL2023
+  and on the host is unaffected). Teach the snapshot parser multiline values
+  or normalize its output.
 - **Low-priority qualification proxy hardening:** `network/qualification_proxy.py`
   flips its `post-tls` phase at `len(counts) == 2`; single faults are all
   caught, and destination-separated attribution is optional later hardening
