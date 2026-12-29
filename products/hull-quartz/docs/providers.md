@@ -79,3 +79,92 @@ Providers from Pi's catalog that are **not** included in the base `pi` profile f
   - Reach an exact local or LAN service by declaring it with `--hull-local add <http|https>://<host>:<port>` (for example `--hull-local add https://llm.lan:8443`); the endpoint admits only the local address class, and a private CA is trusted through `TRUST_HOST_CA` without skipping certificate checks. See `docs/mirrors.md`.
 
 To reach an unlisted fixed-host HTTPS endpoint in `provider` mode, create an operator-owned policy JSON file and pass it via `HULL_QUARTZ_NETWORK_POLICY` and `HULL_QUARTZ_NETWORK_PROFILE` (see [docs/network-contract.md](network-contract.md)).
+
+## Network profile
+
+A managed launch selects `provider` by default; without the provider settings
+the launch stops with setup guidance before engine calls and state creation.
+Restricted modes use the shared guard, relay and trusted proxy. The launcher
+rejects `HULL_QUARTZ_PODMAN=1` before engine queries with migration guidance
+pointing to image toolchains (`--hull-toolchain add`), and earlier names such as
+`PI_NETWORK` have no effect. Every session gets a private engine unless
+`HULL_QUARTZ_ENGINE=0`; engine and container share the session's network
+namespace and no host socket is exposed. Pi has no tool-approval layer, so the
+guard and proxy are the only enforcement.
+
+### Provider profile
+
+| Profile | Destinations | Authentication | Status |
+| --- | --- | --- | --- |
+| `pi` | 35 verified fixed HTTPS:443 hosts covering 38 built-in Pi providers (see [the provider table](providers.md)) | Interactive `/login` (`~/.pi/agent/auth.json`), `HULL_QUARTZ_ENV_VARS`, or `HULL_QUARTZ_PROVIDER` | Inventory confirmed against `earendil-works/pi` `v1.8.0` on 2026-12-07 (`pi-2026-12-07-v3`) and rechecked on `v1.10.0` on 2026-12-20 and on `v1.12.0` on 2026-12-27; per-provider live API-key calls pending operator verification |
+
+The unified `pi` profile trades single-vendor egress isolation for
+multi-provider flexibility across Pi's built-in fixed-host catalog. Operators
+who need single-host isolation can pass a narrower custom policy via
+`HULL_QUARTZ_NETWORK_POLICY` and `HULL_QUARTZ_NETWORK_PROFILE`.
+
+Because `pi` declares no fixed `credential_env`, no provider API key is reserved
+by another profile. In `provider`, `audited` and `unrestricted` modes,
+`HULL_QUARTZ_PROVIDER` optionally forwards one provider's variable set by name
+(`OPENAI_BASE_URL` and `AZURE_OPENAI_BASE_URL` are forwarded only in `audited`
+and `unrestricted` modes), and `HULL_QUARTZ_ENV_VARS` can forward any needed
+variables explicitly. `offline` and `mirror` modes forward no provider variable.
+Dynamic-host cloud providers (Amazon Bedrock, Azure OpenAI, Google Vertex AI),
+subscription/OAuth-only providers (GitHub Copilot, OpenAI Codex, browser-callback
+logins), custom base URLs, and local model servers are outside the base `pi`
+profile (see [the provider table](providers.md)).
+
+Restricted sessions set `PI_OFFLINE=1` and `PI_SKIP_VERSION_CHECK=1` after
+forwarding. On Pi 1.5.2, these settings with `PI_TELEMETRY=0` suppressed
+startup requests to `pi.dev` and GitHub in the TUI even with update checks and
+telemetry enabled in the user's settings. Pi 1.7.0 removed `PI_TELEMETRY` with
+its telemetry reporting. Mirror and provider sessions can read approved
+packages from configured registries; use unrestricted maintenance for
+extensions that need endpoints outside the approved routes.
+
+MCP clients use the same destination policy as model requests. The provider
+guard denied the out-of-profile host set in the user-level `mcp.json`. Pi's
+MCP OAuth listener bound on the private loopback and accepted a synthetic
+callback from inside the session.
+
+### Dependency routes
+
+The operator approves HTTPS routes with `--hull-mirror`. Mirror mode serves
+approved package requests at `http://127.0.0.1:18081/mirror/` without provider
+CONNECT. Provider mode carries both kinds of traffic on the guarded channel.
+Installed defaults, workspace names from `.hull-mirrors.json` and eligible
+toolchain `registries` determine which routes are active for one session.
+Offline mode creates no external channel. The trusted service connects upstream
+using verified HTTPS and sends credential-free GET and HEAD requests. Approved
+upstreams can see the request paths and timing. Separate artifact prefixes, a Go
+checksum database origin and any exact LAN address scope must come from the
+protected profile.
+
+### Intentional differences and port status
+
+The product definition carries Pi's profile values and hooks: `pi` command at
+`/usr/local/bin/pi`, `.version` as an installed build input, no credential
+variable (`AGENT_CREDENTIALS=(pi=)`), protected `PI_OFFLINE=1` and
+`PI_SKIP_VERSION_CHECK=1` in restricted sessions, `HULL_QUARTZ_PROVIDER`,
+`PI_VERSION`, and the `HULL_QUARTZ_YOLO` notice. The Pi image installs
+`fd-find` in its own step, links `fd`, and copies `network/relay.py`,
+`network/mux.py` and `network/revisions.py`; the staleness hash covers all
+three.
+
+Shared suite, guard, mux, policy, feasibility and qualification results and
+synthetic wrapper checks are recorded in the validation record; prepared
+runtime checks and authenticated provider checks are operator-run follow-up.
+
+## Updating the pinned Pi release
+
+1. Choose a Pi release or base image digest that the update admission policy
+   admits (`hull-core` `docs/propagation.md`, "Updating pinned upstream
+   inputs").
+2. Change `.version` or the base digest. For a Pi release, set `tested.cli` in
+   `agent/policies/default.json` to the same version, and compare Pi's provider
+   metadata with `pi_provider_names`, `native.forwarded_env`, the `pi` hosts and
+   `docs/providers.md`.
+3. Rebuild with `HULL_QUARTZ_MAINTENANCE=1 ./hull-quartz.sh --hull-build`.
+4. Rerun `--hull-setup`, or `--hull-qualify` on a manually prepared
+   installation.
+5. Record the outcome in `docs/validation/hull-quartz.md`.

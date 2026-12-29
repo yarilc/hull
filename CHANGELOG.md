@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Six agent products in `hull-core`.** `products/hull-amber/`,
+  `products/hull-cobalt/`, `products/hull-jade/`, `products/hull-opal/`,
+  `products/hull-quartz/` and `products/hull-slate/` hold the imported product
+  definitions, image fragments, hooks, guides and install files. Each product's
+  own tests live under `tests/products/<name>/` and run through
+  `tools/product-tests.py` in an assembled tree; `tests/test_products.py` checks
+  all seven definitions statically. Per-product validation history lives in
+  `docs/validation/<name>.md`, network profiles moved into each product guide,
+  the Rovo Dev spike is maintainer tooling outside every archive, and CI and
+  lint cover all seven products. Wrapper checkouts and sibling repositories are
+  unchanged.
 - **Product definitions and packaging foundation.** `products/<name>/` defines
   each product as data, `Containerfile.base` holds the shared runtime base and
   `tools/assemble.py` assembles, checks and synchronizes the root product.

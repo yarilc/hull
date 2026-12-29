@@ -101,7 +101,15 @@ OpenCode, Pi and Rovo Dev wrappers:
   specs (for example `host-ca-trust`) and `changes/` for in-flight changes.
   Archived changes live in `changes/archive/`.
 - `tests/` contains synthetic wrapper checks and opt-in rootless runtime checks.
-- `docs/validation.md` records verified environments and unavailable checks.
+  `tests/products/<name>/` holds one agent product's own `*_agent.py` cases;
+  `tools/product-tests.py` copies them into that product's assembled test tree.
+- `docs/validation.md` records the reference's verified environments and
+  unavailable checks and this repository's change records. Each agent product's
+  history lives in its maintainer record `docs/validation/<name>.md`, which is
+  repository-only and skipped by the legacy-name scan and every archive.
+- `tools/spike-rovo-dev.sh`, `tools/spike_rovo_dev.py`,
+  `docs/rovo-dev-spike.md` and `tests/test_spike_rovo_dev.py` are `hull-opal`
+  maintainer tooling outside the product definition and every product archive.
 - `agent/profile.json` is the single source of wrapper-specific values used by
   shared code: wrapper and variable names, images, labels, installation/state
   names and the native home/command/configuration variable. The reference

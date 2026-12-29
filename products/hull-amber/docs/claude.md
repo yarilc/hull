@@ -67,7 +67,70 @@ Move a pin only to a release that the family update admission policy admits
    `openspec` is absent.
 5. Rerun `--hull-setup`, because the runtime image identity changes.
 6. Record the tested version, digest and results with the date in
-   `docs/validation.md`.
+   `docs/validation/hull-amber.md`.
 
 Sessions never update these inputs: the root filesystem is read-only and the
 image disables the Claude Code auto-updater.
+
+## Network profile
+
+A managed launch selects `provider` by default because the profile declares
+authentication methods; offline sessions cannot reach the Claude API. Provider
+sessions forward `ANTHROPIC_API_KEY` by name only with the `anthropic-api`
+profile.
+
+### Approved provider hosts
+
+Base profile hosts (policy revision `anthropic-2026-11-08-v2`):
+
+| Profile | Allowed hosts (443) |
+| --- | --- |
+| `anthropic-api` | `api.anthropic.com` |
+| `anthropic-account` | `api.anthropic.com`, `platform.claude.com` |
+
+`claude.ai` and `claude.com` were removed from `anthropic-account` after a
+static endpoint inventory of CLI 2.1.316 (OAuth code exchange and refresh at
+`platform.claude.com`, account calls at `api.anthropic.com`, authorization pages
+in the host browser); sessions now receive policy denials for them. A separately
+named operator profile is required to re-add them.
+The 2026-11-18 endpoint inventory of CLI 2.1.325 confirmed the same required
+hosts for both base profiles. The 2026-12-06 endpoint inventory of CLI 2.1.335
+confirmed the same 18 Anthropic and Claude hostnames and the same required hosts
+for both base profiles. The 2026-12-20 static inventory of CLI 2.1.352 found the
+same 18 hostnames. The dated evidence is in the validation record.
+
+### Claude migration examples
+
+Managed installations use the command printed by setup and qualify the
+current boot and effective settings as needed. The examples below use a
+manually prepared, protected installation. Use the installed wrapper path in
+place of `./hull-amber.sh` when the checkout is agent-writable.
+
+```bash
+# Qualify the offline mode without model requests.
+HULL_AMBER_NETWORK=offline ./hull-amber.sh --hull-qualify
+
+# Offline shell with the prepared runtime image.
+HULL_AMBER_NETWORK=offline ./hull-amber.sh --hull-shell
+
+# Restricted API session with an operator-installed policy.
+HULL_AMBER_NETWORK=provider \
+HULL_AMBER_NETWORK_PROFILE=anthropic-api \
+HULL_AMBER_NETWORK_POLICY="$HOME/.local/lib/hull-amber/current/agent/policies/default.json" \
+HULL_AMBER_NETWORK_RUNTIME_DIR="$HOME/.local/state/hull-amber-egress" \
+HULL_AMBER_EGRESS_IMAGE="$egress_image" \
+./hull-amber.sh
+
+# Select anthropic-account (api.anthropic.com, platform.claude.com) for account login/reuse/refresh.
+# Prepare service/image/runtime per README; see validation/hull-amber.md for evidence limits.
+# Explicit broad-network compatibility.
+HULL_AMBER_NETWORK=unrestricted ./hull-amber.sh
+
+# Operator-controlled preparation; runtime mode does not filter build traffic.
+HULL_AMBER_NETWORK=unrestricted HULL_AMBER_MAINTENANCE=1 \
+./hull-amber.sh --hull-build
+```
+
+Changing profiles or adding endpoints requires an operator policy revision and
+revalidation. An agent-writable launcher cannot protect its own future launches;
+install launcher/helpers/policies outside every writable workspace/state tree.

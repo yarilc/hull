@@ -85,7 +85,7 @@ On Windows, set `$env:GEMINI_API_KEY` before starting the wrapper.
 Use a path inside the Podman Machine distribution for
 `HULL_COBALT_CONFIG_DIR` and `HULL_COBALT_STATE_DIR`.
 The default managed command keeps account tokens in the host-backed
-configuration directory above. See [desktop setup and recovery](setup.md#macos-and-windows-with-podman-machine).
+configuration directory above. See [desktop setup and recovery](setup.md#windows-with-podman-machine).
 
 ### Keyring migration
 
@@ -145,7 +145,7 @@ boundary; the guard is never relaxed for the internal sandbox.
 
 This finding applies to the tested versions and environment. Recheck internal
 sandbox compatibility after relevant CLI or engine updates; see the evidence
-and accepted limitation in [docs/validation.md](validation.md).
+and accepted limitation in [docs/validation/hull-cobalt.md](validation/hull-cobalt.md).
 
 ## TLS GREASE ECH compatibility
 
@@ -174,7 +174,7 @@ refreshed protected installation and requalification.
 sessions of 2026-11-11 required it together with the other account hosts, so
 account-mode telemetry reaches Google. The `gemini-api` profile, offline and
 mirror sessions deny it, and `unrestricted` sessions do not filter it. See
-[Optional traffic and client behavior](network-contract.md#optional-traffic-and-client-behavior-measured-on-153-and-161)
+[Optional traffic and client behavior](#optional-traffic-and-client-behavior-measured-on-153-and-161)
 in the network contract.
 
 ## Restricted-session limits
@@ -199,7 +199,7 @@ restricted sessions, while the session and its restrictions stay unchanged:
 The guard is never relaxed for them. Work that needs another host or a named
 Unix socket runs only in an explicit `unrestricted` session, which has
 ordinary networking and no guard. No session has a D-Bus bus or a host Podman
-socket. The evidence is in [docs/validation.md](validation.md).
+socket. The evidence is in [docs/validation/hull-cobalt.md](validation/hull-cobalt.md).
 
 ## Image dependencies and project tools
 
@@ -278,10 +278,108 @@ Move a pin only to a release that the family update admission policy admits
    (`tests/test_image_pins.py` checks it), remeasure the Google hosts, rerun
    the credential-free wrapper and image-pin suites and the applicable runtime
    checks, and requalify. Verify account login manually.
-5. Record the tested versions and results with the date in `docs/validation.md`.
+5. Record the tested versions and results with the date in `docs/validation/hull-cobalt.md`.
 State persists across image updates; back it up separately if you need to
 restore application data as well as the executable.
 
 ## Engine verification records
 
 The launch service must be a same-host Unix endpoint such as `unix:///run/user/1000/podman/podman.sock`, with an absolute socket path beyond the root directory. The launcher accepts one Podman verification record with an optional final LF and rejects malformed or additional records.
+
+## Network profile
+
+A managed launch selects `provider` by default; without a protected installation
+or the saved provider settings it stops with `setup required:` guidance before
+engine queries and state creation. The guard replaces the image entrypoint and
+runs `/usr/local/bin/hull-cobalt-entrypoint`. Every session receives
+`AGY_CLI_DISABLE_AUTO_UPDATE=true` and has `DBUS_SESSION_BUS_ADDRESS` removed;
+restricted sessions set `GODEBUG=tlsechgrease=0`, while unrestricted sessions
+leave `GODEBUG` unset. No session has a D-Bus bus or keyring. The launcher
+rejects the obsolete exact `HULL_COBALT_PODMAN=1` opt-in and verifies the host
+engine before image operations; every session gets a private engine unless
+`HULL_COBALT_ENGINE=0`, and engine and nested containers share the session's
+egress boundary.
+
+### Provider profiles
+
+| Profile | Destinations | Credential | Status |
+| --- | --- | --- | --- |
+| `google-account` | `oauth2.googleapis.com:443`, `cloudcode-pa.googleapis.com:443`, `daily-cloudcode-pa.googleapis.com:443`, `www.googleapis.com:443`, `aicode.googleapis.com:443`, `www.gstatic.com:443`, `play.googleapis.com:443` | Account tokens in `antigravity-cli/antigravity-oauth-token` under the selected configuration directory | Static inventory verified on 1.6.4 (2026-12-27), 1.6.1 (2026-12-20) and 1.5.25 (2026-12-07, `antigravity-2026-12-07-v1`), hosts unchanged from 1.5.3 operator authenticated verification (`antigravity-2026-11-11-v2`, 2026-11-11) |
+| `gemini-api` | `generativelanguage.googleapis.com:443` | `GEMINI_API_KEY` | Static inventory verified on 1.6.4 (2026-12-27), 1.6.1 (2026-12-20) and 1.5.25 (2026-12-07); previously measured on 1.5.3 with a logging proxy; real key unverified |
+
+The browser step of sign-in (`accounts.google.com`, redirect to
+`antigravity.google`) runs on the host and has no container rule. The account
+hosts beyond the static inventory come from two operator-run sessions on
+2026-11-11. In each, sign-in succeeded and the eligibility check then failed
+with `Bad Gateway`. The client reports only one failure at a time:
+
+1. `daily-cloudcode-pa.googleapis.com` (`loadCodeAssist`), the default Cloud
+   Code URL embedded in `agy` 1.5.3;
+2. `www.googleapis.com` (`oauth2/v2/userinfo`).
+
+Both sessions also logged denials of `aicode.googleapis.com`, `www.gstatic.com`
+and `play.googleapis.com`. The operator approved all of them. Two of these
+hosts widen the profile beyond the model service:
+
+- `www.googleapis.com` is a general API host that also serves Drive;
+- `play.googleapis.com` receives the client's telemetry. See the optional
+  traffic section below.
+
+`cloudcode-pa.googleapis.com` stays allowed provisionally: the proxy logs
+denials only, so whether `agy` uses it is not yet known. The sandbox Cloud Code
+variants `autopush-cloudcode-pa.sandbox.googleapis.com` and
+`preprod-daily-cloudcode-pa.sandbox.googleapis.com`, embedded in the binary,
+stay denied. The client's Cloud Code URL override is neither set nor forwarded,
+and if it is set in writable configuration, the policy still decides. Vertex AI,
+enterprise and custom endpoints, ADC and other providers have no profile.
+
+In provider mode only `gemini-api` forwards `GEMINI_API_KEY`. `google-account`
+and operator profiles withhold it; when `HULL_COBALT_ENV_VARS` lists it, the
+launcher skips it with a notice. Offline, mirror and unrestricted sessions
+forward it, by name, only when `HULL_COBALT_ENV_VARS` lists it.
+
+### Optional traffic and client behavior (measured on 1.5.3 and 1.6.1)
+
+- `AGY_CLI_DISABLE_AUTO_UPDATE=true` is set after forwarding; `agy` logs that
+  auto-update is disabled.
+- `agy` 1.6.4 (Go 1.28) and 1.6.1 (Go 1.28) send a TLS 1.3 GREASE ECH extension
+  (`0xfe0d`) by default; the trusted CONNECT proxy rejects it with `tls-ech`,
+  because passive inspection cannot distinguish GREASE ECH from real ECH hiding
+  another server name, and stripping it would break the TLS 1.3 transcript.
+  Restricted sessions therefore set `GODEBUG=tlsechgrease=0` after toolchain
+  and forwarded variables so `agy` uses a supported non-ECH configuration;
+  `unrestricted` sessions leave `GODEBUG` unset, and the proxy's ECH and
+  server-name checks stay unchanged.
+- Telemetry goes to `play.googleapis.com/log` even with the
+  `telemetryEnabled: false` setting, and no environment control was found. The
+  proxy denies it under `gemini-api`. Under `google-account` it is allowed,
+  because the operator sessions of 2026-11-11 required it together with the
+  other account hosts. There, the account's telemetry reaches Google.
+- `agy` honors `HTTPS_PROXY` for model, OAuth and telemetry requests; no direct
+  connection was observed.
+- `agy` trusts the host CA bundle through `SSL_CERT_FILE`; `AGY_CA_CERT` alone
+  did not establish trust.
+- Under the guard, `agy` runs its language server on loopback TCP, which the
+  guard permits. Its Bubblewrap terminal sandbox cannot create namespaces
+  (`Failed to make / slave: Operation not permitted`); commands still run
+  inside the guarded container, which is the boundary.
+
+### Intentional differences and port status
+
+The product definition carries the Antigravity profile values (`hull-cobalt`,
+prefix `HULL_COBALT`, labels `io.hull-cobalt.*`, images `localhost/hull-cobalt`,
+`localhost/hull-cobalt-egress`, `localhost/hull-cobalt-guard-toolchain`, home
+`/hull-home`, command `agy`, state `.gemini` with override
+`HULL_COBALT_CONFIG_DIR`, approval `HULL_COBALT_YOLO`, methods `account`
+(`google-account`) and `gemini` (`gemini-api`), install file
+`container-entrypoint.sh`), the policy revision
+`antigravity-2026-12-07-v1`, the restricted entrypoint at
+`/usr/local/bin/hull-cobalt-entrypoint`, executable temporary storage, fixed
+`AGY_CLI_DISABLE_AUTO_UPDATE=true`, `GODEBUG=tlsechgrease=0`, and the `agy`
+1.6.4 image with no keyring packages.
+
+The shared copy, identifier scan, setup suite and alignment are done; shared
+suite, guard, mux, policy, feasibility and qualification results and wrapper,
+restricted runtime and guided setup acceptance are recorded in the validation
+record. Authenticated Google account and Gemini API-key checks remain
+operator-run and pending until all waves are complete.

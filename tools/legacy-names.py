@@ -37,7 +37,7 @@ OLD_NAMES = re.compile('|'.join((
 )))
 # The workspace directory keeps its name, so example paths below it are not product names.
 WORKSPACE_PATH = re.compile(r'[Ww]orkspace[\\/]$')
-SKIPPED_PREFIXES = ('openspec/changes/', 'openspec/workspace-history/')
+SKIPPED_PREFIXES = ('openspec/changes/', 'openspec/workspace-history/', 'docs/validation/')
 SKIPPED_FILES = ('docs/validation.md', 'tools/legacy-names.py', 'tests/test_legacy_names.py')
 PARITY_HEADER = '| Wrapper | Contract adoption |'
 # Deliberate citations: (path, old name, text the line must contain). The same

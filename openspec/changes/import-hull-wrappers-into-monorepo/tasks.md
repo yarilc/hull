@@ -119,7 +119,7 @@ six wrappers only, and change none of them. Put session scratch under
 
 ## 3. Documents and records
 
-- [ ] 3.1 Move each wrapper's own network content into a `## Network profile`
+- [x] 3.1 Move each wrapper's own network content into a `## Network profile`
   section of its product's main guide (design D4). That content is the agent
   sections of its `docs/network-contract.md` and the agent rows that the
   family contract lacks. Point links to the old agent anchors at that section,
@@ -132,7 +132,7 @@ six wrappers only, and change none of them. Put session scratch under
   - `python3 -I tools/assemble.py check` passes;
   - a grep finds no product guide that links a `network-contract.md` anchor
     the family contract lacks.
-- [ ] 3.2 Compact `products/hull-quartz/agent/readme-notes.md` to a README of
+- [x] 3.2 Compact `products/hull-quartz/agent/readme-notes.md` to a README of
   at most 160 lines. Merge the two provider-count paragraphs, and correct the
   base-URL sentence: `audited` and `unrestricted` modes (design D4). Make
   `test_render_preview_against_sibling_wrappers` in `tests/test_render_docs.py`
@@ -140,12 +140,12 @@ six wrappers only, and change none of them. Put session scratch under
   `python3 -B tools/parallel_tests.py test_render_docs test_products`:
   every product's README must have at most 160 lines, and the earlier
   `hull-quartz` failure must be gone.
-- [ ] 3.3 Move the steps of `hull-quartz`'s `CONTRIBUTING.md` "Updating
+- [x] 3.3 Move the steps of `hull-quartz`'s `CONTRIBUTING.md` "Updating
   pinned image inputs" into an "Updating the pinned Pi release" section of
   `products/hull-quartz/docs/providers.md` (design D1). Point the fragment's
   comments at it. Verify with `python3 -I tools/assemble.py check`, and check
   that no product file names `CONTRIBUTING.md` or `SECURITY.md`.
-- [ ] 3.4 Set up the per-product validation records (design D6):
+- [x] 3.4 Set up the per-product validation records (design D6):
   - import each wrapper's `docs/validation.md` unchanged as
     `docs/validation/<name>.md`;
   - add `docs/validation/` to `SKIPPED_PREFIXES` in `tools/legacy-names.py`;
@@ -166,7 +166,7 @@ six wrappers only, and change none of them. Put session scratch under
   `python3 -B tools/parallel_tests.py test_render_docs test_product_packaging test_release_packaging test_legacy_names`,
   `python3 -I tools/legacy-names.py .`, `python3 -I tools/render_docs.py --check`
   and `python3 -I tools/assemble.py check`.
-- [ ] 3.5 Add the Rovo Dev spike as maintainer files at the root (design D7):
+- [x] 3.5 Add the Rovo Dev spike as maintainer files at the root (design D7):
   `tools/spike-rovo-dev.sh`, `tools/spike_rovo_dev.py`,
   `docs/rovo-dev-spike.md` and `tests/test_spike_rovo_dev.py`, unchanged
   except paths that must point into `hull-core`. Verify that:
@@ -176,7 +176,7 @@ six wrappers only, and change none of them. Put session scratch under
   - the `hull-opal` archive of a `--product hull-opal` scratch packaging
     holds no spike file, and its README links the guide at the source
     revision.
-- [ ] 3.6 Update the maintainer documents:
+- [x] 3.6 Update the maintainer documents:
   - `AGENTS.md`: `docs/validation/`, the spike files and `tests/products/`;
   - `docs/propagation.md`, "Updating pinned upstream inputs": the order of
     `products/<name>/` first, then the wrapper copy (design D12), and the

@@ -1,5 +1,5 @@
 # Image inputs are pinned. Update them only through the documented maintenance
-# procedure (docs/validation.md): ACLI_VERSION must equal the version recorded
+# procedure (docs/validation/hull-opal.md): ACLI_VERSION must equal the version recorded
 # in agent/policies/default.json `tested.cli`. The floating `latest` URL is
 # never used here; each architecture has a versioned artifact and digest.
 ARG TARGETARCH

@@ -152,8 +152,8 @@ def _help_provider(profile):
     return '\n'.join(lines) + '\n'
 
 
-def _help_tokens(profile, agent_help):
-    tokens = _tokens(profile, 'help', is_reference=False)
+def _help_tokens(profile, agent_help, product_definition=False, is_reference=False):
+    tokens = _tokens(profile, 'help', is_reference=is_reference, product_definition=product_definition)
     agent_text = agent_help.rstrip('\n')
     tokens.update({
         'DEFAULT_MODE': profile.default_mode,
@@ -164,10 +164,11 @@ def _help_tokens(profile, agent_help):
     return tokens
 
 
-def render_help(help_templates, profile, *, agent_help=''):
+def render_help(help_templates, profile, *, agent_help='', product_definition=False, is_reference=False):
     """Render {template_name: text} -> {relative_output_path: rendered_text} for the help files."""
     check_agent_help(agent_help)
-    tokens = _help_tokens(profile, agent_help)
+    tokens = _help_tokens(profile, agent_help, product_definition=product_definition,
+                          is_reference=is_reference)
     return {help_output_path(name): render_template(name, text, tokens)
             for name, text in sorted(help_templates.items())}
 
@@ -413,11 +414,11 @@ def _windows_forwarded_creds(profile):
     return 'This profile declares no provider credential variables.'
 
 
-def _contracts_footer(is_reference, reference_tag):
+def _contracts_footer(is_reference, reference_tag, validation_record='docs/validation.md'):
     links = [
         '[Setup reference](docs/setup.md)',
         '[Network contract](docs/network-contract.md)',
-        '[Validation record](docs/validation.md)',
+        f'[Validation record]({validation_record})',
     ]
     if is_reference:
         links += [
@@ -430,7 +431,19 @@ def _contracts_footer(is_reference, reference_tag):
     return line
 
 
-def _tokens(profile, template_name, *, notes='', reference_tag=None, is_reference=False):
+def _validation_tokens(profile, template_name, is_reference, product_definition):
+    """Token values for the validation record link and label of a render target."""
+    product_record = product_definition and not is_reference
+    label = f'docs/validation/{profile.name}.md' if product_record else 'docs/validation.md'
+    if template_name in ('README.md.tmpl', 'help'):
+        path = label
+    else:
+        path = f'validation/{profile.name}.md' if product_record else 'validation.md'
+    return {'VALIDATION_RECORD': path, 'VALIDATION_RECORD_LABEL': label}
+
+
+def _tokens(profile, template_name, *, notes='', reference_tag=None, is_reference=False,
+            product_definition=False):
     ps1 = profile.name + '.ps1'
     is_shell = profile.command == 'bash'
     notes_file = SETUP_NOTES_FILE if template_name in PRODUCT_ONLY_TEMPLATES else NOTES_FILE
@@ -441,6 +454,7 @@ def _tokens(profile, template_name, *, notes='', reference_tag=None, is_referenc
         else f'<!-- Generated from hull-core docs/templates/{template_name}. '
              f'Put wrapper-specific notes in {notes_file}. -->'
     )
+    validation = _validation_tokens(profile, template_name, is_reference, product_definition)
     return {
         'GENERATED_NOTICE': notice,
         'NAME': profile.name,
@@ -471,7 +485,9 @@ def _tokens(profile, template_name, *, notes='', reference_tag=None, is_referenc
         'WORKTREE_SHELL_EXAMPLE': _worktree_shell_example(profile),
         'STATE_AND_APPROVAL_DETAILS': _state_and_approval_details(profile),
         'WINDOWS_FORWARDED_CREDS': _windows_forwarded_creds(profile),
-        'CONTRACTS_FOOTER': _contracts_footer(is_reference, reference_tag),
+        'CONTRACTS_FOOTER': _contracts_footer(is_reference, reference_tag, validation['VALIDATION_RECORD']),
+        'VALIDATION_RECORD': validation['VALIDATION_RECORD'],
+        'VALIDATION_RECORD_LABEL': validation['VALIDATION_RECORD_LABEL'],
     }
 
 
@@ -715,7 +731,7 @@ def _setup_tokens(profile, slots, is_reference):
 
 
 def render_all(templates, profile, *, notes='', reference_tag=None, is_reference=False,
-               setup_guide=False, setup_notes=''):
+               setup_guide=False, setup_notes='', product_definition=False):
     """Render {template_name: text} -> {relative_output_path: rendered_text}."""
     if '\r' in notes:
         raise RenderError(f'{NOTES_FILE}: carriage return found; use LF line endings')
@@ -725,7 +741,8 @@ def render_all(templates, profile, *, notes='', reference_tag=None, is_reference
         if template_name in PRODUCT_ONLY_TEMPLATES and not setup_guide:
             continue
         target_rel = output_path(template_name)
-        tokens = _tokens(profile, template_name, notes=notes, reference_tag=reference_tag, is_reference=is_reference)
+        tokens = _tokens(profile, template_name, notes=notes, reference_tag=reference_tag,
+                         is_reference=is_reference, product_definition=product_definition)
         if template_name == 'setup.md.tmpl':
             tokens.update(_setup_tokens(profile, slots, is_reference))
         outputs[target_rel] = render_template(template_name, templates[template_name], tokens)

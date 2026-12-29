@@ -469,11 +469,14 @@ def product_tree(name, root=ROOT):
         except UnicodeDecodeError:
             raise AssembleError(f'product {name!r}: agent/setup-notes.md is not UTF-8') from None
     help_text = sources['agent/help.txt'][1].decode('utf-8', errors='replace')
+    has_record = (root / 'docs/validation' / f'{name}.md').is_file()
     try:
         rendered = render.render_all(
             templates, profile, notes=notes, is_reference=(name == root_name),
-            setup_guide=True, setup_notes=setup_notes)
-        rendered.update(render.render_help(help_templates, profile, agent_help=help_text))
+            setup_guide=True, setup_notes=setup_notes, product_definition=has_record)
+        rendered.update(render.render_help(help_templates, profile, agent_help=help_text,
+                                           product_definition=has_record,
+                                           is_reference=(name == root_name)))
     except render.RenderError as error:
         raise AssembleError(f'product {name!r}: {error}') from None
     _check_guide_links(name, rendered['README.md'], definition['guides'])

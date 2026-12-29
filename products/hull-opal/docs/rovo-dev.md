@@ -84,7 +84,7 @@ same outer restrictions. The operator's `acli rovodev run --help` identifies
 `--disable-permission-checks` as an alias of `--yolo`; see
 [Atlassian's Rovo Dev CLI guide](https://support.atlassian.com/rovo/docs/use-tools-in-rovo-dev-cli/#YOLO-mode).
 Version evidence and credential-free verification are recorded in
-[docs/validation.md](validation.md).
+[docs/validation/hull-opal.md](validation/hull-opal.md).
 
 ## Global skills
 
@@ -104,7 +104,7 @@ Provider mode admits exactly five HTTPS destinations from the shipped
 `api.statsig.com:443`, `mcp.atlassian.com:443` and `acli.atlassian.com:443`.
 The original credential-free
 spike observed only `as.atlassian.com:443`; that one-host result stays as a
-historical observation in [docs/validation.md](validation.md). The next two
+historical observation in [docs/validation/hull-opal.md](validation/hull-opal.md). The next two
 destinations came from the earlier requested policy decision: the workspace copy
 of Atlassian's cloud allowlisting guidance lists both names in broader product
 contexts, while their runtime use by the pinned Rovo Dev CLI remains separately
@@ -115,7 +115,7 @@ for transport; MCP server selection and authorization remain part of the user's
 Rovo Dev configuration and Atlassian account flow. [Atlassian MCP endpoints](https://support.atlassian.com/atlassian-ai-gateway/docs/how-to-upgrade-from-atlassian-mcp-v1-to-atlassian-mcp-v2/) · [Rovo Dev MCP configuration](https://support.atlassian.com/rovo/docs/connect-to-an-mcp-server-in-rovo-dev-cli/)
 
 `acli.atlassian.com` serves the Rovo Dev plugin package. A plugin download spike
-on 2026-12-18, recorded in [docs/validation.md](validation.md), observed the
+on 2026-12-18, recorded in [docs/validation/hull-opal.md](validation/hull-opal.md), observed the
 version check on `api.atlassian.com` naming a package URL on
 `acli.atlassian.com`, an anonymous download with no redirect, and no further
 host. It used a synthetic login, so plugin traffic after a real login remains
@@ -150,7 +150,7 @@ separately authorized operator verification, not part of synthetic tests.
 Synthetic tests use a fake CLI and synthetic values only: they contain no
 authenticated evidence, no account tokens and no Rovo Dev request transcripts.
 A real account login and a minimal request are separately authorized operator
-checks, recorded as follow-up in `docs/validation.md`.
+checks, recorded as follow-up in `docs/validation/hull-opal.md`.
 
 ## Image and updates
 
@@ -158,5 +158,52 @@ The image installs a versioned AMD64 or ARM64 ACLI artifact from
 `acli.atlassian.com` and verifies its recorded SHA-256 before installation. The
 floating `latest` URL is used only by the diagnostic spike, never by the image.
 An update repeats the spike, refreshes the policy's tested version and host
-evidence, and records new checksums. See [docs/validation.md](validation.md)
+evidence, and records new checksums. See [docs/validation/hull-opal.md](validation/hull-opal.md)
 for the maintenance procedure.
+
+## Network profile
+
+A managed launch selects `provider` by default; without a protected
+installation or saved provider settings it stops with `setup required:`
+guidance. The guard replaces the image entrypoint and runs
+`/usr/local/bin/acli`. Restricted sessions have no direct route, external
+resolver, UDP/QUIC, host/LAN/metadata access or proxy administration access;
+every container in every mode drops all capabilities, enables
+no-new-privileges and has verified memory, CPU and process budgets. Every
+session gets a private engine unless `HULL_OPAL_ENGINE=0`; a restricted launch
+that starts one requires qualification with the engine checks and shares the
+session's egress boundary.
+
+### Provider profile
+
+| Profile | Destinations | Credential | Status |
+| --- | --- | --- | --- |
+| `rovodev-account` | `as.atlassian.com:443`, `api.atlassian.com:443`, `api.statsig.com:443`, `mcp.atlassian.com:443`, `acli.atlassian.com:443` | Account data under private `.config/acli` and `.rovodev` | Policy revision `rovodev-2026-12-18-v4`, pinned to ACLI `1.3.43-stable`; real-account verification remains separately authorized operator follow-up |
+
+Provider mode admits only the exact verified Rovo Dev and account destinations
+above. Customer-specific or dynamic destinations have no unrestricted fallback
+and require an explicit policy decision. Optional traffic is denied by policy
+rather than relying on unverified CLI flags. Project ACLs are active in
+`mirror` and `provider` modes and never widen provider CONNECT destinations;
+the trusted egress service records mirror, ACL and CONNECT events in a private
+session traffic log capped at 5 MiB with fixed reason codes and no headers,
+credentials, cookies, query strings or bodies, retaining the 10 most recent
+sessions per project for `--hull-netlog`.
+
+### Intentional differences and port status
+
+The product definition carries the Rovo Dev profile values and hooks: protected
+`rovodev` prefix on `acli`, `HULL_OPAL_YOLO` adding `--yolo` only to bare or
+`run` sessions, no unverified optional-traffic environment overrides,
+`AGENT_CACHE_DIRS=(.local/share/acli:exec)`, the pinned `node:24-bookworm-slim`
+base with versioned AMD64/ARM64 `acli` `1.3.43-stable` tarballs verified by
+SHA-256 over verified HTTPS with the optional `build-ca` secret in a temporary
+bundle, no OpenSpec CLI, and copies of `network/relay.py`, `network/mux.py` and
+`network/revisions.py`.
+
+The contract row was added at `hull-ref-13` with the verified `hull-ref-12`
+shared copy as its starting evidence. The operator's real-account checks passed
+on 2026-12-23 in provider mode on the Mac and on Windows; the validation record
+holds the evidence. Shared suite, wrapper integration, restricted runtime and
+guided setup results are recorded there; authenticated Rovo Dev checks remain
+operator-run follow-up.

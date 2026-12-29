@@ -1,5 +1,5 @@
 # Image inputs are pinned. Update them only through the maintenance procedure in
-# docs/antigravity.md ("Updating pinned image inputs") and record the result in docs/validation.md.
+# docs/antigravity.md ("Updating pinned image inputs") and record the result in docs/validation/hull-cobalt.md.
 
 # Official agy release artifacts and SHA-512 values, as listed on 2026-12-07 by
 # https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_<arch>.json

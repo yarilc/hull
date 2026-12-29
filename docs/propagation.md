@@ -1336,6 +1336,18 @@ assembler composes into the generated root `Containerfile` and each product
 recipe. A node-base pin update edits `Containerfile.base` and then runs
 `python3 -I tools/assemble.py sync-root` before packaging and validation.
 
+Each agent CLI input is owned in `hull-core` by its product definition under
+`products/<name>/`: the image fragment `Containerfile.agent`, `products/<name>/.version`
+or the policy file. While the six wrappers remain in Phase 2, the wrapper
+`Containerfile`, `.version` and policy locations are declared copies in
+`tools/update-inputs.json`. Change the owner in `products/<name>/` first, run
+the product tests, and then copy the new pin to the wrapper checkout that still
+releases; leave either side out of step and `inventory` reports the differing
+copy. The same order applies to other agent changes in Phase 2: land them in
+`products/<name>/` first and then copy them to the wrapper until Phase 3
+retires the wrapper repositories. Record product pin evidence in the product's
+own `docs/validation/<name>.md`; the reference leads with `docs/validation.md`.
+
 A pin changes only to a release that the update admission policy admits at an
 update check (the `upstream-update-admission` spec). Stability and security
 come before novelty. Keeping the current pin is always allowed, except when
@@ -1587,7 +1599,9 @@ the `runtime-image` spec for image pins:
    batch with the versions, digests and results.
 
 A wrapper or a kit applies a pin through its own procedure: its
-"Updating pinned image inputs" section, or the kit release steps above.
+"Updating pinned image inputs" section, or the kit release steps above. In
+Phase 2 an agent product applies its pin through the matching
+`products/<name>/` owner first and the wrapper copy second, as above.
 
 ### Running a check
 

@@ -2,9 +2,8 @@
 
 Pi has no tool-approval layer; the container is the only boundary around its
 tools. `HULL_QUARTZ_YOLO` is accepted for compatibility and has no effect.
-Project trust controls whether Pi loads project resources: use `--approve` for
-one run or `/trust` in Pi to save the decision. The runtime image provides
-`fd` from Debian `fd-find`, so Pi needs no download in restricted sessions.
+Project trust controls whether Pi loads project resources: `--approve` for one
+run or `/trust` saves the decision. The image provides `fd` from `fd-find`.
 
 Provider, audited and unrestricted sessions can forward one provider's API-key
 variables by name with `HULL_QUARTZ_PROVIDER` (default `none`;
@@ -21,17 +20,16 @@ also store credentials for any supported provider with `/login` inside Pi
 variables in `HULL_QUARTZ_ENV_VARS`.
 
 Restricted sessions deny named Unix sockets, host services and hosts outside
-the approved routes. An extension, a tool or a runtime package install that
-needs one of them fails while the session and its restrictions stay unchanged.
-Mirror and provider sessions read packages only through approved dependency
-mirrors; extensions that need other endpoints are installed in an unrestricted
-session. `docs/validation.md` records the checked cases.
+the approved routes; an extension, tool or runtime package install needing one
+fails while the session and its restrictions stay unchanged. Mirror and
+provider sessions read packages only through approved dependency mirrors;
+extensions needing other endpoints install in an unrestricted session.
+`docs/validation/hull-quartz.md` records the checked cases.
 
 On Linux, Pi reads `~/.pi` in shared mode. On desktop Podman Machines the
-shared default is `hull-quartz/config` under the verified host sandbox root.
-Isolated mode uses `hull-quartz/state` on desktop. Set
-`HULL_QUARTZ_CONFIG_DIR` to an eligible absolute configuration path in shared
-mode.
+shared default is `hull-quartz/config` under the verified host sandbox root;
+isolated mode uses `hull-quartz/state`. Set `HULL_QUARTZ_CONFIG_DIR` to an
+eligible absolute configuration path in shared mode.
 
 Global skills are not mounted by default. Exact `HULL_QUARTZ_AGENTS_DIR=1`
 mounts `~/.agents`, or `shared/.agents` under the host sandbox root on
