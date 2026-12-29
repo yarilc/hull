@@ -1,5 +1,40 @@
 # Validation record
 
+## Publication and live audited sync for hull-ref-25 (2026-12-29)
+
+**Published `hull-ref-25` and adoptions.** The annotated tag `hull-ref-25`
+(`dbf983030a674f352f3ad0494c7665b16f95ae97`, peeling to
+`152418450a3c8af3b94f1a6f7b5524f2413b5fb4`) matches `origin` via `git
+ls-remote`, and all seven `Merge adopt-hull-ref-25` `main` commits are published
+on `origin`; every hosted `ci.yml` run completed `success` on attempt 1 (7/7):
+
+| Repository | Published `main` | Hosted CI run (`ci.yml`) | Outcome |
+| --- | --- | --- | --- |
+| `hull-core` | `651cc00a` | `52516219063` | `completed / success`, attempt 1 |
+| `hull-amber` | `543db973` | `52516234014` | `completed / success`, attempt 1 |
+| `hull-cobalt` | `fe3ee22f` | `52516252855` | `completed / success`, attempt 1 |
+| `hull-jade` | `3b7381e8` | `52516273276` | `completed / success`, attempt 1 |
+| `hull-opal` | `5c754b11` | `52516289664` | `completed / success`, attempt 1 |
+| `hull-quartz` | `cc2a2019` | `52516309934` | `completed / success`, attempt 1 |
+| `hull-slate` | `e21aae6d` | `52516327134` | `completed / success`, attempt 1 |
+
+The earlier `hull-core` `083800ab` (`Merge support-large-mirror-indexes`,
+`083800ab13819afc585365959d0d7a21f714f418`) passed hosted CI run `52378687470`
+(`completed / success`, attempt 1). The published refs and runs were confirmed
+independently over HTTPS through the audited proxy with `git ls-remote` and the
+public GitHub Actions API.
+
+### Live `--hull-setup` refresh and `audited` mode operation
+
+The operator refreshed installations via `--hull-setup`, rebuilding the egress
+proxy and session engine images and requalifying under
+`local-enforcement-v3`, and restarted the active five-role `bbrelay` group in
+`audited` mode (`HTTPS_PROXY=http://127.0.0.1:18080`) with real authentication
+across the refreshed wrappers (`antigravity-cli`, `claude-code`, `opencode`
+and `codex`). Live public HTTPS `:443` GitHub API and `git ls-remote` requests
+flowed through the audited proxy during this record sync itself. No containers
+were needed for this documentation-only sync.
+
 ## Adoption of `hull-ref-25` and parity sync (2026-12-29)
 
 **Maintenance update.** Branch `adopt-hull-ref-25` in `hull-core` from `main`
