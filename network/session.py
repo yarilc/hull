@@ -362,6 +362,8 @@ def start(args):
             with (session / 'mirror.json').open('x') as handle:
                 json.dump({'schema': 1, 'profiles': profiles}, handle)
     snapshot = ['--session', session]
+    if (session / 'local.json').is_file():
+        snapshot += ['--local-config', session / 'local.json']
     if (session / 'mirror.json').is_file():
         snapshot += ['--mirror-config', session / 'mirror.json']
         if (session / 'acl.json').is_file():

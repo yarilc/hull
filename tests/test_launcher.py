@@ -168,32 +168,41 @@ def synthetic_install(base, root, wrapper_name):
     shutil.copyfile(root / 'network/platform_check.py', install / 'network/platform_check.py')
     for name in ('network/session.py', 'network/agent_profile.py', 'network/agent_budgets.py', 'network/policy.py',
                  'network/revisions.py', 'network/mirror_policy.py', 'network/mirror.py', 'network/mirror_cache.py',
-                 'network/mirror_settings.py', 'network/mirror_metadata.py', 'agent/profile.json', 'setup/common.py',
-                 'setup/toolchains.py', 'setup/mirrors.py', 'setup/acl.py', 'setup/netlog.py', 'setup/cache.py',
-                 'setup/engine.py',
+                 'network/mirror_settings.py', 'network/mirror_metadata.py', 'network/local_endpoints.py',
+                 'agent/profile.json', 'setup/common.py',
+                 'setup/toolchains.py', 'setup/mirrors.py', 'setup/acl.py', 'setup/local.py', 'setup/netlog.py',
+                 'setup/cache.py', 'setup/engine.py',
                  'Containerfile', '.containerignore', 'VERSION', 'network/relay.py', 'network/mux.py',
                  'network/resolv.conf', 'network/hull-fetch', 'launcher/core.sh', 'agent/launcher.sh'):
         (install / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(root / name, install / name)
     shutil.copytree(root / 'help', install / 'help')
     (install / 'network/qualify.py').write_text('# Synthetic argument fixture only.\n')
-    (install / 'network/control.py').write_text('''import pathlib,socket,sys
+    (install / 'network/control.py').write_text('''import hashlib,pathlib,socket,sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from revisions import GUARD_FILTERS, MUX_PROTOCOL, TLS_ENFORCEMENT
+import local_endpoints
+from policy import canonical
 args=sys.argv[1:]
 import json,os
 with open(os.environ['FAKE_LOG']+'.control','a') as log: log.write(json.dumps(args)+'\\n')
 if args[0]=='snapshot':
  p=pathlib.Path(args[args.index('--session')+1]); (p/'transport').mkdir()
  (p/'config').mkdir(); (p/'logs').mkdir()
+ identity='fixture-policy'
+ if '--local-config' in args:
+  lp=pathlib.Path(args[args.index('--local-config')+1])
+  content=canonical(local_endpoints.snapshot(local_endpoints.decode(lp.read_bytes(), local_endpoints.MAX_SNAPSHOT)))
+  (p/'config/local.json').write_bytes(content)
+  identity+=' local='+hashlib.sha256(content).hexdigest()
  fd=os.open(p/'transport',os.O_RDONLY|os.O_DIRECTORY)
  try:
   with socket.socket(socket.AF_UNIX) as s: s.bind(f'/proc/self/fd/{fd}/proxy.sock')
  finally:
   os.close(fd)
- (p/'transport/ready').write_text('fixture-policy guard='+ '@DIGEST@' +f' mux={MUX_PROTOCOL} tls=' + TLS_ENFORCEMENT +
+ (p/'transport/ready').write_text(identity+' guard='+ '@DIGEST@' +f' mux={MUX_PROTOCOL} tls=' + TLS_ENFORCEMENT +
                                   ' filter='+GUARD_FILTERS[os.uname().machine]+'\\n')
- print('fixture-policy')
+ print(identity)
 elif args[0]=='qualification-input':
  print('e'*32+' 0')
 '''.replace('@DIGEST@', digest))
@@ -554,7 +563,7 @@ class LauncherArgumentTests(LauncherCase):
         self.assertIn('help file missing', result.stderr)
 
     def test_management_command_help_needs_no_python_engine_or_state(self):
-        for topic in ('toolchain', 'mirror', 'acl', 'netlog', 'cache'):
+        for topic in ('toolchain', 'mirror', 'acl', 'local', 'netlog', 'cache'):
             expected = (ROOT / f'help/{topic}.txt').read_text(encoding='ascii')
             for form in ('help', '--help'):
                 for env in ({}, {'FIXTURE_SHELL_PODMAN': '1'}):
@@ -569,6 +578,7 @@ class LauncherArgumentTests(LauncherCase):
     def test_help_forms_with_other_arguments_reach_the_module(self):
         self.wrapper = synthetic_install(self.base, ROOT, 'fixture-shell.sh')
         for args, usage in ((('--hull-acl', 'help', 'list'), 'usage: --hull-acl'),
+                            (('--hull-local', 'help', 'list'), 'usage: --hull-local'),
                             (('--hull-mirror', 'help', 'npm'), 'usage: --hull-mirror'),
                             (('--hull-toolchain', 'help', 'list'), 'usage: --hull-toolchain'),
                             (('--hull-netlog', 'help', 'extra'), 'usage: --hull-netlog'),
@@ -2263,6 +2273,41 @@ class LauncherMountImageTests(LauncherCase):
                      'can receive session data'):
             self.assertIn(text, result.stdout.replace('\n                 ', ' '))
 
+    def test_local_command_dispatch(self):
+        self.wrapper = synthetic_install(self.base, ROOT, 'fixture-shell.sh')
+        result = self.run_wrapper('--hull-local', 'add', 'http://192.168.1.50:11434')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('http://192.168.1.50:11434', result.stdout)
+        self.assertIn('unencrypted and is not inspected beyond its request head', result.stdout)
+        result = self.run_wrapper('--hull-local', 'add', 'https://host.containers.internal:8443')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('TRUST_HOST_CA', result.stdout)
+        result = self.run_wrapper('--hull-local', 'list')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('http://192.168.1.50:11434', result.stdout)
+        self.assertIn('https://host.containers.internal:8443', result.stdout)
+        for args, message in ((('--hull-shell', '--hull-local', 'list'), '--hull-local must be the first argument'),
+                              (('-c', 'true', '--hull-local'), '--hull-local must be the first argument'),
+                              (('--hull-local', 'snapshot', '--writable', '/'), 'use --hull-local add, list, remove, or help'),
+                              (('--hull-local', 'count', '--writable', '/'), 'use --hull-local add, list, remove, or help'),
+                              (('--hull-local', 'add', 'http://127.0.0.1:11434'), 'loopback'),
+                              (('--hull-local', 'add', 'http://192.168.1.50'), 'explicit port'),
+                              (('--hull-local', 'add'), 'usage: --hull-local'),
+                              (('--hull-local',), 'usage: --hull-local')):
+            with self.subTest(args=args):
+                result = self.run_wrapper(*args)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+        self.assertEqual(self.calls(), [])
+        result = self.run_wrapper('--hull-help')
+        self.assertIn('--hull-local      manage global local or LAN HTTP and HTTPS endpoints', result.stdout)
+        self.assertIn('details: --hull-local help', result.stdout)
+        result = self.run_wrapper('--hull-local', 'help')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for text in ('add <http|https>://<host>:<port>', 'remove <id>', 'TRUST_HOST_CA',
+                     'two-way channel to everything', 'unencrypted and is not inspected'):
+            self.assertIn(text, result.stdout)
+
     def test_unsafe_toolchain_library_stops_before_engine_operations(self):
         self.library.mkdir(parents=True, mode=0o700)
         os.chmod(self.library, 0o755)
@@ -2545,6 +2590,7 @@ save(root / 'setup.json', value)
             (managed, ['--hull-setup'], {}, 1, None),
             (managed, ['--hull-mirror', 'unknown'], {}, 1, None),
             (managed, ['--hull-acl', 'unknown'], {}, 1, None),
+            (managed, ['--hull-local', 'unknown'], {}, 1, None),
             (managed, ['--hull-qualify'], {}, 0, "qualify stdin: 'application input'"),
         )
         for invocation, args, extra, status, expected in cases:
@@ -2659,6 +2705,82 @@ subprocess.run([{str(self.wrapper)!r}, '--hull-acl', 'add', 'https://docs.test/v
         self.assertFalse(any(call[0] == 'create' and any('.egress=' in arg for arg in call) for call in self.calls()))
         result = self.run_wrapper('-c', 'true', **(values | {'FIXTURE_SHELL_NETWORK': 'unrestricted'}))
         self.assertNotIn('project ACL', result.stderr)
+
+    def test_local_endpoints_are_snapshotted_announced_and_bound(self):
+        values = self.mirror_values()
+        result = self.run_wrapper('-c', 'true', **values)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('fixture-shell: local endpoints: none', result.stderr)
+        self.assertIn('--hull-local add <http|https>://<host>:<port>', result.stderr)
+        self.assertEqual(self.run_wrapper('--hull-local', 'add', 'http://192.168.1.50:11434').returncode, 0)
+        self.assertEqual(self.run_wrapper('--hull-local', 'add', 'https://llm.lan:8443').returncode, 0)
+        self.log.unlink(missing_ok=True)
+        Path(str(self.log) + '.control').unlink(missing_ok=True)
+        during = self.base / 'during-local.json'
+        hook = self.base / 'local-hook.py'
+        hook.write_text(f'''import json, pathlib, shutil
+lines = pathlib.Path({str(self.log) + '.control'!r}).read_text().splitlines()
+control = [json.loads(line) for line in lines if '--local-config' in line][-1]
+shutil.copyfile(control[control.index('--local-config') + 1], {str(during)!r})
+''')
+        result = self.run_wrapper('-c', 'true', FAKE_START_HOOK=str(hook), **values)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('fixture-shell: local endpoints (2):', result.stderr)
+        self.assertIn('http://192.168.1.50:11434', result.stderr)
+        self.assertIn('unencrypted and is not inspected beyond its request head', result.stderr)
+        self.assertIn('https://llm.lan:8443', result.stderr)
+        self.assertIn('private or self-signed HTTPS certificate must be trusted through TRUST_HOST_CA', result.stderr)
+        controls = [json.loads(line) for line in Path(str(self.log) + '.control').read_text().splitlines()]
+        control = next(call for call in controls if call[0] == 'snapshot')
+        session = Path(control[control.index('--session') + 1])
+        local = session / 'local.json'
+        self.assertEqual(control[control.index('--local-config') + 1], str(local))
+        snapshot = json.loads(during.read_text())
+        self.assertEqual([entry['url'] for entry in snapshot['endpoints']],
+                         ['http://192.168.1.50:11434', 'https://llm.lan:8443'])
+        canonical = ('{"endpoints":[{"id":"%s","url":"http://192.168.1.50:11434"},'
+                     '{"id":"%s","url":"https://llm.lan:8443"}],"schema":1}\n' % (
+                         snapshot['endpoints'][0]['id'], snapshot['endpoints'][1]['id'])).encode()
+        self.assertEqual(during.read_bytes(), canonical)
+        digest = hashlib.sha256(canonical).hexdigest()
+        self.assertIn(' local=' + digest, result.stderr)
+
+    def test_offline_launch_reports_inactive_local_endpoints(self):
+        values = self.restricted_fixture()
+        self.assertEqual(self.run_wrapper('--hull-local', 'add', 'http://192.168.1.50:11434').returncode, 0)
+        self.assertEqual(self.run_wrapper('--hull-local', 'add', 'https://llm.lan:8443').returncode, 0)
+        result = self.run_wrapper('-c', 'true', **values)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr.count('local endpoint'), 1)
+        self.assertIn('fixture-shell: notice: 2 local endpoints are inactive in offline mode; '
+                      'set FIXTURE_SHELL_NETWORK=mirror or provider to enable them', result.stderr)
+        self.assertNotIn('local endpoints (', result.stderr)
+
+    def test_unrestricted_launch_reads_no_local_endpoints(self):
+        values = self.restricted_fixture()
+        store = Path(self.env['HOME']) / '.local/share/hull-local'
+        store.mkdir(parents=True, mode=0o700)
+        (store / 'endpoints.json').write_text('not json')
+        (store / 'endpoints.json').chmod(0o644)
+        result = self.run_wrapper('-c', 'true', **(values | {'FIXTURE_SHELL_NETWORK': 'unrestricted'}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('local endpoint', result.stderr)
+        self.assertFalse((store / 'endpoints.json').read_text() == 'changed')
+
+    def test_unsafe_local_store_stops_an_egress_launch_before_the_agent(self):
+        values = self.mirror_values()
+        store = Path(self.env['HOME']) / '.local/share/hull-local'
+        store.mkdir(parents=True, mode=0o700)
+        stored = store / 'endpoints.json'
+        stored.write_text('{"schema":1,"endpoints":[]}')
+        stored.chmod(0o644)
+        result = self.run_wrapper('-c', 'true', **values)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('group/other access', result.stderr)
+        self.assertIn(str(stored), result.stderr)
+        self.assertEqual(stored.stat().st_mode & 0o777, 0o644)
+        self.assertFalse([call for call in self.calls() if call[0] == 'create'])
+        self.assertEqual((self.base / 'egress').is_dir(), True)
 
     def test_hardening_and_budgets_in_every_mode(self):
         values = self.restricted_fixture()
@@ -4953,9 +5075,14 @@ class AgentProfileSettingsTests(unittest.TestCase):
                                 FIXTURE_AGENT_NETWORK_RUNTIME_DIR=str(runtime), FIXTURE_AGENT_EGRESS_IMAGE='sha256:' + 'e' * 64,
                                 FIXTURE_API_KEY='key', FIXTURE_AGENT_ENV_VARS='FIXTURE_API_KEY OTHER_KEY',
                                 FAKE_NETWORK='1', FAKE_INFO='true linux true', CONTAINER_HOST='unix:///run/service.sock')
+        added = self.run_agent('--hull-local', 'add', 'http://192.168.1.50:11434')
+        self.assertEqual(added.returncode, 0, added.stderr)
         result = self.run_agent('--first', **launch)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('mirror profile=local revision=1 ', result.stderr)
+        self.assertIn('local endpoints (1):', result.stderr)
+        self.assertIn('http://192.168.1.50:11434', result.stderr)
+        self.assertIn(' local=', result.stderr)
         calls = [json.loads(line) for line in self.engine_calls()]
         agent = next(c for c in calls if c[0] == 'create' and not any('.egress=' in a for a in c))
         env = self.environment_of(agent)

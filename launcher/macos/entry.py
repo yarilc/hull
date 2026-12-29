@@ -367,7 +367,8 @@ def prompt_yes(question, default=False):
 
 
 HELP_TOPICS = {'--hull-toolchain': 'toolchain', '--hull-mirror': 'mirror',
-               '--hull-acl': 'acl', '--hull-netlog': 'netlog', '--hull-cache': 'cache'}
+               '--hull-acl': 'acl', '--hull-local': 'local', '--hull-netlog': 'netlog',
+               '--hull-cache': 'cache'}
 
 
 def help_text(root, topic):

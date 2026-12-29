@@ -169,6 +169,55 @@ class ClientHelloTests(unittest.TestCase):
         parser = self.accept(records(hello) + records(message(sni(b'other.test'))))
         self.assertEqual(bytes(parser.original()), records(hello))
 
+    def test_absent_sni_for_ip_literal_endpoints(self):
+        # IP-literal endpoints require a ClientHello without a server_name extension.
+        for wire in (records(message(extensions=b'')),
+                     records(message(extensions=extension(43, vector(b'\x03\x03', 1)))),
+                     records(message(extensions=b''), 1)):
+            parser = tls.ClientHello(None)
+            self.assertTrue(parser.feed(wire))
+            parser.finish()
+            self.assertEqual(bytes(parser.original()), wire)
+        retry = tls.ClientHello(None, retry=True)
+        wire = CCS + records(message(extensions=b''))
+        self.assertTrue(retry.feed(wire))
+        retry.finish()
+        self.assertEqual(bytes(retry.original()), wire)
+        for version in (ssl.TLSVersion.TLSv1_2, ssl.TLSVersion.TLSv1_3):
+            context = ssl.create_default_context()
+            context.minimum_version = context.maximum_version = version
+            incoming, outgoing = ssl.MemoryBIO(), ssl.MemoryBIO()
+            client = context.wrap_bio(incoming, outgoing, server_side=False, server_hostname=None)
+            try:
+                client.do_handshake()
+            except ssl.SSLWantReadError:
+                pass
+            wire = outgoing.read()
+            parser = tls.ClientHello(None)
+            self.assertTrue(parser.feed(wire))
+            parser.finish()
+
+    def test_absent_sni_rejects_names_ech_and_plaintext(self):
+        cases = (
+            (records(message(sni(b'example.test'))), None, 'tls-identity'),
+            (records(message(sni(b'192.168.1.60'))), None, 'tls-identity'),
+            (records(message(sni() + extension(0xfe0d, b''))), None, 'tls-ech'),
+            (records(message(sni() + extension(0xfe0d, b'grease'))), None, 'tls-ech'),
+            (records(message(extensions=extension(0xfe0d, b''))), None, 'tls-ech'),
+            (records(message(extensions=extension(0xffce, b''))), None, 'tls-ech'),
+            (b'GET / HTTP/1.1\r\n\r\n', None, 'tls-malformed'),
+            (records(message(version=b'\x03\x02', extensions=b'')), None, 'tls-unsupported'),
+            (CCS + records(message(extensions=b'')), None, 'tls-malformed'),
+            (CCS + records(message(sni(b'example.test'))), True, 'tls-identity'),
+        )
+        for wire, retry, reason in cases:
+            with self.subTest(reason=reason, size=len(wire)):
+                parser = tls.ClientHello(None, retry=bool(retry))
+                with self.assertRaises(tls.TLSRejected) as caught:
+                    if not parser.feed(wire):
+                        parser.finish()
+                self.assertEqual(str(caught.exception), reason)
+
     def test_retry_mode_prefixes(self):
         hello = records(message())
         for prefix in (b'', CCS, EARLY, CCS + EARLY, EARLY + CCS + EARLY, record(23, b'x' * tls.MAX_CIPHERTEXT)):

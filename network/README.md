@@ -335,13 +335,16 @@ Node/Python subprocesses, the agent's `--version` and the sole provider preconne
 These are component results, not complete IP/IPC/lifecycle or authenticated agent
 acceptance. See docs/validation.md and tasks 1.6–1.8 and 4–7.
 
-## Multiplex data protocol v2
+## Multiplex data protocol v3
 
 The only outside channel is the bootstrap's connected AF_UNIX stream FD 3. Both
-peers send and verify `HULL-EGRESS\x00\x02` within 10 seconds. This is an
+peers send and verify `HULL-EGRESS\x00\x03` within 10 seconds. This is an
 identity/version check inside the operator-protected session transport, not a
-replacement for launcher policy/session readiness verification. A proxy accepts
-one channel for its lifetime. Lost channels require a new session.
+replacement for launcher policy/session readiness verification. `MUX_PROTOCOL`
+in `network/revisions.py` is 3; the compiled guard's `--version` reports the
+recorded transport revision `GUARD_MUX` 2 because the guard passes descriptor 3
+opaquely and does not parse frames. `tests/test_guard.py` pins both values. A
+proxy accepts one channel for its lifetime. Lost channels require a new session.
 
 Each frame is a network-byte-order unsigned byte type, unsigned 32-bit stream ID,
 unsigned 32-bit payload length, then exactly that many bytes (`!BII`). IDs start
@@ -354,12 +357,13 @@ unsafe/mixed addresses, and connects numerically without a second lookup.
 | --- | --- | --- |
 | OPEN | 1 | 1–8192 bytes of exact ASCII authority; one upstream per stream |
 | OPEN_OK | 2 | Empty; proxy authorization/connect completed |
-| OPEN_ERR | 3 | Only `denied` or `unavailable`; no raw request data |
+| OPEN_ERR | 3 | Only `denied`, `unavailable` or `invalid`; no raw request data |
 | DATA | 4 | 1–16384 bytes; established stream, before remote HALF_CLOSE |
 | HALF_CLOSE | 5 | Empty; EOF in one direction, exactly once |
 | CLOSE | 6 | Empty; cancel/complete stream, peer acknowledges with CLOSE |
 | WINDOW_UPDATE | 7 | Unsigned 32-bit nonzero consumed-byte credit |
 | MIRROR_OPEN | 8 | 1–8192 byte HTTP request header for an independently authorized dependency read |
+| HTTP_OPEN | 9 | 1–8192 byte HTTP/1.1 request head for a declared local endpoint; validated by the proxy; counted in the 64-stream limit |
 
 At most 64 streams are active, including up to 48 mirror streams. Each direction begins with 256 KiB of credit per
 stream; returned credit cannot exceed that window. Received bytes cannot exceed
@@ -411,8 +415,12 @@ retired ID. Closing one stream must preserve others and more than 64 sequential
 requests must work. Socket replacement, handshake failure and proxy/channel death
 never enable a reconnect or unconfined broker.
 
-The relay exposes HTTP CONNECT only on agent loopback. The proxy's Unix frontend
-accepts only multiplex data frames. Neither exposes policy-changing operations,
+The session readiness line carries the policy identity, the guard digest,
+`mux=3`, `tls=`, `filter=` and, when local endpoints are in the protected
+manifest, `local=<sha256 of the canonical snapshot>`.
+
+The relay exposes HTTP CONNECT and plain-HTTP forward requests on agent loopback.
+The proxy's Unix frontend accepts only multiplex data frames. Neither exposes policy-changing operations,
 administration or descriptor transfer. Error logs use bounded normalized
 host/port/session/reason fields; framing errors never log raw payloads. Log
 retention remains capped at 1 MiB. TLS stays end-to-end with certificate validation;

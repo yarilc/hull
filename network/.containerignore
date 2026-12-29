@@ -6,6 +6,7 @@
 !mux.py
 !mirror.py
 !mirror_policy.py
+!local_endpoints.py
 !mirror_cache.py
 !mirror_metadata.py
 !tls_client_hello.py

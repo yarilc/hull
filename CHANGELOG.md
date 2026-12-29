@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Local egress endpoints (`--hull-local`).** Operator-declared exact
+  `http://` or `https://` host or LAN services, managed globally on the host
+  (`--hull-local add|list|remove|help`; the store is
+  `${XDG_DATA_HOME:-~/.local/share}/hull-local/` on native Linux and
+  `shared/local/` under `~/.config/hull/` on Podman Machine hosts). Endpoints
+  are active in `mirror` and `provider` sessions, snapshotted per launch and
+  bound as `local=<sha256>`; `offline` names them as inactive and `unrestricted`
+  reads none. Plain HTTP is admitted only to declared `http://` endpoints,
+  validated by the trusted proxy (8 KiB head, strict framing, stripped proxy and
+  connection fields, streamed request and SSE/chunked response bodies, 32 KiB
+  response-head limit) and recorded as `http` records with the endpoint ID and
+  an empty path. Declared `https://` endpoints use CONNECT with end-to-end TLS,
+  SNI binding for names and no-SNI ClientHello binding for IP literals;
+  `TRUST_HOST_CA` is the only way to trust private certificates. Only the local
+  address class is admitted; loopback, metadata and public addresses stay
+  refused. `--hull-netlog --denied` explains plain-HTTP and local-endpoint
+  denials. The risk disclosure appears on `add`, `list` and every session
+  banner. See `docs/mirrors.md` and `docs/network-contract.md`.
 - **Tunnel grants.** `--hull-acl add --tunnel <host>` stores a project grant
   that lets mirror and provider sessions open CONNECT tunnels to one DNS host
   on port 443. Each project can hold up to 64 read ACLs and up to 64 tunnel
@@ -33,6 +51,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Local endpoints require maintenance.** Rerun `--hull-setup` and rebuild
+  the egress proxy image so its protected code includes
+  `network/local_endpoints.py`, then requalify installations: the
+  qualification revision is `local-enforcement-v3` with the new
+  `http-forward-denied` check, and the multiplex protocol is revision 3
+  (`HTTP_OPEN`, while the unchanged guard reports `GUARD_MUX = 2`).
 - **ARM64 nested systemd check.** The setup guide uses the runtime test's
   ARM64 Rocky Linux fixture by default.
 - **Session engine CPU budget.** The private engine gets the same CPU limit

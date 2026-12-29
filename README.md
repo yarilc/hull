@@ -72,14 +72,14 @@ hull-core
 | Work inside a Git worktree (mounts parent directory) | `hull-core --hull-git-worktree` |
 | Add or list host toolchains | `hull-core --hull-toolchain add <recipe.json>` / `list` |
 | Add or list dependency mirror profiles | `hull-core --hull-mirror add <profile.json>` / `list` |
-| Grant this project read-only web access or a tunnel grant | `hull-core --hull-acl add <rule>` / `add --tunnel <host>` / `list` / `remove <id>` |
+| Grant this project read-only web access, a tunnel grant or a local endpoint | `hull-core --hull-acl add <rule>` / `add --tunnel <host>` / `list` / `remove <id>`; `hull-core --hull-local add <http\|https>://<host>:<port>` / `list` / `remove <id>` |
 | Show the session traffic log | `hull-core --hull-netlog [--follow \| --denied] [--session <n>] [--json]` |
 | Inspect or prune guest cache and scratch | `hull-core --hull-cache list` / `prune <targets...>` |
 | Run basic setup or refresh after an update | `hull-core --hull-setup` (Windows: `.\hull-core.ps1 --hull-install`) |
 | Choose networking, paths and other setup options | `hull-core --hull-advanced-setup` |
 | Show the installed product version | `hull-core --hull-version` |
 | Show all options and environment variables | `hull-core --hull-help` |
-| Show the subcommands of a management command | `hull-core --hull-toolchain help` (also `--hull-mirror`, `--hull-acl`, `--hull-netlog`, `--hull-cache`) |
+| Show the subcommands of a management command | `hull-core --hull-toolchain help` (also `--hull-mirror`, `--hull-acl`, `--hull-local`, `--hull-netlog`, `--hull-cache`) |
 
 The runtime image no longer includes the OpenSpec CLI, and sessions no longer share the host's `~/.config/openspec`. To keep using OpenSpec, add the OpenSpec toolchain from the [`openspec-toolchain`](docs/toolchains.md#standalone-toolchain-repositories) kit; its configuration then persists as [toolchain state](docs/toolchains.md#toolchain-state). Copy an existing configuration by hand if you want it, into `<area>/openspec/.config/openspec/` as described by the host layout in [toolchain state](docs/toolchains.md#toolchain-state): for example `~/.config/hull-toolchain-state/openspec/.config/openspec/` on native Linux, below `${HOME}/.config/hull/shared/.config/hull-toolchain-state` on macOS and Windows Podman Machine hosts.
 
@@ -91,7 +91,7 @@ The runtime image no longer includes the OpenSpec CLI, and sessions no longer sh
 | `mirror` | Restricted read-only access to operator-approved dependency mirrors ([docs/mirrors.md](docs/mirrors.md)) |
 | `unrestricted` | Explicit ordinary runtime networking (same capability drop and resource budgets) |
 
-Sessions are **offline by default** and never fall back to `unrestricted` automatically. `provider` mode is not offered because this reference shell declares no authentication method. Each agent wrapper lists its own approved provider hosts.
+Sessions are **offline by default** and never fall back to `unrestricted` automatically. `provider` mode is not offered because this reference shell declares no authentication method. Each agent wrapper lists its own approved provider hosts. Local endpoints: `hull-core --hull-local add <http|https>://<host>:<port>` (also `list`, `remove <id>`, `help`) declares exact services in the local class only (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `169.254.0.0/16`, `fc00::/7`; never cloud metadata, loopback or public addresses) for `mirror` and `provider` modes, stored in `${XDG_DATA_HOME:-~/.local/share}/hull-local/` on Linux or `shared/local/` under `~/.config/hull/` on Podman Machine hosts. Bind services to the host gateway address the backend reaches (`host.containers.internal`: `169.254.1.2` pasta, `10.0.2.2` slirp4netns, `192.168.127.254` gvproxy), trust private CAs only through `HULL_CORE_TRUST_HOST_CA`, and stream long responses (SSE or chunked; idle exchanges close after 300 seconds). Plain HTTP is unencrypted and inspected only at its request head; an endpoint is a two-way channel to everything that host and port serves. See [docs/mirrors.md](docs/mirrors.md#local-endpoints-mirror--provider-modes).
 
 ## Reference Role
 
@@ -105,7 +105,7 @@ This repository is the single source of truth for the shared sandbox components 
 | [macOS (Apple Silicon)](docs/macos.md) | Homebrew Podman, dedicated `hull` machine & auto start/stop, managed Mac command, verification |
 | [Windows (PowerShell)](docs/windows.md) | Dedicated `hull` WSL machine & auto start/stop, `--hull-install` / uninstall, Host CA, toolchains, limits |
 | [Toolchains & Container Tests](docs/toolchains.md) | Shared `/toolchains` library, the 11 standalone toolchain kits (OpenSpec included), custom recipes and `check`, persistent toolchain state, session container engine & nested systemd |
-| [Dependency Mirrors & Host CA](docs/mirrors.md) | `--hull-mirror` profiles, `.hull-mirrors.json`, LAN/public registries, project ACLs and tunnel grants (`--hull-acl`, `hull-fetch`), traffic log and denied destinations (`--hull-netlog`), corporate TLS proxy CA trust |
+| [Dependency Mirrors & Host CA](docs/mirrors.md) | `--hull-mirror` profiles, `.hull-mirrors.json`, LAN/public registries, project ACLs and tunnel grants (`--hull-acl`, `hull-fetch`), local endpoints (`--hull-local`), traffic log and denied destinations (`--hull-netlog`), corporate TLS proxy CA trust |
 | [Security, Mounts & Budgets](docs/security.md) | Workspace & Git worktree mounts, shared vs isolated state, capability drop, memory/CPU/process budgets, SELinux/AppArmor |
 
 **Contracts & maintainers:** [Setup reference](docs/setup.md) · [Network contract](docs/network-contract.md) · [Validation record](docs/validation.md) · [Launcher contract](docs/launcher-contract.md) · [Propagation guide](docs/propagation.md)

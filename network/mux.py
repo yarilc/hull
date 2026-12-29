@@ -6,7 +6,7 @@ from revisions import MUX_PROTOCOL
 
 MAGIC = b'HULL-EGRESS\x00' + bytes((MUX_PROTOCOL,))
 HEADER = struct.Struct('!BII')
-OPEN, OPEN_OK, OPEN_ERR, DATA, HALF_CLOSE, CLOSE, WINDOW_UPDATE, MIRROR_OPEN = range(1, 9)
+OPEN, OPEN_OK, OPEN_ERR, DATA, HALF_CLOSE, CLOSE, WINDOW_UPDATE, MIRROR_OPEN, HTTP_OPEN = range(1, 10)
 MAX_STREAMS = 64
 MAX_MIRROR_STREAMS = 48
 MAX_DATA = 16 * 1024
@@ -19,9 +19,72 @@ FRAME_TIMEOUT = 10
 CLOSE_TIMEOUT = 10
 
 
-async def bounded(awaitable, timeout):
-    async with asyncio.timeout(timeout):
-        return await awaitable
+async def _wait_bounded(awaitable, deadline):
+    """Python 3.9 fallback: bound one awaitable without cancelling the caller.
+
+    The awaitable runs as its own task beside a loop timer, so the deadline
+    cancels only that task. An external cancellation of the caller still
+    surfaces unchanged: ``gather(..., return_exceptions=True)`` consumes the
+    task's own ``CancelledError`` during cleanup while letting a caller
+    cancellation raised in that window propagate. A task that completes in
+    the same tick as the deadline — or while the cancel is being delivered —
+    keeps its result or exception, exactly as ``asyncio.timeout_at()`` does.
+    """
+    loop = asyncio.get_running_loop()
+    task = asyncio.ensure_future(awaitable)
+    timer = loop.create_future()
+
+    def expire():
+        if not timer.done():
+            timer.set_result(None)
+
+    handle = loop.call_at(deadline, expire)
+    try:
+        await asyncio.wait((task, timer), return_when=asyncio.FIRST_COMPLETED)
+        if task.done():
+            return task.result()
+        task.cancel()
+        # gather consumes the task's own CancelledError but lets an external
+        # cancellation of this caller propagate unchanged.
+        await asyncio.gather(task, return_exceptions=True)
+        if not task.cancelled():
+            return task.result()
+        raise asyncio.TimeoutError()
+    except asyncio.CancelledError:
+        task.cancel()
+        try:
+            await asyncio.gather(task, return_exceptions=True)
+        finally:
+            handle.cancel()
+            timer.cancel()
+        raise
+    finally:
+        handle.cancel()
+        timer.cancel()
+
+
+if hasattr(asyncio, 'timeout'):
+    async def bounded(awaitable, timeout):
+        """Bound one awaitable with the standard timeout context."""
+        async with asyncio.timeout(timeout):
+            return await awaitable
+
+    async def bounded_at(awaitable, deadline):
+        """Bound one awaitable with the standard absolute-deadline context."""
+        async with asyncio.timeout_at(deadline):
+            return await awaitable
+else:
+    async def bounded(awaitable, timeout):
+        """Python 3.9: bound one awaitable; the deadline never cancels the caller."""
+        if timeout is None:
+            return await awaitable
+        return await _wait_bounded(awaitable, asyncio.get_running_loop().time() + timeout)
+
+    async def bounded_at(awaitable, deadline):
+        """Python 3.9: bound one awaitable at an absolute deadline."""
+        if deadline is None:
+            return await awaitable
+        return await _wait_bounded(awaitable, deadline)
 
 
 class ProtocolError(Exception):
@@ -29,7 +92,9 @@ class ProtocolError(Exception):
 
 
 class StreamClosed(Exception):
-    pass
+    def __init__(self, reason=None):
+        super().__init__(reason)
+        self.reason = reason
 
 
 class Stream:
@@ -56,40 +121,51 @@ class Stream:
     async def wait_ready(self):
         await bounded(self.ready.wait(), 15)
         if self.error or self.closed:
-            raise StreamClosed()
+            raise StreamClosed(self.error)
 
     async def send(self, data):
         view = memoryview(data)
         while view:
-            async with self.changed:
-                async with asyncio.timeout(IDLE_TIMEOUT):
+
+            async def paced(chunk):
+                async with self.changed:
                     await self.changed.wait_for(lambda: self.closed or self.credit > 0)
-                if self.closed or self.local_eof or not self.opened:
-                    raise StreamClosed()
-                size = min(len(view), MAX_DATA, self.credit)
-                self.credit -= size
+                    if self.closed or self.local_eof or not self.opened:
+                        raise StreamClosed()
+                    size = min(len(chunk), MAX_DATA, self.credit)
+                    self.credit -= size
+                    return size
+
+            size = await bounded(paced(view), IDLE_TIMEOUT)
             await self.channel.frame(DATA, self.ident, bytes(view[:size]))
             view = view[size:]
 
     async def readable(self):
         """Wait until read() would not block; consumes nothing, so it is safe to cancel."""
-        async with self.changed:
-            async with asyncio.timeout(IDLE_TIMEOUT):
+
+        async def ready():
+            async with self.changed:
                 await self.changed.wait_for(lambda: self.closed or self.buffer or self.remote_eof)
 
+        await bounded(ready(), IDLE_TIMEOUT)
+
     async def read(self):
-        async with self.changed:
-            async with asyncio.timeout(IDLE_TIMEOUT):
+        async def take():
+            async with self.changed:
                 await self.changed.wait_for(lambda: self.closed or self.buffer or self.remote_eof)
-            if self.closed and not self.buffer and not self.remote_eof:
-                raise StreamClosed()
-            if not self.buffer:
-                return b''
-            data = bytes(self.buffer[:MAX_DATA])
-            del self.buffer[:len(data)]
-            self.channel.queued -= len(data)
-            self.receive_credit += len(data)
-        await self.channel.frame(WINDOW_UPDATE, self.ident, struct.pack('!I', len(data)))
+                if self.closed and not self.buffer and not self.remote_eof:
+                    raise StreamClosed()
+                if not self.buffer:
+                    return b''
+                data = bytes(self.buffer[:MAX_DATA])
+                del self.buffer[:len(data)]
+                self.channel.queued -= len(data)
+                self.receive_credit += len(data)
+                return data
+
+        data = await bounded(take(), IDLE_TIMEOUT)
+        if data:
+            await self.channel.frame(WINDOW_UPDATE, self.ident, struct.pack('!I', len(data)))
         return data
 
     async def eof(self):
@@ -118,8 +194,7 @@ class Stream:
                 self.close_sent = True
                 sent, deadline = await self.channel.queue_control(CLOSE, self.ident)
                 try:
-                    async with asyncio.timeout_at(deadline):
-                        await sent.wait()
+                    await bounded_at(sent.wait(), deadline)
                 except asyncio.TimeoutError:
                     await self.channel.close()
                     return
@@ -134,10 +209,11 @@ class Stream:
 
 
 class Channel:
-    def __init__(self, reader, writer, on_open=None, audit=None, *, on_mirror=None):
+    def __init__(self, reader, writer, on_open=None, audit=None, *, on_mirror=None, on_http=None):
         self.reader, self.writer, self.on_open = reader, writer, on_open
         self.on_mirror = on_mirror
-        self.accepting = on_open is not None or on_mirror is not None
+        self.on_http = on_http
+        self.accepting = on_open is not None or on_mirror is not None or on_http is not None
         self.audit = audit
         self.streams = {}
         self.tasks = set()
@@ -171,13 +247,16 @@ class Channel:
             raise StreamClosed()
         if deadline is None:
             deadline = asyncio.get_running_loop().time() + WRITE_TIMEOUT
+
+        async def deliver():
+            async with self.write_lock:
+                if self.closed:
+                    raise StreamClosed()
+                self.writer.write(HEADER.pack(kind, ident, len(payload)) + payload)
+                await self.writer.drain()
+
         try:
-            async with asyncio.timeout_at(deadline):
-                async with self.write_lock:
-                    if self.closed:
-                        raise StreamClosed()
-                    self.writer.write(HEADER.pack(kind, ident, len(payload)) + payload)
-                    await self.writer.drain()
+            await bounded_at(deliver(), deadline)
         except (OSError, asyncio.TimeoutError):
             await self.close()
             raise StreamClosed() from None
@@ -188,8 +267,7 @@ class Channel:
         deadline = asyncio.get_running_loop().time() + WRITE_TIMEOUT
         sent = asyncio.Event()
         try:
-            async with asyncio.timeout_at(deadline):
-                await self.controls.put((kind, ident, deadline, sent))
+            await bounded_at(self.controls.put((kind, ident, deadline, sent)), deadline)
         except asyncio.TimeoutError:
             await self.close()
             raise StreamClosed() from None
@@ -211,7 +289,7 @@ class Channel:
         if (self.accepting or self.closed or len(self.streams) >= MAX_STREAMS or
                 len(self.closers) >= MAX_STREAMS):
             raise StreamClosed()
-        if kind not in (OPEN, MIRROR_OPEN) or not 0 < len(authority) <= MAX_OPEN or self.next_id > 0xffffffff:
+        if kind not in (OPEN, MIRROR_OPEN, HTTP_OPEN) or not 0 < len(authority) <= MAX_OPEN or self.next_id > 0xffffffff:
             raise ProtocolError()
         if kind == MIRROR_OPEN and self.mirror_full():
             raise StreamClosed()
@@ -238,12 +316,14 @@ class Channel:
             self.streams.pop(stream.ident, None)
 
     async def serve(self, stream, authority, handler):
+        async def run():
+            if handler is None:
+                await self.frame(OPEN_ERR, stream.ident, b'denied')
+            else:
+                await handler(stream, authority)
+
         try:
-            async with asyncio.timeout(12 * 60 * 60):
-                if handler is None:
-                    await self.frame(OPEN_ERR, stream.ident, b'denied')
-                else:
-                    await handler(stream, authority)
+            await bounded(run(), 12 * 60 * 60)
         except (OSError, StreamClosed, asyncio.TimeoutError):
             pass
         finally:
@@ -252,13 +332,13 @@ class Channel:
     async def dispatch(self, kind, ident, payload):
         if not ident:
             raise ProtocolError()
-        if kind in (OPEN, MIRROR_OPEN):
+        if kind in (OPEN, MIRROR_OPEN, HTTP_OPEN):
             if not self.accepting or ident != self.last_id + 1 or len(self.streams) >= MAX_STREAMS:
                 raise ProtocolError()
             if len(self.tasks) >= MAX_STREAMS or len(self.closers) >= MAX_STREAMS:
                 raise ProtocolError()
             self.last_id = ident
-            handler = self.on_open if kind == OPEN else self.on_mirror
+            handler = self.on_open if kind == OPEN else self.on_mirror if kind == MIRROR_OPEN else self.on_http
             if kind == MIRROR_OPEN and self.mirror_full():
                 handler = None
             stream = Stream(self, ident, kind=kind)
@@ -285,7 +365,7 @@ class Channel:
                 if kind == OPEN_OK:
                     stream.opened = True
                 else:
-                    if payload not in (b'denied', b'unavailable'):
+                    if payload not in (b'denied', b'unavailable', b'invalid'):
                         raise ProtocolError()
                     stream.error = payload
                 stream.ready.set()
@@ -341,14 +421,19 @@ class Channel:
                 # Quiet sessions retain their sole preconnected channel. Once a
                 # frame starts, one absolute deadline bounds header and payload.
                 first = await self.reader.readexactly(1)
-                async with asyncio.timeout(FRAME_TIMEOUT):
+
+                async def frame_head():
                     raw = first + await self.reader.readexactly(HEADER.size - 1)
                     kind, ident, size = HEADER.unpack(raw)
-                    limits = {OPEN: (1, MAX_OPEN), MIRROR_OPEN: (1, MAX_OPEN), OPEN_OK: (0, 0), OPEN_ERR: (1, 11),
-                              DATA: (1, MAX_DATA), HALF_CLOSE: (0, 0), CLOSE: (0, 0), WINDOW_UPDATE: (4, 4)}
+                    limits = {OPEN: (1, MAX_OPEN), MIRROR_OPEN: (1, MAX_OPEN), HTTP_OPEN: (1, MAX_OPEN),
+                              OPEN_OK: (0, 0), OPEN_ERR: (1, 11), DATA: (1, MAX_DATA), HALF_CLOSE: (0, 0),
+                              CLOSE: (0, 0), WINDOW_UPDATE: (4, 4)}
                     if kind not in limits or not limits[kind][0] <= size <= limits[kind][1]:
                         raise ProtocolError()
                     payload = await self.reader.readexactly(size) if size else b''
+                    return kind, ident, payload
+
+                kind, ident, payload = await bounded(frame_head(), FRAME_TIMEOUT)
                 await self.dispatch(kind, ident, payload)
         except (ProtocolError, asyncio.IncompleteReadError, OSError, asyncio.TimeoutError, StreamClosed):
             if self.audit:

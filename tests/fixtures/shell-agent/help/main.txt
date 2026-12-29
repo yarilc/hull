@@ -26,6 +26,8 @@ Management commands (each must be the first argument):
                          details: --hull-mirror help
   --hull-acl        manage read ACLs and tunnel grants of the current project
                          details: --hull-acl help
+  --hull-local      manage global local or LAN HTTP and HTTPS endpoints
+                         details: --hull-local help
   --hull-netlog     show the traffic log of the current project
                          details: --hull-netlog help
   --hull-cache      inspect and prune Hull-managed native Linux guest storage

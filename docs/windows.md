@@ -17,7 +17,7 @@ On Windows, `hull-core.ps1` manages a shared, dedicated rootless Podman Machine 
 - **WSL storage:** WSL manages the VM disk and the Windows drive mounts under `/mnt/<letter>`.
 - **Automatic start and stop across wrappers:** the first sandbox wrapper launched starts `hull` via `podman.exe`, concurrent sessions across any sandbox wrapper share it, and the last exiting wrapper stops it via `podman.exe`. Session tracking uses kernel-released exclusive file locks under `%LOCALAPPDATA%\hull`, so closing a console window abruptly releases its lock automatically.
 - **Restricted startup after a reboot:** the managed command qualifies the new Linux boot inside WSL before opening the session. If the WSL kernel stays running and the report still matches, the launcher reuses it.
-- **Help needs no machine:** `hull-core --hull-help` prints the Windows part and then the common wrapper help of the checkout or installed copy, and `hull-core --hull-toolchain help` (likewise `--hull-mirror`, `--hull-acl`, `--hull-netlog` and `--hull-cache`, with `help` or `--help`) prints that command's detailed help. The output is the same whether the machine is running, stopped or missing and whether or not `podman.exe` is installed; help runs no `podman.exe` or `wsl.exe` command and reports no machine state.
+- **Help needs no machine:** `hull-core --hull-help` prints the Windows part and then the common wrapper help of the checkout or installed copy, and `hull-core --hull-toolchain help` (likewise `--hull-mirror`, `--hull-acl`, `--hull-local`, `--hull-netlog` and `--hull-cache`, with `help` or `--help`) prints that command's detailed help. The output is the same whether the machine is running, stopped or missing and whether or not `podman.exe` is installed; help runs no `podman.exe` or `wsl.exe` command and reports no machine state.
 - **Lost machine recovery:** if `hull` is deleted or reset, ordinary launches stop and ask you to rerun `--hull-setup`. Setup recreates the machine without running automatically on an ordinary launch, seeds wrapper defaults from `%USERPROFILE%\.config\hull\hull-core\preferences.json`, reuses your host configuration/state and mirror profiles directly, and offers interactively to restore missing saved toolchains from `%USERPROFILE%\.config\hull\shared\toolchains\` (or run `hull-core --hull-toolchain restore` anytime).
 
 ### Host persistence (`%USERPROFILE%\.config\hull\`) & Windows NTFS ACLs
@@ -32,6 +32,7 @@ User-owned data persists on the Windows host under `%USERPROFILE%\.config\hull\`
 - `%USERPROFILE%\.config\hull\shared\.config\hull-toolchain-state\` — persistent [toolchain state](toolchains.md#toolchain-state), kept when a toolchain is removed.
 - `%USERPROFILE%\.config\hull\shared\mirrors\` — operator dependency mirror profiles shared across wrappers.
 - `%USERPROFILE%\.config\hull\shared\acl\` — project egress ACLs shared across wrappers: read-only web access rules and, in `tunnel\`, tunnel grants.
+- `%USERPROFILE%\.config\hull\shared\local\` — global local and LAN HTTP/HTTPS endpoints shared across wrappers (`--hull-local`).
 - `%USERPROFILE%\.config\hull\shared\toolchains\` — normalized toolchain recipe snapshots (schema 2, or 3 with `state`) for recovery (`--hull-toolchain restore`).
 - `%USERPROFILE%\.config\hull\shared\.agents\` — optional operator-managed global skills directory, mounted strictly read-only at `/hull-home/.agents` only when exact `HULL_CORE_AGENTS_DIR=1` is set (excluded from writable state mounts, never auto-created, and symlinks/reparse points are rejected).
 
@@ -45,7 +46,7 @@ Because WSL `drvfs` does not expose Linux POSIX mode bits by default, the Window
 icacls "%USERPROFILE%\.config\hull" /inheritance:r /grant:r "%USERNAME%:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F"
 ```
 
-Only paths strictly inside that host-verified root on a confirmed `drvfs`/`9p` mount are admitted without Linux POSIX mode bits; arbitrary `drvfs` paths and native Linux paths remain strictly `0700`. Workspaces still cannot overlap `%USERPROFILE%\.config\hull`, and each wrapper's state mounts stay isolated from `machine.json`, `preferences.json`, `shared\mirrors\`, `shared\acl\`, `shared\toolchains\`, `shared\.agents`, and sibling wrappers.
+Only paths strictly inside that host-verified root on a confirmed `drvfs`/`9p` mount are admitted without Linux POSIX mode bits; arbitrary `drvfs` paths and native Linux paths remain strictly `0700`. Workspaces still cannot overlap `%USERPROFILE%\.config\hull`, and each wrapper's state mounts stay isolated from `machine.json`, `preferences.json`, `shared\mirrors\`, `shared\acl\`, `shared\local\`, `shared\toolchains\`, `shared\.agents`, and sibling wrappers.
 
 ### Machine lease for host tools
 

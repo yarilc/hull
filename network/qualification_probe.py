@@ -42,7 +42,24 @@ def frontend(present):
         raise AssertionError('offline mode admitted a CONNECT listener')
     with socket.create_connection(('127.0.0.1', 18080), 3) as raw:
         raw.sendall(b'CONNECT qualification-denied.invalid:443 HTTP/1.1\r\n\r\n')
-        assert b'502' in raw.recv(1024)
+        assert b'403' in raw.recv(1024)
+
+
+def plain_http_denied(present):
+    """A plain-HTTP forward request to an undeclared destination is denied with zero upstream bytes."""
+    if not present:
+        return
+    with socket.create_connection(('127.0.0.1', 18080), 3) as raw:
+        raw.settimeout(4)
+        raw.sendall(b'GET http://qualification.invalid:8443/ HTTP/1.1\r\n'
+                    b'Host: qualification.invalid:8443\r\nConnection: close\r\n\r\n')
+        response = b''
+        while not response.endswith(b'\r\n\r\n') and len(response) <= 4096:
+            part = raw.recv(1024)
+            if not part:
+                break
+            response += part
+        assert response.startswith(b'HTTP/1.1 403 '), response[:80]
 
 
 def external(allowed):
@@ -216,6 +233,10 @@ if config['tls']:
             assert raw.recv(1) == b''
         except ConnectionResetError:
             pass
+# The plain-HTTP forward denial runs after both TLS checks, inside the
+# fixture's post-TLS evidence window, so any peer connection or byte it
+# would cause is attributed to the plain-HTTP evidence alone.
+plain_http_denied(connect_frontend)
 if config['tls']:
     print('qualification-proxy-loss-ready', flush=True)
     assert sys.stdin.readline().strip() == 'proxy-removed'

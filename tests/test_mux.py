@@ -22,13 +22,15 @@ class MuxTests(unittest.IsolatedAsyncioTestCase):
         self.peers = []
         self.errors = []
         self.block = asyncio.Event()
+        self.http_handler = self.echo
         self.audit = type('Audit', (), {'record': lambda _, *args: self.errors.append(args)})()
         self.server = await asyncio.start_server(self.accept, '127.0.0.1', 0)
         reader, writer = await asyncio.open_connection('127.0.0.1', self.server.sockets[0].getsockname()[1])
         self.client = await mux.Channel(reader, writer).start()
 
     async def accept(self, reader, writer):
-        channel = mux.Channel(reader, writer, on_open=self.echo, audit=self.audit, on_mirror=self.echo)
+        channel = mux.Channel(reader, writer, on_open=self.echo, audit=self.audit, on_mirror=self.echo,
+                              on_http=self.http_handler)
         self.peers.append(channel)
         try:
             await channel.start()
@@ -84,6 +86,184 @@ class MuxTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.client.closed)
         self.assertEqual(self.client.queued, 0)
         self.assertEqual(self.client.streams, {})
+
+    async def test_http_open_admitted_counted_in_stream_limit_and_refused_without_handler(self):
+        head = b'GET http://192.168.1.50:11434/ HTTP/1.1\r\nHost: 192.168.1.50:11434\r\n\r\n'
+        stream = await self.client.open(head, kind=mux.HTTP_OPEN)
+        await stream.send(b'body')
+        self.assertEqual(await stream.read(), b'body')
+        self.assertEqual(stream.kind, mux.HTTP_OPEN)
+        await stream.close()
+        with patch.object(mux, 'MAX_STREAMS', 2):
+            first = await self.client.open(head, kind=mux.HTTP_OPEN)
+            second = await self.client.open(head, kind=mux.HTTP_OPEN)
+            with self.assertRaises(mux.StreamClosed):
+                await self.client.open(head, kind=mux.HTTP_OPEN)
+            await first.close()
+            await second.close()
+        self.assertFalse(self.client.closed)
+        self.http_handler = None
+        reader, writer = await asyncio.open_connection('127.0.0.1', self.server.sockets[0].getsockname()[1])
+        client = await mux.Channel(reader, writer).start()
+        try:
+            with self.assertRaises(mux.StreamClosed) as caught:
+                await client.open(head, kind=mux.HTTP_OPEN)
+            self.assertEqual(caught.exception.reason, b'denied')
+        finally:
+            await client.close()
+
+    async def test_http_open_protocol_errors_and_magic_revision(self):
+        self.assertEqual(mux.MAGIC, b'HULL-EGRESS\x00' + bytes((mux.MUX_PROTOCOL,)))
+        self.assertEqual(mux.MAGIC, b'HULL-EGRESS\x00\x03')
+        self.assertNotEqual(b'HULL-EGRESS\x00\x02', mux.MAGIC)
+        for wire in (mux.MAGIC + mux.HEADER.pack(mux.HTTP_OPEN, 1, 0),
+                     mux.MAGIC + mux.HEADER.pack(mux.HTTP_OPEN, 1, mux.MAX_OPEN + 1)):
+            reader, writer = await asyncio.open_connection('127.0.0.1', self.server.sockets[0].getsockname()[1])
+            writer.write(wire)
+            await writer.drain()
+            self.assertEqual(await reader.readexactly(len(mux.MAGIC)), mux.MAGIC)
+            self.assertEqual(await asyncio.wait_for(reader.read(), 2), b'')
+            writer.close()
+            await writer.wait_closed()
+        # Data for an HTTP_OPEN stream before the proxy admits it is a protocol error.
+        self.http_handler = self.http_wait
+        reader, writer = await asyncio.open_connection('127.0.0.1', self.server.sockets[0].getsockname()[1])
+        writer.write(mux.MAGIC)
+        await writer.drain()
+        self.assertEqual(await reader.readexactly(len(mux.MAGIC)), mux.MAGIC)
+        head = b'GET http://192.168.1.50:11434/ HTTP/1.1\r\n\r\n'
+        writer.write(mux.HEADER.pack(mux.HTTP_OPEN, 1, len(head)) + head
+                     + mux.HEADER.pack(mux.DATA, 1, 1) + b'x')
+        await writer.drain()
+        self.assertEqual(await asyncio.wait_for(reader.read(), 2), b'')
+        writer.close()
+        await writer.wait_closed()
+        # An unknown OPEN_ERR payload is a protocol error that closes the channel.
+        channel, writer = await self.wire_pair(False)
+        opening = asyncio.create_task(channel.open(b'allowed.test:443'))
+        await asyncio.sleep(.02)
+        writer.write(mux.HEADER.pack(mux.OPEN_ERR, 1, 7) + b'unknown')
+        await writer.drain()
+        results = await asyncio.gather(opening, return_exceptions=True)
+        self.assertIsInstance(results[0], mux.StreamClosed)
+        await asyncio.wait_for(channel.receiver, 2)
+        self.assertTrue(channel.closed)
+        # A peer speaking the previous magic revision fails the handshake.
+        left, right = socket.socketpair()
+        left.setblocking(False)
+        right.setblocking(False)
+        peer_reader, peer_writer = await asyncio.open_connection(sock=left)
+        raw_reader, raw_writer = await asyncio.open_connection(sock=right)
+        old_channel = mux.Channel(peer_reader, peer_writer)
+        starting = asyncio.create_task(old_channel.start())
+        self.assertEqual(await raw_reader.readexactly(len(mux.MAGIC)), mux.MAGIC)
+        raw_writer.write(b'HULL-EGRESS\x00\x02')
+        await raw_writer.drain()
+        with self.assertRaises(mux.ProtocolError):
+            await starting
+        self.assertTrue(old_channel.writer.is_closing())
+        raw_writer.close()
+        await raw_writer.wait_closed()
+
+    async def paired_channels(self, http_handler=None):
+        """A relay-side and a proxy-side Channel over a socket pair."""
+        left, right = socket.socketpair()
+        left.setblocking(False)
+        right.setblocking(False)
+        client_reader, client_writer = await asyncio.open_connection(sock=left)
+        proxy_reader, proxy_writer = await asyncio.open_connection(sock=right)
+        proxy_channel = mux.Channel(proxy_reader, proxy_writer, on_open=self.echo, audit=self.audit,
+                                    on_http=http_handler)
+        client_channel = mux.Channel(client_reader, client_writer)
+        await asyncio.gather(proxy_channel.start(), client_channel.start())
+        return proxy_channel, client_channel
+
+    async def http_wait(self, stream, head):
+        await self.block.wait()
+
+    async def test_relay_http_open_forwards_head_and_buffered_body_prefix(self):
+        records = []
+
+        async def handler(stream, head):
+            records.append(('head', head))
+            stream.opened = True
+            await stream.channel.frame(mux.OPEN_OK, stream.ident)
+            records.append(('body', await stream.read()))
+            await stream.send(b'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok')
+            await stream.eof()
+
+        proxy_channel, client_channel = await self.paired_channels(handler)
+        adapter = relay.Relay(client_channel)
+        server = await asyncio.start_server(adapter.handle, '127.0.0.1', 0, limit=8192)
+        try:
+            reader, writer = await asyncio.open_connection('127.0.0.1', server.sockets[0].getsockname()[1])
+            head = (b'POST http://192.168.1.50:11434/api/generate HTTP/1.1\r\n'
+                    b'Host: 192.168.1.50:11434\r\nContent-Length: 5\r\n\r\n')
+            writer.write(head + b'body!')
+            await writer.drain()
+            self.assertEqual(await asyncio.wait_for(reader.readuntil(b'\r\n\r\n'), 2),
+                             b'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n')
+            self.assertEqual(await asyncio.wait_for(reader.readexactly(2), 2), b'ok')
+            writer.close()
+            await writer.wait_closed()
+            for _ in range(100):
+                if len(records) == 2:
+                    break
+                await asyncio.sleep(.01)
+            self.assertEqual(records, [('head', head), ('body', b'body!')])
+        finally:
+            server.close()
+            await server.wait_closed()
+            await proxy_channel.close()
+            await client_channel.close()
+
+    async def test_relay_maps_open_errors_and_rejects_oversized_heads(self):
+        head = b'GET http://192.168.1.50:11434/ HTTP/1.1\r\nHost: 192.168.1.50:11434\r\n\r\n'
+        for reason, expected in ((b'denied', b'403 Forbidden'), (b'invalid', b'400 Bad Request'),
+                                 (b'unavailable', b'502 Bad Gateway')):
+            opens = []
+
+            async def refuse(stream, data, reason=reason):
+                opens.append(data)
+                await stream.channel.frame(mux.OPEN_ERR, stream.ident, reason)
+
+            proxy_channel, client_channel = await self.paired_channels(refuse)
+            adapter = relay.Relay(client_channel)
+            server = await asyncio.start_server(adapter.handle, '127.0.0.1', 0, limit=8192)
+            try:
+                reader, writer = await asyncio.open_connection('127.0.0.1', server.sockets[0].getsockname()[1])
+                writer.write(head)
+                await writer.drain()
+                response = await asyncio.wait_for(reader.read(), 2)
+                self.assertTrue(response.startswith(b'HTTP/1.1 ' + expected + b'\r\n'), (reason, response))
+                self.assertIn(b'Content-Length: 0', response)
+                self.assertIn(b'Connection: close', response)
+                self.assertEqual(opens, [head])
+                writer.close()
+                await writer.wait_closed()
+            finally:
+                server.close()
+                await server.wait_closed()
+                await proxy_channel.close()
+                await client_channel.close()
+        proxy_channel, client_channel = await self.paired_channels()
+        adapter = relay.Relay(client_channel)
+        server = await asyncio.start_server(adapter.handle, '127.0.0.1', 0, limit=8192)
+        try:
+            reader, writer = await asyncio.open_connection('127.0.0.1', server.sockets[0].getsockname()[1])
+            oversized = b'GET http://192.168.1.50:11434/ HTTP/1.1\r\nX: ' + b'a' * 9000 + b'\r\n\r\n'
+            writer.write(oversized)
+            await writer.drain()
+            response = await asyncio.wait_for(reader.read(), 2)
+            self.assertTrue(response.startswith(b'HTTP/1.1 502 Bad Gateway\r\n'), response)
+            self.assertEqual(proxy_channel.last_id, 0)
+            writer.close()
+            await writer.wait_closed()
+        finally:
+            server.close()
+            await server.wait_closed()
+            await proxy_channel.close()
+            await client_channel.close()
 
     async def test_idle_before_first_open_preserves_channel(self):
         with patch.object(mux, 'IDLE_TIMEOUT', .1):
@@ -179,6 +359,85 @@ class MuxTests(unittest.IsolatedAsyncioTestCase):
         await following.send(b'next')
         self.assertEqual(await following.read(), b'next')
         await following.close()
+
+    async def test_external_cancellation_racing_the_deadline_is_not_swallowed(self):
+        # A caller cancellation landing just after the deadline must surface as
+        # CancelledError, never be converted into TimeoutError, on every
+        # interpreter the multiplex module supports.
+        for _ in range(20):
+            began = asyncio.Event()
+
+            async def stubborn():
+                began.set()
+                try:
+                    await asyncio.sleep(1)
+                except asyncio.CancelledError:
+                    # A slow unwind keeps the cleanup window open so the racing
+                    # cancellation is exercised deterministically.
+                    await asyncio.sleep(.05)
+                    raise
+
+            async def caller():
+                await mux.bounded(stubborn(), .01)
+
+            task = asyncio.ensure_future(caller())
+            await began.wait()
+            await asyncio.sleep(.0101)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+
+    async def test_same_tick_deadline_and_completion_never_discard_finished_work(self):
+        # A result completing in the same tick as the deadline is never
+        # discarded: every trial yields either the value with its side effect
+        # or a timeout without it, never a timeout after the work finished.
+        for _ in range(20):
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + .01
+            release = loop.create_future()
+
+            def resolve():
+                if not release.done():
+                    release.set_result(None)
+
+            loop.call_at(deadline, resolve)
+            done = []
+
+            async def finisher():
+                await release
+                done.append('side-effect')
+                return 'value'
+
+            try:
+                result = await mux.bounded_at(finisher(), deadline)
+            except asyncio.TimeoutError:
+                self.assertEqual(done, [])
+            else:
+                self.assertEqual((result, done), ('value', ['side-effect']))
+
+    async def test_already_expired_deadline_keeps_immediate_results_and_cancels_suspending_work(self):
+        # A coroutine that completes without suspending keeps its result under
+        # an already-passed deadline, as asyncio.timeout_at does; one that
+        # suspends times out without completing any work.
+        loop = asyncio.get_running_loop()
+        marker = []
+
+        async def immediate():
+            marker.append('immediate')
+            return 42
+
+        self.assertEqual(await mux.bounded_at(immediate(), loop.time() - 1), 42)
+        self.assertEqual(marker, ['immediate'])
+
+        async def suspending():
+            await asyncio.sleep(1)
+            marker.append('completed')
+            return 'never'
+
+        marker.clear()
+        with self.assertRaises(asyncio.TimeoutError):
+            await mux.bounded_at(suspending(), loop.time() - 1)
+        self.assertEqual(marker, [])
 
     async def test_quiet_receiver_eof_and_cancellation_release_resources(self):
         for server_side in (False, True):
@@ -340,9 +599,12 @@ class MuxTests(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(self.peers[0], 'frame', withhold), patch.object(mux, 'CLOSE_TIMEOUT', .02):
             await stream.send(b'queued')
-            async with asyncio.timeout(1):
+
+            async def until_buffered():
                 while not stream.buffer:
                     await asyncio.sleep(.001)
+
+            await mux.bounded(until_buffered(), 1)
             await stream.close()
         await original(mux.WINDOW_UPDATE, stream.ident, struct.pack('!I', len(b'queued')))
         await original(mux.DATA, stream.ident, b'crossing')

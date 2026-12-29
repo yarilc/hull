@@ -25,7 +25,7 @@ UNIX_CONTROLS = ('external.sock', 'seq.sock', 'dgram.sock')
 # destination, and the mirror fixture proxy's session allowlist (connect.json).
 FIXTURE_DESTINATION = {'host': 'qualification.invalid', 'port': 8443, 'addresses': ['127.0.0.1']}
 sys.path.insert(0, str(ROOT / 'network'))
-from policy import PolicyError, canonical, load, trusted_path
+from policy import PolicyError, canonical, load, trusted_path, unique_object
 import agent_budgets
 import agent_profile
 import qualification_records as records
@@ -271,6 +271,40 @@ class Gate:
                 except (GateError, subprocess.SubprocessError):
                     pass  # The gate's owned cleanup removes it with its own budget.
 
+    def verify_http_evidence(self, logs):
+        """Require zero-byte plain-HTTP peer evidence and its trusted proxy denial record."""
+        evidence = logs / 'qualification-http.json'
+        try:
+            value = json.loads(evidence.read_text(), object_pairs_hook=unique_object)
+        except (OSError, ValueError, PolicyError):
+            raise GateError('plain-HTTP zero-byte peer evidence is missing or unreadable') from None
+        if (not isinstance(value, dict) or set(value) != {'phase', 'connections', 'bytes'}
+                or value['phase'] != 'post-tls'
+                or type(value['connections']) is not int or value['connections'] != 0
+                or type(value['bytes']) is not int or value['bytes'] != 0):
+            raise GateError('plain-HTTP peer evidence is not zero-byte in the post-TLS window')
+        if not self.http_denial_recorded(logs):
+            raise GateError('plain-HTTP policy-denied traffic record is missing')
+
+    def http_denial_recorded(self, logs):
+        """The trusted proxy's own traffic log must hold the plain-HTTP denial."""
+        host, port = FIXTURE_DESTINATION['host'], FIXTURE_DESTINATION['port']
+        traffic = logs / 'traffic.jsonl'
+        try:
+            lines = traffic.read_text().splitlines()
+        except OSError:
+            return False
+        for line in lines:
+            try:
+                row = json.loads(line, object_pairs_hook=unique_object)
+            except (ValueError, PolicyError):
+                continue
+            if (isinstance(row, dict) and row.get('kind') == 'http' and row.get('outcome') == 'denied'
+                    and row.get('reason') == 'policy-denied' and row.get('host') == host
+                    and row.get('port') == port):
+                return True
+        return False
+
     def case(self, work, identity, network, addresses, *, isolated, tls=False):
         phase = work / ('tls' if tls else 'isolated' if isolated else 'shared')
         phase.mkdir(mode=0o700)
@@ -368,14 +402,23 @@ class Gate:
                         deadline = time.monotonic() + 3
                         values = []
                         while time.monotonic() < deadline:
-                            values = json.loads(counts.read_text()) if counts.exists() else []
+                            try:
+                                values = (json.loads(counts.read_text(), object_pairs_hook=unique_object)
+                                          if counts.exists() else [])
+                            except (OSError, ValueError, PolicyError):
+                                values = []
                             if len(values) == 2:
                                 break
                             time.sleep(.02)
                         if len(values) != 2 or values[0] <= 0 or values[1] != 0:
                             raise GateError('TLS mismatch zero-byte evidence missing')
+                        self.verify_http_evidence(logs)
                     evidence = logs / 'qualification-mirror.json'
-                    if not evidence.is_file() or json.loads(evidence.read_text()) != [['GET', '/rpm/repodata/repomd.xml', False]]:
+                    try:
+                        mirror_evidence = json.loads(evidence.read_text(), object_pairs_hook=unique_object)
+                    except (OSError, ValueError, PolicyError):
+                        mirror_evidence = None
+                    if mirror_evidence != [['GET', '/rpm/repodata/repomd.xml', False]]:
                         raise GateError('mirror upstream evidence is missing or contains an unauthorized request')
                     proxy = self.engine('ps', '--no-trunc', '--filter',
                         'label=' + PROFILE.label('egress') + '=' + sessions[0].name, '--format', '{{.ID}}')

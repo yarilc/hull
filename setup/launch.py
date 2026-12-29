@@ -13,7 +13,7 @@ except ValueError as error:
     sys.exit(1)
 
 # Options that run on the host without a session and must come first.
-HOST_COMMANDS = ('--hull-toolchain', '--hull-mirror', '--hull-acl', '--hull-netlog', '--hull-cache')
+HOST_COMMANDS = ('--hull-toolchain', '--hull-mirror', '--hull-acl', '--hull-local', '--hull-netlog', '--hull-cache')
 
 
 def main():

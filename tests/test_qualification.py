@@ -605,6 +605,203 @@ class QualificationContracts(unittest.TestCase):
         self.assertEqual((env[name('NETWORK_PROFILE')], env[name('NETWORK_POLICY')]),
                          ('qualification-fixture', str(phase / 'policy.json')))
 
+    def tls_gate_case(self, mutate=None):
+        """Run Gate.case through TLS evidence verification with a fake guarded probe."""
+        from contextlib import contextmanager
+        env = {name('NETWORK_PROFILE'): next(iter(json.loads(POLICY_FILE.read_text())['profiles'])),
+               name('NETWORK_POLICY'): str(POLICY_FILE)}
+        gate = qualify.Gate(env)
+        identity = dict(self.identity(), mode='provider', security={'ipv6': 'absent'})
+        work = self.scratch() / gate.token
+        work.mkdir(mode=0o700)
+        runtime = work / 'tls' / 'egress'
+
+        def write_logs(logs):
+            (logs / 'qualification-counts.json').write_text(json.dumps([64, 0]))
+            (logs / 'qualification-mirror.json').write_text(
+                json.dumps([['GET', '/rpm/repodata/repomd.xml', False]]))
+            (logs / 'qualification-http.json').write_text(
+                json.dumps({'phase': 'post-tls', 'connections': 0, 'bytes': 0}))
+            (logs / 'traffic.jsonl').write_text(json.dumps({
+                'time': 1, 'session': 'session.qualification', 'kind': 'http', 'outcome': 'denied',
+                'host': 'qualification.invalid', 'port': 8443, 'reason': 'policy-denied'}) + '\n')
+            (logs / 'denials.jsonl').write_text(json.dumps({
+                'session': 'session.qualification', 'reason': 'policy-denied',
+                'host': 'qualification.invalid', 'port': 8443, 'time': 1}) + '\n')
+            if mutate is not None:
+                mutate(logs)
+
+        @contextmanager
+        def endpoints(_phase, project, _image):
+            directory = os.open(project, os.O_RDONLY | os.O_DIRECTORY)
+            server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            try:
+                server.bind(f'/proc/self/fd/{directory}/late.sock')
+                server.listen(8)
+                yield lambda: set(qualify.UNIX_CONTROLS)
+            finally:
+                server.close()
+                os.close(directory)
+
+        real_popen = subprocess.Popen
+
+        def spawn(_command, **_options):
+            session = runtime / 'session.qualification'
+            logs = session / 'logs'
+            logs.mkdir(parents=True, mode=0o700)
+            write_logs(logs)
+            script = ("import sys\n"
+                      "print('qualification-proxy-loss-ready', flush=True)\n"
+                      "assert sys.stdin.readline().strip() == 'proxy-removed'\n"
+                      "print('qualification-probe-ok', flush=True)\n")
+            return real_popen([sys.executable, '-c', script], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+
+        def engine(*args, **_kwargs):
+            return gate.token if args[:1] == ('inspect',) else ''
+
+        with patch.object(gate, 'engine', side_effect=engine), \
+                patch.object(gate, 'endpoints', endpoints), \
+                patch.object(gate, 'run', return_value=''), \
+                patch.object(qualify.subprocess, 'Popen', side_effect=spawn):
+            gate.case(work, identity, 'fixture-network', ['10.89.0.2'], isolated=True, tls=True)
+
+    def test_gate_requires_zero_byte_http_peer_evidence_and_proxy_denial(self):
+        self.tls_gate_case()
+
+        def missing(logs):
+            (logs / 'qualification-http.json').unlink()
+
+        with self.assertRaisesRegex(qualify.GateError, 'plain-HTTP'):
+            self.tls_gate_case(missing)
+        for value in ({'phase': 'post-tls', 'connections': 1, 'bytes': 0},
+                      {'phase': 'post-tls', 'connections': 0, 'bytes': 1},
+                      {'phase': 'post-tls', 'connections': 1, 'bytes': 1},
+                      {'phase': 'post-tls', 'connections': False, 'bytes': 0},
+                      {'phase': 'post-tls', 'connections': 0, 'bytes': 0, 'extra': 0},
+                      {'phase': 'pre-tls', 'connections': 0, 'bytes': 0},
+                      {'connections': 0, 'bytes': 0},
+                      {'phase': 'post-tls', 'connections': '0', 'bytes': 0}):
+            def wrong(logs, value=value):
+                (logs / 'qualification-http.json').write_text(json.dumps(value))
+            with self.subTest(value=value), self.assertRaisesRegex(qualify.GateError, 'plain-HTTP'):
+                self.tls_gate_case(wrong)
+
+        def duplicate_keys(logs):
+            (logs / 'qualification-http.json').write_text(
+                '{"phase":"post-tls","connections":1,"connections":0,"bytes":0}')
+
+        with self.assertRaisesRegex(qualify.GateError, 'plain-HTTP'):
+            self.tls_gate_case(duplicate_keys)
+
+        def unreadable(logs):
+            (logs / 'qualification-http.json').write_text('{broken')
+
+        with self.assertRaisesRegex(qualify.GateError, 'plain-HTTP'):
+            self.tls_gate_case(unreadable)
+
+        def no_traffic_record(logs):
+            (logs / 'traffic.jsonl').unlink()
+            (logs / 'denials.jsonl').unlink()
+
+        with self.assertRaisesRegex(qualify.GateError, 'policy-denied'):
+            self.tls_gate_case(no_traffic_record)
+
+        def denials_only(logs):
+            # A denials.jsonl record alone is not the trusted proxy's traffic log.
+            (logs / 'traffic.jsonl').unlink()
+
+        with self.assertRaisesRegex(qualify.GateError, 'policy-denied'):
+            self.tls_gate_case(denials_only)
+
+        def missing_outcome(logs):
+            (logs / 'traffic.jsonl').write_text(json.dumps({
+                'time': 1, 'session': 'session.qualification', 'kind': 'http',
+                'host': 'qualification.invalid', 'port': 8443, 'reason': 'policy-denied'}) + '\n')
+
+        with self.assertRaisesRegex(qualify.GateError, 'policy-denied'):
+            self.tls_gate_case(missing_outcome)
+
+        def duplicate_traffic_keys(logs):
+            (logs / 'traffic.jsonl').write_text(
+                '{"kind":"http","kind":"http","outcome":"denied",'
+                '"host":"qualification.invalid","port":8443,"reason":"policy-denied"}\n')
+
+        with self.assertRaisesRegex(qualify.GateError, 'policy-denied'):
+            self.tls_gate_case(duplicate_traffic_keys)
+
+        def wrong_kind(logs):
+            (logs / 'traffic.jsonl').write_text(json.dumps({
+                'kind': 'connect', 'outcome': 'denied', 'host': 'qualification.invalid',
+                'port': 8443, 'reason': 'policy-denied'}) + '\n')
+
+        with self.assertRaisesRegex(qualify.GateError, 'policy-denied'):
+            self.tls_gate_case(wrong_kind)
+
+    def test_fixture_proxy_attributes_post_tls_connections_to_http_evidence(self):
+        import ast
+        import ssl
+        source = (ROOT / 'network/qualification_proxy.py').read_text()
+        main = next(node for node in ast.parse(source).body
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == 'main')
+        nested = [node for node in main.body if isinstance(node, ast.FunctionDef)]
+        self.assertTrue({'serve', 'record_http', 'record_tls_count'} <= {node.name for node in nested})
+        logs = self.scratch()
+
+        class Stop(Exception):
+            pass
+
+        class Raw:
+            def __init__(self, peek):
+                self.peek, self.closed = peek, False
+            def settimeout(self, _): pass
+            def recv(self, _, flags=None):
+                return self.peek
+            def close(self):
+                self.closed = True
+
+        class Secure:
+            def __init__(self, header):
+                self.header, self.sent = header, []
+            def __enter__(self): return self
+            def __exit__(self, *_): return False
+            def recv(self, _):
+                value, self.header = self.header, b''
+                return value
+            def sendall(self, data): self.sent.append(data)
+
+        class Trust:
+            def wrap_socket(self, _raw, server_side=True):
+                assert server_side
+                return Secure(b'GET / HTTP/1.1\r\nHost: qualification.invalid\r\n\r\n')
+
+        class Listener:
+            def __init__(self, connections):
+                self.connections = list(connections)
+            def accept(self):
+                if not self.connections:
+                    raise Stop()
+                return self.connections.pop(0), None
+
+        def redirected(text=''):
+            return logs / Path(text).name
+
+        http_evidence = {'phase': 'pre-tls', 'connections': 0, 'bytes': 0}
+        namespace = {'json': json, 'os': os, 'Path': redirected, 'socket': socket, 'ssl': ssl,
+                     'http_evidence': http_evidence, 'http_log': logs / 'qualification-http.json',
+                     'counts': [], 'requests': [], 'listener': Listener(
+                         [Raw(b'\x16client-hello'), Raw(b''), Raw(b'')]), 'trust': Trust()}
+        exec(compile(ast.Module(nested, []), 'qualification_proxy.py', 'exec'), namespace)
+        with self.assertRaises(Stop):
+            namespace['serve']()
+        # The TLS positive connection counts, the zero-byte mismatch connection
+        # completes the counters and enters the plain-HTTP window, and the
+        # zero-byte leak inside that window is attributed to the plain-HTTP
+        # evidence alone instead of a third TLS counter.
+        self.assertEqual(json.loads((logs / 'qualification-counts.json').read_text()), [13, 0])
+        self.assertEqual(json.loads((logs / 'qualification-http.json').read_text()),
+                         {'phase': 'post-tls', 'connections': 1, 'bytes': 0})
+
     def fixture_proxy_function(self, function):
         import ast
         source = (ROOT / 'network/qualification_proxy.py').read_text()
@@ -619,7 +816,8 @@ class QualificationContracts(unittest.TestCase):
         import ast
         source = (ROOT / 'network/qualification_probe.py').read_text()
         nodes = [n for n in ast.parse(source).body
-                 if isinstance(n, ast.FunctionDef) and n.name in ('client_settings', 'frontend')
+                 if isinstance(n, ast.FunctionDef) and n.name in ('client_settings', 'frontend',
+                                                                  'plain_http_denied')
                  or isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in ('PROXY_URL', 'LOCAL', 'PROXY_KEYS')
                                                       for t in n.targets)]
         namespace = {'socket': socket}
@@ -644,7 +842,7 @@ class QualificationContracts(unittest.TestCase):
         with patch('socket.create_connection', side_effect=ConnectionRefusedError()):
             frontend(False)
         class Listener:
-            def __init__(self, reply=b'HTTP/1.1 502 Bad Gateway\r\n\r\n'):
+            def __init__(self, reply=b'HTTP/1.1 403 Forbidden\r\n\r\n'):
                 self.reply, self.sent = reply, []
             def __enter__(self): return self
             def __exit__(self, *_): return False
@@ -654,7 +852,7 @@ class QualificationContracts(unittest.TestCase):
         with patch('socket.create_connection', return_value=Listener()), self.assertRaisesRegex(
                 AssertionError, 'offline mode admitted a CONNECT listener'):
             frontend(False)
-        # Mirror and provider: an authority outside the allowlist gets the relay's 502.
+        # Mirror and provider: an authority outside the allowlist gets the relay's 403.
         listener = Listener()
         with patch('socket.create_connection', return_value=listener):
             frontend(True)
@@ -665,9 +863,52 @@ class QualificationContracts(unittest.TestCase):
                     patch('socket.create_connection', **outcome):
                 frontend(True)
 
+    def test_probe_plain_http_forward_is_denied_with_403_and_no_peer_bytes(self):
+        plain = self.probe_functions()['plain_http_denied']
+
+        class Listener:
+            def __init__(self, reply=b'HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'):
+                self.reply, self.sent = [reply[i:i + 11] for i in range(0, len(reply), 11)] or [b''], []
+            def __enter__(self): return self
+            def __exit__(self, *_): return False
+            def close(self): pass
+            def settimeout(self, _): pass
+            def sendall(self, data): self.sent.append(data)
+            def recv(self, _): return self.reply.pop(0) if self.reply else b''
+
+        with patch('socket.create_connection', side_effect=AssertionError('offline probe connected')):
+            plain(False)
+        listener = Listener()
+        with patch('socket.create_connection', return_value=listener) as connection:
+            plain(True)
+        self.assertEqual(connection.call_count, 1)
+        self.assertEqual(connection.call_args.args[0], ('127.0.0.1', 18080))
+        self.assertEqual(listener.sent, [b'GET http://qualification.invalid:8443/ HTTP/1.1\r\n'
+                                         b'Host: qualification.invalid:8443\r\nConnection: close\r\n\r\n'])
+        for reply in (b'HTTP/1.1 200 OK\r\n\r\n', b''):
+            with self.subTest(reply=reply), self.assertRaises(AssertionError), \
+                    patch('socket.create_connection', return_value=Listener(reply)) as connection:
+                plain(True)
+            self.assertEqual(connection.call_count, 1)
+        with self.subTest('refused'), self.assertRaises(ConnectionRefusedError), \
+                patch('socket.create_connection', side_effect=ConnectionRefusedError()) as connection:
+            plain(True)
+        self.assertEqual(connection.call_count, 1)
+
+    def test_local_enforcement_revision_makes_older_reports_stale(self):
+        self.assertEqual(records.REVISION, 'local-enforcement-v3')
+        self.assertIn('http-forward-denied', records.PROVIDER_CHECKS)
+        self.assertIn('http-forward-denied', records.MIRROR_CONNECT_CHECKS)
+        self.assertIn('network/local_endpoints.py', records.SHARED_CODE)
+        old = self.identity() | {'revision': 'local-enforcement-v2'}
+        report = self.report() | {'identity': old, 'fingerprint': records.digest(records.canonical(old))}
+        with self.assertRaisesRegex(records.PolicyError, 'stale'):
+            records.validate_report(report, self.identity())
+
     def test_mirror_reports_require_the_connect_checks(self):
         self.assertEqual(set(records.expected_checks(False, mirror=True)) - set(records.expected_checks(False)),
-                         {*records.MIRROR_CHECKS, 'proxy-policy', 'tls-match', 'tls-mismatch-zero-bytes'})
+                         {*records.MIRROR_CHECKS, 'proxy-policy', 'tls-match', 'tls-mismatch-zero-bytes',
+                          'http-forward-denied'})
         self.assertEqual(set(records.expected_checks(True)),
                          {*records.CHECKS, *records.PROVIDER_CHECKS, *records.MIRROR_CHECKS})
         self.assertFalse({'proxy-policy', 'tls-match'} & set(records.expected_checks(False)))

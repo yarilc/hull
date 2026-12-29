@@ -111,6 +111,36 @@ class PolicyTests(unittest.TestCase):
             proxy.resolve('allowed.test', 443)
         self.assertEqual(caught.exception.reason, 'dns-failure')
 
+    def test_local_resolution_accepts_only_the_local_address_class(self):
+        def answer(*addresses):
+            result = []
+            for text in addresses:
+                if ':' in text:
+                    family = socket.AF_INET6
+                    address = (text, 8000, 0, 0)
+                else:
+                    family = socket.AF_INET
+                    address = (text, 8000)
+                result.append((family, socket.SOCK_STREAM, socket.IPPROTO_TCP, '', address))
+            return result
+
+        for value in ('10.1.2.3', '172.16.5.4', '192.168.1.50', '100.64.0.1', '169.254.1.2', 'fd12:3456::7'):
+            with self.subTest(value=value), patch('socket.getaddrinfo', return_value=answer(value)) as resolver:
+                resolved = policy.resolved_addresses('local.test', 8000, local=True)
+                self.assertEqual(resolved[0][3][0], value)
+                self.assertEqual(resolver.call_count, 1)
+        for value in ('169.254.169.254', '169.254.170.2', '100.100.100.200', 'fd00:ec2::254',
+                      '127.0.0.1', '8.8.8.8', '::1', '10.0.0.1 8.8.8.8'):
+            with self.subTest(value=value), patch('socket.getaddrinfo', return_value=answer(*value.split())):
+                with self.assertRaises(policy.PolicyError) as caught:
+                    policy.resolved_addresses('local.test', 8000, local=True)
+                self.assertEqual(str(caught.exception), 'local-address')
+        scoped = (socket.AF_INET6, socket.SOCK_STREAM, socket.IPPROTO_TCP, '', ('fe80::1%eth0', 8000, 0, 0))
+        with patch('socket.getaddrinfo', return_value=[scoped]):
+            with self.assertRaises(policy.PolicyError) as caught:
+                policy.resolved_addresses('local.test', 8000, local=True)
+            self.assertEqual(str(caught.exception), 'local-address')
+
     def test_explicit_exception_cannot_broaden_address(self):
         profile = {'authentication': 'custom', 'disable_optional_traffic': True,
                    'destinations': [{'host': 'local.test', 'port': 8443, 'addresses': ['127.0.0.1']}]}

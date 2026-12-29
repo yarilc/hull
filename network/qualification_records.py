@@ -15,14 +15,15 @@ from proxy_hardening import MEMORY_LIMIT, PIDS_LIMIT
 import agent_budgets
 import agent_profile
 
-REVISION = 'local-enforcement-v2'
+REVISION = 'local-enforcement-v3'
 CHECKS = ('ip4', 'ip6', 'dns-udp', 'unix-existing-late', 'pairs-files-descendants',
           'alternate-syscalls', 'both-state-modes', 'container-hardening')
-PROVIDER_CHECKS = ('proxy-policy', 'proxy-budgets', 'tls-match', 'tls-mismatch-zero-bytes', 'proxy-loss')
+PROVIDER_CHECKS = ('proxy-policy', 'proxy-budgets', 'tls-match', 'tls-mismatch-zero-bytes', 'proxy-loss',
+                   'http-forward-denied')
 MIRROR_CHECKS = ('mirror-positive-read', 'mirror-write-and-route-denial', 'mirror-credential-stripping', 'mirror-peer-loss')
 # Mirror qualification also exercises the CONNECT frontend (design D5 of add-acl-tunnel-grants):
 # a denied authority, then a fixture tunnel with matching and mismatched server names.
-MIRROR_CONNECT_CHECKS = ('proxy-policy', 'tls-match', 'tls-mismatch-zero-bytes')
+MIRROR_CONNECT_CHECKS = ('proxy-policy', 'tls-match', 'tls-mismatch-zero-bytes', 'http-forward-denied')
 # The session container engine's containment, when the installation has an engine.
 ENGINE_CHECKS = ('session-engine',)
 ENGINE_SECCOMP = 'launcher/engine/seccomp.json'
@@ -37,7 +38,8 @@ SHARED_CODE = ('network/control.py', 'network/platform_check.py', 'network/agent
                'network/qualification_records.py', 'network/qualification_runtime.py',
                'network/qualification_probe.py', 'network/qualification_peer.py',
                'network/qualification_proxy.py', 'network/relay.py', 'network/mux.py', 'network/revisions.py',
-               'network/mirror.py', 'network/mirror_policy.py', 'network/mirror_cache.py', 'network/mirror_metadata.py',
+               'network/mirror.py', 'network/mirror_policy.py', 'network/local_endpoints.py',
+               'network/mirror_cache.py', 'network/mirror_metadata.py',
                'network/mirror_settings.py', 'network/hull-fetch', 'setup/mirrors.py', 'setup/acl.py', 'setup/netlog.py',
                'setup/cache.py',
                'network/resolv.conf', 'network/bin/' + GUARD, 'network/bin/' + GUARD + '.sha256',

@@ -8,6 +8,7 @@
     "egress-traffic-log",
     "guest-cache-management",
     "host-ca-trust",
+    "local-egress-endpoints",
     "macos-launcher",
     "network-egress",
     "persistent-state",

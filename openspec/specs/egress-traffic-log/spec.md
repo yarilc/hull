@@ -8,7 +8,7 @@ restricted session generates through the trusted proxy.
 ## Requirements
 
 ### Requirement: Trusted session traffic records
-In mirror-enabled modes the trusted proxy SHALL append one JSON record per mirror or ACL request and per CONNECT tunnel to a session traffic log on host storage that the session cannot write. A record SHALL give time, kind (`mirror`, `acl`, `connect`), profile or ACL ID, method, host, port, sanitized path, outcome, status, bytes in each direction, duration and reason code. A CONNECT admitted by a tunnel grant SHALL carry that grant's ACL ID.
+In mirror-enabled modes the trusted proxy SHALL append one JSON record per mirror, ACL or plain-HTTP local endpoint request and per CONNECT tunnel to a session traffic log on host storage that the session cannot write. A record SHALL give time, kind (`mirror`, `acl`, `http`, `connect`), profile, ACL or endpoint ID, method, host, port, sanitized path, outcome, status, bytes in each direction, duration and reason code. A CONNECT admitted by a tunnel grant or a local endpoint SHALL carry its ID.
 
 #### Scenario: Allowed and denied reads are recorded
 - **WHEN** a session reads an approved ACL path and then requests a path outside every ACL
@@ -25,6 +25,10 @@ In mirror-enabled modes the trusted proxy SHALL append one JSON record per mirro
 #### Scenario: Session cannot alter the log
 - **WHEN** a session process tries to write or truncate the traffic log
 - **THEN** no path to the log is writable from the session
+
+#### Scenario: Local endpoint records
+- **WHEN** a session sends a plain-HTTP request to a declared `http://` endpoint and opens a tunnel to a declared `https://` endpoint
+- **THEN** the log holds an `http` record and `connect` records, each with its endpoint's ID and no path
 
 ### Requirement: Traffic record redaction
 Traffic records SHALL NOT contain headers, credentials, cookies, query strings, fragments, request or response bodies, TLS payloads or raw rejected input. Paths SHALL appear only in records of allowed mirror and ACL requests, after route normalization, bounded in length and free of control characters; denial records SHALL keep only destination, port, session identity and reason. CONNECT records SHALL contain only the normalized host and port.

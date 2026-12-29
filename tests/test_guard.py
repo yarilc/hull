@@ -15,7 +15,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sandbox_profile import AGENT_COMMAND, AGENT_HOME, AGENT_IMAGE, PROFILE, ROOT, env as profile_env
 from control import verify_guard_elf
-from revisions import ELF_MACHINES, GUARD_FILTERS, GUARD_REQUIRED_ABI, GUARD_REVISION, MUX_PROTOCOL, TLS_ENFORCEMENT
+from revisions import (ELF_MACHINES, GUARD_FILTERS, GUARD_MUX, GUARD_REQUIRED_ABI, GUARD_REVISION, MUX_PROTOCOL,
+                       TLS_ENFORCEMENT)
 from qualification_records import ipv6_state
 from guard_terminal_probe import terminal_skip_reason
 ENABLED = os.environ.get('HULL_GUARD_TESTS') == '1'
@@ -82,6 +83,13 @@ class GuardRevisionSource(unittest.TestCase):
                             (ROOT / 'network/guard.c').read_text())
         self.assertIsNotNone(version, 'guard --version format changed')
         self.assertEqual(int(version[1]), GUARD_REQUIRED_ABI)
+
+    def test_guard_version_reports_the_recorded_transport_revision(self):
+        text = (ROOT / 'network/guard.c').read_text()
+        match = re.search(r'GUARD_NATIVE_ARCH " mux=(\d+)"\);', text)
+        self.assertIsNotNone(match, 'guard --version format changed')
+        self.assertEqual(int(match[1]), GUARD_MUX)
+        self.assertLessEqual(GUARD_MUX, MUX_PROTOCOL)
 
     def test_native_filter_checks_both_audit_architectures(self):
         source = (ROOT / 'network/guard_seccomp.h').read_text()

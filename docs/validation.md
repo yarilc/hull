@@ -1,5 +1,206 @@
 # Validation record
 
+## Change: `add-local-egress-endpoints` (2026-12-28)
+
+**Start and session.** Branch `add-local-egress-endpoints` from `main`
+`083800ab13819afc585365959d0d7a21f714f418`, with commits `b9bd830`
+(proposal), `263adb3` (validator, store and command), `90abb29` (snapshot,
+multiplex stream kind and relay), `e31719e` (plain-HTTP forwarding, local
+HTTPS tunnels and qualification), `92a6e44` (documentation) and `2ddc49c`
+(record). Round 2, after the verifier's findings, adds `809119a` (bounded
+request-integer parsing with plain-HTTP peer-evidence qualification) and
+`39e11fc` (README fold), plus its refreshed record `5f5e25b`. Round 3 adds
+`57dadf0` (race-free bounded deadlines with first-chunk validation) and
+`7bc1442` (phase-tagged plain-HTTP peer evidence, parsed fail-closed), plus
+its refreshed record `226bc40`. Round 4 adds `c3f9b38` (same-tick results
+ahead of expired deadlines in the Python 3.9 fallback), plus this refreshed
+record.
+Host: Linux `7.2.11-300.fc45.aarch64` `aarch64`, host Python 3.11.2, workspace
+on `virtiofs`, rootless Podman client 4.3.1 (`cgroupfs` manager, no
+`newuidmap`), `localhost/docgen:1.1.0` (Python 3.12.3) and
+`localhost/al2023-systemd:1.1.0` (Python 3.9.25). Runtime images
+(`localhost/hull-core:latest`, `localhost/hull-core-guard-toolchain:development`
+and `localhost/hull-core-engine:latest`) were not prepared in the session.
+Unit runs used `-B`, unset `XDG_CACHE_HOME`, `XDG_DATA_HOME` and
+`XDG_STATE_HOME`, removed `/usr/local/bin` from `PATH`, and private `0700`
+`HULL_TEST_TMPDIR` directories (under `.scratch/add-local-egress-endpoints/runner/`
+on the host, on the container's own private storage inside the images).
+
+**Selection.** `python3 -I tools/select-tests.py main HEAD` reported 84
+changed paths at tier default at the final round-4 head; map sha256
+`491c8cfa1268c5fdb292e67e10141f7d951987db7bd0e941213cb76d1c2eb412` (the map
+is unchanged from round 1). All new
+source, help, test and documentation paths were mapped; the six changed
+fixture help copies under `tests/fixtures/` are classified `full` by the
+existing map and therefore print `Selects everything` as before. The selected
+unit pipeline is
+the whole unit discovery because of those fixture paths; all other selected
+checks were also run below.
+
+**Unit results.**
+
+| Run | Result |
+| --- | --- |
+| Host Python 3.11.2 full unit discovery (`python3 -B tools/parallel_tests.py`) | 1504 tests in 318.201 s, `FAILED (failures=8, errors=2, skipped=105)`. Every round-2, round-3 and round-4 regression test passed; the failures and errors are exactly the pre-sync spec checks and the pre-existing host issues named below. |
+| Host targeted modules (`test_local`, `test_local_endpoints`, `test_local_forward`, `test_mux`, `test_tls_client_hello`, `test_tls_proxy`, `test_session`, `test_netlog`, `test_qualification`, `test_network_policy`, `test_guard`, `test_render_docs`, `test_propagate`, `test_areas`, `test_alignment`, `test_image_pins`, `test_macos_launcher`, `test_setup_wrapper`) | Within the full discovery above, every targeted module passed except the two pre-sync `tools/spec-classes.json` checks and the baseline host failures named below. |
+| `localhost/docgen:1.1.0` Python 3.12.3 (`test_mux`, `test_local_forward`, `test_qualification`, `test_tls_proxy`, `test_tls_client_hello`, `test_local`, `test_local_endpoints`, `test_network_policy`, `test_netlog`, `test_session`) | 282 tests in 33.455 s, `OK` (skipped=8). |
+| `localhost/al2023-systemd:1.1.0` Python 3.9.25 (`test_mux`, `test_local_forward`, `test_qualification`, `test_local`, `test_local_endpoints`, `test_network_policy`, `test_netlog`, `test_session` in full, `test_tls_client_hello`, `test_tls_proxy`) | 282 tests in 33.873 s, 1 error, 9 skipped (the eight harness skips plus `test_real_openssl_retry_binding`, whose openssl CLI is absent in the image). The error is `test_runtime_fixture_installs_every_qualified_file`: `PurePath.parents` slicing is unsupported on Python 3.9; the test helper is untouched by this branch and the identical test on a disposable `main` worktree errors the same way in the same image (reproduced in rounds 2 and 3), so it is pre-existing, not change-caused. The `test_mux` suite passes on Python 3.9, including the external-cancellation and same-tick deadline regression tests. |
+| Python 3.9.25 syntax check of 39 changed Python files (`compile()` in `localhost/al2023-systemd:1.1.0`) | `py39-compile-ok 39`; no `match`, runtime `X | Y` annotations or `asyncio.timeout` in the host modules, and no direct `asyncio.timeout` use outside the `bounded`/`bounded_at` delegation in `network/mux.py`. |
+
+Baseline host issues in this session (reproduced on `main` at `083800ab` in
+the same environment, not caused by this change): `test_render_docs`
+`test_render_preview_against_sibling_wrappers` sees 166 README lines for
+sibling `hull-quartz` (limit 160); the `main` template renders the same 166
+lines for the same checkout, and after the round-2 fold this change's template
+(91 lines, as on `main`) renders every sibling preview at exactly its
+baseline count, so the overflow is the pre-existing one (`hull-core`'s own
+README renders 111 lines); `test_setup` has two `OSError: [Errno 9] Bad file
+descriptor` cases and one
+SELinux smoke expectation; `test_launcher` has four process-rlimit/SELinux
+labeling assertions (two tests, each in the isolated and shared layouts). The
+full discovery also includes the two expected pre-sync
+failures: `test_alignment.SpecAlignmentCheckout.test_checkout_specs_are_aligned`
+and `test_parity.SpecClasses.test_every_reference_capability_has_one_class`
+report that product capability `local-egress-endpoints` has no main spec yet;
+the runner does not edit `openspec/specs/` and spec sync/archive is the
+follow-up below.
+
+**Round 2 (verifier findings).** All four findings are fixed on the branch.
+`parse_content_length()` and `parse_chunk_size()` bound the accepted digits
+(twenty decimal, sixteen hexadecimal) before `int()` and convert every parse
+error to `InvalidRequest`, keeping Python 3.9, 3.11 and 3.12 identical; a
+`Content-Length` of 5000 ASCII digits inside the 8 KiB head is refused with
+`400`/`invalid-request`, recorded in both `traffic.jsonl` and `denials.jsonl`,
+and opens no upstream connection. The qualification fixture persists
+`/logs/qualification-http.json` before it starts listening and records every
+non-TLS or failed-handshake connection with its byte count without crashing
+its listener thread, while the two TLS counters and the mirror evidence stay
+intact, so any unexpected peer connection, with or without bytes, is caught.
+The gate requires that evidence and the trusted proxy's `http`
+`policy-denied` denial record for `qualification.invalid:8443`,
+independently of the TLS counters, and the probe test asserts a single
+connection with a chunked 403 read. The `--hull-local` README material is
+folded into existing lines, keeping `main`'s template line count and every
+sibling preview at its baseline count. Round 2's timeout compatibility and
+evidence formats are superseded by the round-3 fixes below.
+
+**Round 3 (verifier findings).** All three critical findings and the record
+warning are fixed. `network/mux.py` now exposes awaitable `bounded()` and
+`bounded_at()` helpers: on Python 3.11+ they delegate to `asyncio.timeout()`
+and `asyncio.timeout_at()`, and on Python 3.9 the awaitable runs as its own
+task with a loop timer, so the deadline cancels only that task while an
+external cancellation of the caller propagates unchanged through the
+`gather(..., return_exceptions=True)` cleanup. All ten former timeout call
+sites in `network/mux.py` and `network/proxy.py` (`inspect()`,
+`retry_gate()`) and the one in `tests/test_mux.py` use the helpers with
+small local coroutines, `_Deadline` is gone, and a regression test races a
+10 ms deadline against a 10.1 ms external cancellation across twenty trials,
+passing on Python 3.9, 3.11 and 3.12. `http_forward()` resolves the route
+before admission and, for a chunked request, admits the stream, answers
+`100 Continue`, and reads and validates the first chunk-size line before
+opening the upstream socket: a malformed first line (bad hex, oversized
+line, EOF) opens zero upstream connections, answers a synthetic
+`400 Bad Request`, and records the `invalid-request` denial in both
+`traffic.jsonl` and `denials.jsonl`; a valid first line connects, then
+streams the validated chunk and the rest exactly as before, and a malformed
+later chunk still aborts midstream. The qualification fixture's plain-HTTP
+evidence now carries a `phase` tag: the probe runs `plain_http_denied` after
+both TLS checks, the fixture enters `post-tls` when the two TLS counters
+complete, and every connection of that window — zero bytes or not, TLS or
+not — is attributed to the plain-HTTP evidence alone and never to the
+counters. The gate parses `qualification-http.json`,
+`qualification-counts.json`, `qualification-mirror.json` and every
+`traffic.jsonl` line with `unique_object` (duplicate keys fail), requires
+the exact keys with `phase == 'post-tls'` and integer (non-boolean) zeros,
+and requires an explicit `http`/`denied`/`policy-denied` record in
+`traffic.jsonl` itself. Gate unit tests cover duplicate keys, wrong or
+missing phase, nonzero counters including the zero-byte leak, boolean
+values, missing `outcome`, duplicate traffic keys and the rejected
+`denials.jsonl`-only substitute; a behavioral test drives the fixture's own
+`serve()` and verifies the post-TLS zero-byte attribution.
+
+**Round 4 (verifier findings).** The remaining critical issue and the polish
+suggestion are fixed. `_wait_bounded()` in `network/mux.py` now checks the
+task before the timer: a result completing in the same tick as the deadline
+is returned, and after a timer win the cancelled task is gathered and, when
+it completed instead of being cancelled, its result or exception is returned
+so finished work is never discarded as `TimeoutError` — matching
+`asyncio.timeout_at()` on Python 3.11 and 3.12. The already-expired special
+case is gone: an immediate non-suspending coroutine under a passed deadline
+keeps its result (its first step runs before the timer handle) and a
+suspending one is cancelled with `TimeoutError` and no completed work, again
+matching 3.11+. A regression test races `bounded_at()` over twenty trials
+against a future resolving at the exact deadline tick and asserts every
+trial yields either the value with its side effect or a timeout without it,
+never a timeout after the work finished; a second test pins the
+already-expired behavior; the round-3 external-cancellation race still
+passes twenty trials. The synthetic `400` of the malformed first-chunk
+denial is now sent best-effort after the durable denial row, so a vanished
+client can neither interrupt the record nor add a second row, with a focused
+test that makes the client-side send fail.
+
+**Static and repository checks.** `bash tools/shellcheck.sh .` passed (pinned
+ShellCheck image pulled, exit 0); `bash tools/powershell.sh .` passed
+PSScriptAnalyzer and `tests/windows/shim_tests.ps1` with `78 cases, 0 failed`
+(includes `--hull-local` forwarding and help with the machine stopped);
+`python3 -I tools/render_docs.py` regenerated every rendered file and
+`python3 -I tools/render_docs.py --check` passed; `python3 -I tools/parity.py
+check` reported all sections aligned;
+`python3 -I tools/legacy-names.py .` passed; `openspec validate
+add-local-egress-endpoints --strict` reported the change valid;
+`git diff --check main` was clean; `python3 -I -B
+.github/scripts/package_release.py --report-smoke` exited 0 with its
+release-smoke note; `podman run … docker.io/rhysd/actionlint:1.7.7` reports
+one pre-existing `SC2016` info at `.github/workflows/ci.yml:51`, unchanged
+baseline tooling evidence (the branch touches no file under
+`.github/workflows/`); `git diff --stat main -- network/guard.c
+network/guard_landlock.h network/guard_seccomp.h openspec/specs/` and every
+sibling wrapper checkout was empty. No rendered file was hand-edited and no
+artifact names an AI model.
+The `test_local_forward` fixture drives 50 MiB `Expect: 100-continue` POST,
+chunked canonical re-encoding and dropped trailers, pipelining cut-off, SSE
+event-by-event delivery, HEAD, interim/101 response handling, 32 KiB response
+head refusal, and bounded streaming with `tracemalloc`; all passed on host,
+Python 3.12 and Python 3.9.
+
+**Runtime and qualification acceptance (task 6.2).** Unavailable in this
+session: `bash tests/run-runtime.sh --network` and
+`bash tests/run-runtime.sh --qualification` require the prepared immutable
+runtime, proxy and guard-toolchain images (`localhost/hull-core:latest`,
+`localhost/hull-core-guard-toolchain:development`,
+`localhost/hull-core-engine:latest`, all absent by `podman image exists`), and
+the session engine cannot start a nested rootless engine without `newuidmap`.
+The `--network` runtime additions (private-address peer on a disposable engine
+network, disposable local store, plain HTTP SSE, IP-literal HTTPS with
+`TRUST_HOST_CA`, undeclared denial, direct socket denial and `--hull-netlog
+--denied`) are committed for the host follow-up.
+
+**Maintenance note.** Setup must rebuild the egress proxy image (it now copies
+`network/local_endpoints.py`) and installations must be qualified again: the
+qualification revision is `local-enforcement-v3` with the new
+`http-forward-denied` check, and the multiplex protocol is revision 3
+(`HTTP_OPEN`, while the unchanged guard reports `GUARD_MUX = 2`).
+
+**Checks that shared an engine.** In rounds 3 and 4 the Python 3.12 and
+Python 3.9 unit runs shared the Podman engine concurrently (two
+containers), as did ShellCheck and PowerShell lint; the `main`-baseline
+proof container ran alone; the full host unit runs used no containers.
+Rounds 1 and 2 followed the same at-most-two-containers rule.
+
+**Follow-up after closure (pending).**
+- Sync the change specs into `openspec/specs/` and archive the change; the two
+  spec-classes checks then pass without changing `tools/spec-classes.json`.
+- Runner modes `--network`, `--qualification` and `--network-policy` on WSL and
+  on the macOS Podman Machine, including `host.containers.internal` through
+  pasta, slirp4netns and gvproxy.
+- Operator check on a host with a real local inference server over plain HTTP
+  and HTTPS with a private CA through `TRUST_HOST_CA`, in `mirror` and provider
+  sessions.
+- `--hull-local add`, `list`, `remove` and `help` through the managed macOS
+  command and Windows PowerShell 5.1.
+- Adoption of the next reference tag by the six wrappers, each with its
+  checklist.
+
 ## Change: `support-large-mirror-indexes` (2026-12-28)
 
 **Start and session.** Branch `support-large-mirror-indexes` from `main`

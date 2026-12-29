@@ -59,16 +59,18 @@ MANIFEST = (
     PROFILE.wrapper, 'VERSION', 'launcher/core.sh', 'launcher/windows/bootstrap.sh', 'launcher/windows/enter.sh',
     'launcher/macos/entry.py', 'launcher/macos/guest.py', 'launcher/macos/machine.py',
     'agent/launcher.sh', 'agent/help.txt', 'help/main.txt', 'help/toolchain.txt', 'help/mirror.txt',
-    'help/acl.txt', 'help/netlog.txt', 'help/cache.txt', 'Containerfile', '.containerignore', agent_profile.PROFILE, agent_profile.POLICY,
+    'help/acl.txt', 'help/local.txt', 'help/netlog.txt', 'help/cache.txt', 'Containerfile', '.containerignore',
+    agent_profile.PROFILE, agent_profile.POLICY,
     'setup/common.py', 'setup/setup.py', 'setup/launch.py', 'setup/smoke.py', 'setup/diagnostics.py',
-    'setup/toolchains.py', 'setup/family-paths.json', 'setup/mirrors.py', 'setup/acl.py', 'setup/netlog.py',
-    'setup/cache.py', 'setup/engine.py', 'network/Containerfile', 'network/.containerignore',
+    'setup/toolchains.py', 'setup/family-paths.json', 'setup/mirrors.py', 'setup/acl.py', 'setup/local.py',
+    'setup/netlog.py', 'setup/cache.py', 'setup/engine.py', 'network/Containerfile', 'network/.containerignore',
     'launcher/engine/Containerfile', 'launcher/engine/.containerignore', 'launcher/engine/cgroup.sh',
     'launcher/engine/containers.conf', 'launcher/engine/entrypoint.sh', 'launcher/engine/resolv.conf',
     'launcher/engine/start.sh', 'launcher/engine/storage.conf',
     'network/guard-build.Containerfile', 'network/build-guard.sh',
     'network/guard.c', 'network/guard_landlock.h', 'network/guard_seccomp.h',
-    'network/control.py', 'network/policy.py', 'network/mirror_policy.py', 'network/mirror.py',
+    'network/control.py', 'network/policy.py', 'network/mirror_policy.py', 'network/local_endpoints.py',
+    'network/mirror.py',
     'network/mirror_cache.py', 'network/mirror_metadata.py',
     'network/agent_profile.py', 'network/session.py', 'network/mirror_settings.py', 'network/hull-fetch',
     'network/proxy.py', 'network/proxy_hardening.py', 'network/agent_budgets.py',
@@ -597,8 +599,8 @@ def allowed_host_sandbox_mount(mount, host_root, *, is_shared_dir=False, wrapper
     Paths that do not overlap host_root are unrestricted by this rule. Paths
     overlapping host_root must lie strictly inside <host_root>/<wrapper>/
     (excluding preferences.json) for config/state mounts, or strictly inside
-    <host_root>/shared/ (excluding shared/mirrors, shared/toolchains and shared/acl) for
-    declared shared directories.
+    <host_root>/shared/ (excluding shared/mirrors, shared/toolchains, shared/acl,
+    shared/local and shared/.agents) for declared shared directories.
     """
     target = Path(mount).resolve()
     root = Path(host_root).resolve()
@@ -610,6 +612,7 @@ def allowed_host_sandbox_mount(mount, host_root, *, is_shared_dir=False, wrapper
                 and not _overlaps_case_aware(target, shared_root / 'mirrors')
                 and not _overlaps_case_aware(target, shared_root / 'toolchains')
                 and not _overlaps_case_aware(target, shared_root / 'acl')
+                and not _overlaps_case_aware(target, shared_root / 'local')
                 and not _overlaps_case_aware(target, shared_root / '.agents'))
     wrapper_root = root / (wrapper or PROFILE.name)
     return (_strictly_inside(target, wrapper_root)

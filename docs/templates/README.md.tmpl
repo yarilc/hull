@@ -73,7 +73,7 @@ The runtime image no longer includes the OpenSpec CLI, and sessions no longer sh
 
 ## Network Modes
 
-{{NETWORK_AND_AUTH_SECTION}}
+{{NETWORK_AND_AUTH_SECTION}} Local endpoints: `{{NAME}} --hull-local add <http|https>://<host>:<port>` (also `list`, `remove <id>`, `help`) declares exact services in the local class only (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `169.254.0.0/16`, `fc00::/7`; never cloud metadata, loopback or public addresses) for `mirror` and `provider` modes, stored in `${XDG_DATA_HOME:-~/.local/share}/hull-local/` on Linux or `shared/local/` under `~/.config/hull/` on Podman Machine hosts. Bind services to the host gateway address the backend reaches (`host.containers.internal`: `169.254.1.2` pasta, `10.0.2.2` slirp4netns, `192.168.127.254` gvproxy), trust private CAs only through `{{ENV_PREFIX}}_TRUST_HOST_CA`, and stream long responses (SSE or chunked; idle exchanges close after 300 seconds). Plain HTTP is unencrypted and inspected only at its request head; an endpoint is a two-way channel to everything that host and port serves. See [docs/mirrors.md](docs/mirrors.md#local-endpoints-mirror--provider-modes).
 
 {{AGENT_NOTES}}
 
@@ -85,7 +85,7 @@ The runtime image no longer includes the OpenSpec CLI, and sessions no longer sh
 | [macOS (Apple Silicon)](docs/macos.md) | Homebrew Podman, dedicated `hull` machine & auto start/stop, managed Mac command, verification |
 | [Windows (PowerShell)](docs/windows.md) | Dedicated `hull` WSL machine & auto start/stop, `--hull-install` / uninstall, Host CA, toolchains, limits |
 | [Toolchains & Container Tests](docs/toolchains.md) | Shared `/toolchains` library, the 11 standalone toolchain kits (OpenSpec included), custom recipes and `check`, persistent toolchain state, session container engine & nested systemd |
-| [Dependency Mirrors & Host CA](docs/mirrors.md) | `--hull-mirror` profiles, `.hull-mirrors.json`, LAN/public registries, project ACLs and tunnel grants (`--hull-acl`, `hull-fetch`), traffic log and denied destinations (`--hull-netlog`), corporate TLS proxy CA trust |
+| [Dependency Mirrors & Host CA](docs/mirrors.md) | `--hull-mirror` profiles, `.hull-mirrors.json`, LAN/public registries, project ACLs and tunnel grants (`--hull-acl`, `hull-fetch`), local endpoints (`--hull-local`), traffic log and denied destinations (`--hull-netlog`), corporate TLS proxy CA trust |
 | [Security, Mounts & Budgets](docs/security.md) | Workspace & Git worktree mounts, shared vs isolated state, capability drop, memory/CPU/process budgets, SELinux/AppArmor |
 
 {{CONTRACTS_FOOTER}}
