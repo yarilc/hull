@@ -7,6 +7,7 @@ setup/common.py --manifest.
 """
 import argparse
 import ast
+import datetime
 import gzip
 import hashlib
 import html
@@ -167,8 +168,63 @@ def extract_changelog_section(root, version):
     return '\n'.join(body) + '\n'
 
 
+def has_product_definitions(root):
+    root = Path(root)
+    return (root / 'products').is_dir() and (root / 'tools/assemble.py').is_file()
+
+
+def product_names(root):
+    root = Path(root).resolve()
+    if has_product_definitions(root):
+        return load_assembler(root).list_products(root)
+    return [read_profile_name(root)]
+
+
+def current_product_digest(root, name):
+    root = Path(root).resolve()
+    if has_product_definitions(root):
+        return dict(product_functional_hashes(root, name))[name]
+    return functional_digest(root, name)
+
+
 def pinned_components_markdown(root):
-    """Return a concise Markdown summary of pinned Containerfile/.version inputs."""
+    """Return a concise Markdown summary of pinned runtime inputs."""
+    root = Path(root)
+    lines = ['### Pinned runtime components', '']
+    if has_product_definitions(root):
+        base = root / 'Containerfile.base'
+        base_image = None
+        if base.is_file():
+            for line in read_text_lf(base).splitlines():
+                stripped = line.strip()
+                if stripped.startswith('FROM '):
+                    base_image = stripped[5:].strip()
+                    break
+        if base_image:
+            lines.append(f'- Base image: `{base_image}`')
+        else:
+            lines.append('- Base image: (missing)')
+        lines.append('')
+        for name in load_assembler(root).list_products(root):
+            directory = root / 'products' / name
+            pins = []
+            fragment = directory / 'Containerfile.agent'
+            if fragment.is_file():
+                for line in read_text_lf(fragment).splitlines():
+                    match = ARG_VERSION_RE.fullmatch(line.strip())
+                    if match:
+                        pins.append(f'  - `{match.group(1)}`: `{match.group(2)}`')
+            dot_version = directory / '.version'
+            if dot_version.is_file():
+                cli_ver = read_text_lf(dot_version).strip()
+                if cli_ver:
+                    pins.append(f'  - Harness CLI (`.version`): `{cli_ver}`')
+            if not pins:
+                pins = ['  - shell only']
+            lines.append(f'- `{name}`:')
+            lines.extend(pins)
+            lines.append('')
+        return '\n' + '\n'.join(lines).rstrip() + '\n'
     items = []
     containerfile = root / 'Containerfile'
     if containerfile.is_file():
@@ -266,7 +322,7 @@ def markdown_headings(markdown):
 
 def repository_only(path):
     return (privacy.repository_record(path) or path in SOURCE_DOCS or SOURCE_SPIKE.fullmatch(path) is not None
-            or re.fullmatch(r'docs/validation/[^/]+\.md', path) is not None
+            or path.startswith('docs/validation/')
             or path == 'openspec' or path.startswith('openspec/'))
 
 
@@ -980,63 +1036,205 @@ def git_required(root, *args):
     return output
 
 
-def check_smoke(root, tag):
-    """Validate release-smoke.json for tag against HEAD; return the accepted run per architecture."""
-    version = check_tag(root, tag)
-    path = root / SMOKE_RECORD
+SMOKE_STATUSES = ('pass', 'fail', 'not-run')
+SMOKE_DIGEST_RE = re.compile(r'^[0-9a-f]{64}$')
+SMOKE_DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+
+
+def canonical_smoke_record(record):
+    """Return the canonical JSON bytes of a schema 2 smoke record."""
+    return json.dumps(record, indent=2, sort_keys=True, ensure_ascii=True) + '\n'
+
+
+def validate_smoke_run(run):
+    """Validate and normalize one product/architecture smoke run."""
+    if not isinstance(run, dict):
+        raise PackagingError('run must be a JSON object')
+    required = ('commit', 'date', 'functional_sha256', 'host', 'operator', 'tests', 'version')
+    missing = [key for key in required if key not in run]
+    if missing:
+        raise PackagingError('run is missing field(s): ' + ', '.join(missing))
+    extra = sorted(set(run) - set(required))
+    if extra:
+        raise PackagingError('run has unknown field(s): ' + ', '.join(extra))
+    checks = run['tests']
+    if not isinstance(checks, dict) or set(checks) != set(SMOKE_CHECKS):
+        raise PackagingError('tests must hold setup, version and session results')
+    for check in SMOKE_CHECKS:
+        if checks[check] not in SMOKE_STATUSES:
+            raise PackagingError(f'tests.{check} must be pass, fail or not-run')
+    commit = run['commit']
+    if not isinstance(commit, str) or not GIT_COMMIT.fullmatch(commit):
+        raise PackagingError('commit must be a full 40-character lowercase hex commit')
+    date = run['date']
+    if not isinstance(date, str) or not SMOKE_DATE_RE.fullmatch(date):
+        raise PackagingError('date must be YYYY-MM-DD')
+    try:
+        datetime.date.fromisoformat(date)
+    except ValueError:
+        raise PackagingError('date must be a valid YYYY-MM-DD date') from None
+    digest = run['functional_sha256']
+    if not isinstance(digest, str) or not SMOKE_DIGEST_RE.fullmatch(digest):
+        raise PackagingError('functional_sha256 must be 64 lowercase hex characters')
+    version = run['version']
+    if not isinstance(version, str) or not VERSION_RE.fullmatch(version):
+        raise PackagingError('version must be a semantic version')
+    for field in ('host', 'operator'):
+        value = run[field]
+        if not isinstance(value, str) or not value.strip():
+            raise PackagingError(f'{field} must be a nonempty string')
+    return {key: run[key] for key in required}
+
+
+def load_smoke_record(root, *, missing_ok=False):
+    path = Path(root) / SMOKE_RECORD
+    if not path.is_file():
+        if missing_ok:
+            return None
+        raise PackagingError(f'missing required file: {SMOKE_RECORD}')
     try:
         data = json.loads(read_text_lf(path))
     except json.JSONDecodeError as error:
         raise PackagingError(f'invalid JSON in {SMOKE_RECORD}: {error}') from None
-    if not isinstance(data, dict) or data.get('version') != version:
-        raise PackagingError(f'{SMOKE_RECORD} does not record version {version}')
-    runs = data.get('runs')
-    if not isinstance(runs, list):
-        raise PackagingError(f'{SMOKE_RECORD}: runs must be a list')
+    if not isinstance(data, dict):
+        raise PackagingError(f'{SMOKE_RECORD} must hold a JSON object')
+    if data.get('schema') != 2 or isinstance(data.get('schema'), bool):
+        raise PackagingError(f'{SMOKE_RECORD} must use schema 2, found {data.get("schema")!r}')
+    products = data.get('products')
+    if not isinstance(products, dict):
+        raise PackagingError(f'{SMOKE_RECORD}: products must be an object')
+    for product, arches in products.items():
+        if not isinstance(product, str) or not isinstance(arches, dict):
+            raise PackagingError(f'{SMOKE_RECORD}: product entries must map architectures to runs')
+        for arch in arches:
+            if arch not in SMOKE_ARCHITECTURES:
+                raise PackagingError(f'{SMOKE_RECORD}: unknown architecture {arch!r} for {product}')
+    return data
+
+
+def write_smoke_record(path, record):
+    path = Path(path)
+    path.write_text(canonical_smoke_record(record), encoding='utf-8')
+
+
+def record_smoke(root, product, arch, run_file):
+    """Validate one run and update release-smoke.json canonically."""
+    root = Path(root).resolve()
+    if arch not in SMOKE_ARCHITECTURES:
+        raise PackagingError(f'unknown architecture: {arch}')
+    names = product_names(root)
+    if product not in names:
+        raise PackagingError(f'unknown product: {product}')
+    try:
+        run_data = json.loads(Path(run_file).read_text(encoding='utf-8'))
+    except (OSError, ValueError) as error:
+        raise PackagingError(f'cannot read run file {run_file}: {error}') from None
+    run = validate_smoke_run(run_data)
+    record = load_smoke_record(root, missing_ok=True)
+    if record is None:
+        record = {'products': {}, 'schema': 2}
+    products = {name: dict(arches) for name, arches in record['products'].items()}
+    products.setdefault(product, {})[arch] = run
+    record = {'products': products, 'schema': 2}
+    write_smoke_record(root / SMOKE_RECORD, record)
+    return record
+
+
+def smoke_run_problems(root, run, digest, head):
+    problems = []
+    try:
+        validated = validate_smoke_run(run)
+    except PackagingError as error:
+        return [str(error)]
+    if validated['functional_sha256'] != digest:
+        problems.append('functional_sha256 is stale')
+    failed = [check for check in SMOKE_CHECKS if validated['tests'][check] != 'pass']
+    if failed:
+        problems.append('lacks a pass for ' + ', '.join(failed))
+    if subprocess.run(['git', 'merge-base', '--is-ancestor', validated['commit'], head], cwd=root,
+                      capture_output=True).returncode != 0:
+        problems.append(f'commit {validated["commit"]} is not an ancestor of HEAD')
+    return problems
+
+
+def check_smoke(root, tag):
+    """Validate release-smoke.json for tag against every product's current digest."""
+    root = Path(root).resolve()
+    check_tag(root, tag)
+    record = load_smoke_record(root)
+    names = product_names(root)
+    products = record['products']
+    problems = []
+    for product in sorted(set(products) - set(names)):
+        problems.append(f'{product}: unknown product')
+    digests = {name: current_product_digest(root, name) for name in names}
     head = git_required(root, 'rev-parse', 'HEAD')
     accepted = {}
-    problems = []
-    for arch in SMOKE_ARCHITECTURES:
-        reasons = []
-        for run in runs:
-            if not isinstance(run, dict) or run.get('arch') != arch:
+    for name in names:
+        entry = products.get(name)
+        if not isinstance(entry, dict):
+            entry = {}
+        for arch in SMOKE_ARCHITECTURES:
+            if arch not in entry:
+                problems.append(f'{name} {arch}: missing run')
                 continue
-            commit = run.get('commit')
-            checks = run.get('tests')
-            missing = [key for key in ('date', 'operator') if not isinstance(run.get(key), str) or not run[key].strip()]
-            if missing:
-                reasons.append(f'run without {", ".join(missing)}')
-                continue
-            if not isinstance(commit, str) or not GIT_COMMIT.fullmatch(commit):
-                reasons.append('run without a full commit ID')
-                continue
-            if not isinstance(checks, dict):
-                reasons.append(f'run at {commit[:12]} without a tests object')
-                continue
-            failed = [check for check in SMOKE_CHECKS if checks.get(check) != 'pass']
-            if failed:
-                reasons.append(f'run at {commit[:12]} lacks a pass for {", ".join(failed)}')
-                continue
-            if subprocess.run(['git', 'merge-base', '--is-ancestor', commit, head], cwd=root,
-                              capture_output=True).returncode != 0:
-                reasons.append(f'run at {commit[:12]} is not an ancestor of HEAD')
-                continue
-            changed = [item for item in git_required(root, 'diff', '--name-only', '-z', commit, head).split('\0')
-                       if item]
-            others = [item for item in changed if item != SMOKE_RECORD]
-            if others:
-                paths = ', '.join(map(privacy.safe_location, others[:5]))
-                reasons.append(f'run at {commit[:12]} predates changes to {paths}')
-                continue
-            accepted[arch] = run
-            break
-        if arch not in accepted:
-            problems.append(f'{arch}: ' + ('; '.join(reasons) if reasons else 'no run recorded'))
+            reasons = smoke_run_problems(root, entry[arch], digests[name], head)
+            if reasons:
+                for reason in reasons:
+                    problems.append(f'{name} {arch}: {reason}')
+            else:
+                accepted.setdefault(name, {})[arch] = entry[arch]
     if problems:
         raise PackagingError(f'{SMOKE_RECORD} does not confirm {tag}: ' + ' | '.join(problems))
     return accepted
 
 
+def report_smoke(root):
+    """Print the smoke readiness report; never fails."""
+    root = Path(root).resolve()
+    try:
+        record = load_smoke_record(root)
+        names = product_names(root)
+        digests = {name: current_product_digest(root, name) for name in names}
+        head = git_required(root, 'rev-parse', 'HEAD')
+    except PackagingError as error:
+        print(f'note: {error}')
+        return 0
+    products = record['products']
+    for name in names:
+        entry = products.get(name)
+        if not isinstance(entry, dict):
+            entry = {}
+        for arch in SMOKE_ARCHITECTURES:
+            if arch not in entry:
+                print(f'{name} {arch}: missing (no run recorded)')
+                continue
+            run = entry[arch]
+            try:
+                validated = validate_smoke_run(run)
+            except PackagingError as error:
+                print(f'{name} {arch}: failing ({error})')
+                continue
+            failed = [check for check in SMOKE_CHECKS if validated['tests'][check] != 'pass']
+            if failed:
+                print(f'{name} {arch}: failing (lacks a pass for {", ".join(failed)})')
+                continue
+            if validated['functional_sha256'] != digests[name]:
+                print(f'{name} {arch}: stale (functional_sha256 mismatch)')
+                continue
+            if subprocess.run(['git', 'merge-base', '--is-ancestor', validated['commit'], head],
+                              cwd=root, capture_output=True).returncode != 0:
+                print(f'{name} {arch}: failing (commit is not an ancestor of HEAD)')
+                continue
+            print(f'{name} {arch}: ready ({validated["commit"]})')
+    for name in sorted(set(products) - set(names)):
+        entry = products.get(name)
+        if not isinstance(entry, dict):
+            entry = {}
+        for arch in SMOKE_ARCHITECTURES:
+            if arch in entry:
+                print(f'{name} {arch}: failing (unknown product)')
+    return 0
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Validate and package Hull release archives.')
     parser.add_argument('--root', default=str(Path(__file__).resolve().parents[2]),
@@ -1051,6 +1249,8 @@ def main(argv=None):
                         help='report whether release-smoke.json confirms v<VERSION>; never fails on a missing record')
     parser.add_argument('--extract-notes', metavar='VERSION',
                         help='print release notes for VERSION extracted from CHANGELOG.md')
+    parser.add_argument('--record-smoke', nargs=3, metavar=('PRODUCT', 'ARCH', 'RUN_FILE'),
+                        help='validate one operator run and rewrite release-smoke.json canonically')
     parser.add_argument('--output-dir', metavar='DIR',
                         help='build deterministic release archives and SHA256SUMS in DIR')
     parser.add_argument('--tag', metavar='TAG',
@@ -1069,6 +1269,16 @@ def main(argv=None):
     root = Path(args.root).resolve()
 
     try:
+        if args.record_smoke:
+            for flag, value in (('--check-version', args.check_version), ('--check-tag', args.check_tag),
+                                ('--check-smoke', args.check_smoke), ('--report-smoke', args.report_smoke),
+                                ('--extract-notes', args.extract_notes), ('--output-dir', args.output_dir),
+                                ('--verify-archives', args.verify_archives), ('--product', args.product),
+                                ('--functional-hash', args.functional_hash)):
+                if value:
+                    raise PackagingError(f'--record-smoke cannot be combined with {flag}')
+            record_smoke(root, *args.record_smoke)
+            return 0
         if args.product is not None:
             forbidden = []
             for flag, value in (('--check-version', args.check_version), ('--check-tag', args.check_tag),
@@ -1091,31 +1301,34 @@ def main(argv=None):
                 print(f"Packaged {Path(result['tarball']).name} and {Path(result['zipfile']).name}")
             return 0
         if args.check_version:
-            name = reference_product(root)
             version = read_version(root)
-            print(f'{name} {version}')
+            if has_product_definitions(root):
+                assembler = load_assembler(root)
+                assembler.check(root)
+                print(f'{assembler.REFERENCE_PRODUCT} {version}')
+            else:
+                name = read_profile_name(root)
+                print(f'{name} {version}')
             return 0
         if args.check_tag:
             check_tag(root, args.check_tag)
             print(f'{reference_product(root)} {args.check_tag}')
             return 0
         if args.check_smoke:
-            for arch, run in check_smoke(root, args.check_smoke).items():
-                print(f'{arch}: confirmed at {run["commit"]}')
+            accepted = check_smoke(root, args.check_smoke)
+            for name in sorted(accepted):
+                for arch in SMOKE_ARCHITECTURES:
+                    print(f'{name} {arch}: confirmed at {accepted[name][arch]["commit"]}')
             return 0
         if args.report_smoke:
-            tag = f'v{read_version(root)}'
-            try:
-                check_smoke(root, tag)
-                print(f'{SMOKE_RECORD} confirms {tag}')
-            except PackagingError as error:
-                print(f'note: {error}')
-            return 0
+            return report_smoke(root)
         if args.extract_notes:
             sys.stdout.write(build_release_notes(root, args.extract_notes))
             return 0
         if args.functional_hash:
-            name = reference_product(root)
+            if has_product_definitions(root):
+                raise PackagingError('--functional-hash requires --product in a checkout with product definitions')
+            name = read_profile_name(root)
             print(f'{name} {functional_digest(root, name)}')
             return 0
         if args.verify_archives:
@@ -1126,6 +1339,8 @@ def main(argv=None):
                 print(f"Functional digest: {result['name']} {result['functional_sha256']}")
             return 0
         if args.output_dir:
+            if has_product_definitions(root):
+                raise PackagingError('--output-dir requires --product in a checkout with product definitions')
             result = package_release(root, args.output_dir, tag=args.tag, source_repository=args.source_repository,
                                      source_revision=args.source_revision)
             print(f"Packaged {result['tarball'].name} and {result['zipfile'].name}")

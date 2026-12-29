@@ -92,7 +92,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
 
 ## 3. Packaging and smoke record schema 2
 
-- [ ] 3.1 Change the packager's monorepo rules in
+- [x] 3.1 Change the packager's monorepo rules in
   `.github/scripts/package_release.py` (design D8):
   - `--check-version` checks every definition;
   - `--output-dir` and `--functional-hash` without `--product` are refused
@@ -105,12 +105,12 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   - `--product all` into a scratch directory gives 14 archives;
   - `sha256sum -c SHA256SUMS` passes;
   - `--verify-archives` passes.
-- [ ] 3.2 Make `--extract-notes X.Y.Z` print "### Pinned runtime components"
+- [x] 3.2 Make `--extract-notes X.Y.Z` print "### Pinned runtime components"
   with the base image once and one sub-list per product (design D8). Add
   tests with a fixture changelog holding shared and product-prefixed
   entries. Verify that the notes of a fixture version list every product and
   pass the notes privacy check.
-- [ ] 3.3 Implement smoke schema 2 (design D9), with tests in
+- [x] 3.3 Implement smoke schema 2 (design D9), with tests in
   `tests/test_release_packaging.py` for every scenario of "Payload-hash
   operator smoke record", "Smoke record check before publication" and "Smoke
   readiness report in CI":
@@ -120,7 +120,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
 
   Verify the tests, and that the canonical bytes of each test record equal
   `json.dumps(..., indent=2, sort_keys=True, ensure_ascii=True)` plus LF.
-- [ ] 3.4 Replace `release-smoke.json` with the canonical empty schema 2
+- [x] 3.4 Replace `release-smoke.json` with the canonical empty schema 2
   record. Verify that `--report-smoke` prints `missing` for each of the 14
   product and architecture pairs and exits 0, and that
   `--check-smoke "v$(cat VERSION)"` passes the tag check and then refuses,

@@ -70,23 +70,19 @@ class ProductPackagingTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def test_hull_core_product_matches_default_packaging(self):
-        default_out = self.base / 'default-out'
+    def test_hull_core_product_packages_from_its_definition(self):
         product_out = self.base / 'product-out'
-        assembler = packager.load_assembler(self.checkout)
-        built = self.base / 'built-tree'
-        assembler.build('hull-core', built, root=self.checkout)
-        packager.package_release(built / 'hull-core', default_out, source_date_epoch=EPOCH,
-                                 source_repository=REPOSITORY, source_revision=REVISION)
         result = packager.package_release(self.checkout, product_out, product='hull-core',
                                           source_date_epoch=EPOCH, source_repository=REPOSITORY,
                                           source_revision=REVISION)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]['name'], 'hull-core')
-        self.assertEqual(sorted(path.name for path in default_out.iterdir()),
-                         sorted(path.name for path in product_out.iterdir()))
-        for name in sorted(path.name for path in default_out.iterdir()):
-            self.assertEqual((default_out / name).read_bytes(), (product_out / name).read_bytes(), name)
+        version = (self.checkout / 'VERSION').read_text(encoding='utf-8').strip()
+        self.assertEqual(sorted(path.name for path in product_out.iterdir()),
+                         sorted(['SHA256SUMS', f'hull-core-v{version}.tar.gz', f'hull-core-v{version}.zip']))
+        names = archive_names(product_out / f'hull-core-v{version}.tar.gz')
+        self.assertIn(f'hull-core-v{version}/hull-core.sh', names)
+        self.assertIn(f'hull-core-v{version}/help/main.txt', names)
 
     def test_product_all_packages_root_and_fixture_products(self):
         output = self.base / 'all-out'
@@ -181,6 +177,40 @@ class ProductPackagingTests(unittest.TestCase):
         self.assertEqual(run.returncode, 1)
         self.assertIn('--product requires --output-dir or --functional-hash', run.stderr)
 
+
+    def test_monorepo_packaging_rules_and_check_version(self):
+        refused = self.base / 'refused-out'
+        for args in (['--root', str(self.checkout), '--output-dir', str(refused)],
+                     ['--root', str(self.checkout), '--functional-hash']):
+            with self.subTest(args=args):
+                run = run_cli(*args)
+                self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+                self.assertIn('--product', run.stderr)
+                self.assertFalse(refused.exists())
+        version = (self.checkout / 'VERSION').read_text(encoding='utf-8').strip()
+        ok = run_cli('--root', str(self.checkout), '--check-version')
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        self.assertIn(version, ok.stdout)
+        built = self.base / 'rules-tree'
+        packager.load_assembler(self.checkout).build('hull-core', built, root=self.checkout)
+        tree_hash = run_cli('--root', str(built / 'hull-core'), '--functional-hash')
+        self.assertEqual(tree_hash.returncode, 0, tree_hash.stderr)
+        self.assertTrue(tree_hash.stdout.startswith('hull-core '))
+        fragment = self.checkout / 'products/fixture-agent/Containerfile.agent'
+        original = fragment.read_bytes()
+        try:
+            fragment.write_text('FROM example\n', encoding='utf-8')
+            broken = run_cli('--root', str(self.checkout), '--check-version')
+            self.assertEqual(broken.returncode, 1, broken.stdout + broken.stderr)
+            self.assertIn('fixture-agent', broken.stderr)
+        finally:
+            fragment.write_bytes(original)
+
+    def test_repository_only_uses_the_validation_prefix(self):
+        for path in ('docs/validation/README.md', 'docs/validation/archive/hull-amber.md',
+                     'docs/validation/v1.3.md', 'AGENTS.md', 'release-smoke.json'):
+            self.assertTrue(packager.repository_only(path), path)
+        self.assertFalse(packager.repository_only('docs/validation.md.example'))
 
     def test_agent_guide_links_its_product_validation_record(self):
         output = self.base / 'cobalt-record-out'

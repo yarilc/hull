@@ -1,29 +1,4 @@
 {
-  "version": "1.2.0",
-  "runs": [
-    {
-      "arch": "x86_64",
-      "commit": "83c57eb5158f4fcb5715f57d6da5421930c6c941",
-      "date": "2026-12-21",
-      "operator": "yarilc",
-      "host": "Windows, WSL2 distribution of the Podman Machine",
-      "tests": {
-        "setup": "pass",
-        "version": "pass",
-        "session": "pass"
-      }
-    },
-    {
-      "arch": "aarch64",
-      "commit": "83c57eb5158f4fcb5715f57d6da5421930c6c941",
-      "date": "2026-12-21",
-      "operator": "yarilc",
-      "host": "Apple Silicon macOS, Podman Machine",
-      "tests": {
-        "setup": "pass",
-        "version": "pass",
-        "session": "pass"
-      }
-    }
-  ]
+  "products": {},
+  "schema": 2
 }
