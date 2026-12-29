@@ -16,7 +16,8 @@ ENV AGY_CLI_DISABLE_AUTO_UPDATE=true
 # verifies TLS against the image roots plus the optional build-ca secret (host CA
 # trust); the combined bundle lives in /tmp/agy and is removed with it.
 RUN --mount=type=secret,id=build-ca,required=false \
-    dpkg-query -W gzip libc6 libgcc-s1 libstdc++6 openssl \
+    dpkg-query -W -f='${db:Status-Status}\n' gzip libc6 libgcc-s1 libstdc++6 openssl \
+    | awk 'BEGIN { n = 0; ok = 1 } { n++; if ($0 != "installed") ok = 0 } END { if (n != 5 || !ok) exit 1 }' \
     && case "$(uname -m)" in \
         x86_64|amd64) agy_url="$AGY_URL_AMD64"; agy_sha512="$AGY_SHA512_AMD64" ;; \
         aarch64|arm64) agy_url="$AGY_URL_ARM64"; agy_sha512="$AGY_SHA512_ARM64" ;; \
