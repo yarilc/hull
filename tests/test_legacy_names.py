@@ -114,6 +114,22 @@ class LegacyNames(unittest.TestCase):
         self.assertEqual(result.stdout.splitlines(),
                          ['openspec/specs/container-launcher/spec.md:3: ' + OLD['option'][:12]])
 
+    def test_active_removed_delta_retires_its_main_spec_from_the_scan(self):
+        self.write('openspec/changes/retire-old/specs/legacy-cap/spec.md',
+                   '# Spec Delta\n\n## REMOVED Requirements\n\n### Requirement: Old\n')
+        self.write('openspec/specs/legacy-cap/spec.md', OLD['tag'] + '\n')
+        result = self.run_tool()
+        self.assertEqual((result.returncode, result.stdout), (0, ''), result.stderr)
+
+    def test_partial_delta_does_not_retire_its_main_spec(self):
+        self.write('openspec/changes/update-old/specs/legacy-cap/spec.md',
+                   '# Spec Delta\n\n## ADDED Requirements\n\n### Requirement: New\n\n'
+                   '## REMOVED Requirements\n\n### Requirement: Old\n')
+        self.write('openspec/specs/legacy-cap/spec.md', OLD['tag'] + '\n')
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('openspec/specs/legacy-cap/spec.md:1: ', result.stdout)
+
     def test_untracked_files_and_binary_files_are_ignored(self):
         (self.root / 'scratch.txt').write_text(OLD['reference'] + '\n')
         self.write('image.bin', '\0' + OLD['reference'])

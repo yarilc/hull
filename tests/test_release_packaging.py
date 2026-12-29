@@ -269,6 +269,7 @@ class ReleasePackagingTests(unittest.TestCase):
             'README.md': '# Product\n\n[Missing](docs/validation/README.md)\n',
         })
         commit_source(repo)
+        (repo / 'docs/validation').mkdir()
         (repo / 'docs/validation/README.md').write_text('# Validation outside the source commit\n', encoding='utf-8')
         run = subprocess.run(
             [sys.executable, '-I', '-B', str(PACKAGER_PATH), '--root', str(repo),

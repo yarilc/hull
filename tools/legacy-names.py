@@ -7,10 +7,10 @@ Usage:
 Reference-only: this tool lives in the monorepo and is never copied. It checks
 the monorepo (the default), a former wrapper checkout or a toolchain checkout.
 It scans the files Git tracks, skips history (planning changes, the workspace
-history, the validation records and released changelog sections) and the
-citations listed in CITATIONS, and prints one `path:line: name` line for every
-old name it finds. It exits 1 when it finds one, 0 when it finds none and 2 when
-the checkout cannot be read.
+history, the validation records, released changelog sections and main specs
+retired by an active change) and the citations listed in CITATIONS, and prints
+one `path:line: name` line for every old name it finds. It exits 1 when it finds
+one, 0 when it finds none and 2 when the checkout cannot be read.
 """
 import re
 import subprocess
@@ -74,6 +74,23 @@ def cited(path, name, line):
                for cited_path, cited_name, text in CITATIONS)
 
 
+def retired_specs(root):
+    """Main spec paths retired by an active change's REMOVED-only delta."""
+    retired = set()
+    changes = Path(root) / 'openspec' / 'changes'
+    if not changes.is_dir():
+        return retired
+    for delta in sorted(changes.glob('*/specs/*/spec.md')):
+        try:
+            text = delta.read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            continue
+        headings = {line.strip() for line in text.splitlines() if line.startswith('## ')}
+        if headings == {'## REMOVED Requirements'}:
+            retired.add(f'openspec/specs/{delta.parent.name}/spec.md')
+    return retired
+
+
 def current_lines(path, text):
     """(number, line) for the lines that describe the current state."""
     released = False
@@ -88,8 +105,9 @@ def current_lines(path, text):
 def findings(root):
     root = Path(root)
     found = []
+    retired = retired_specs(root)
     for path in tracked_files(root):
-        if path.startswith(SKIPPED_PREFIXES) or path in SKIPPED_FILES:
+        if path.startswith(SKIPPED_PREFIXES) or path in SKIPPED_FILES or path in retired:
             continue
         try:
             data = (root / path).read_bytes()

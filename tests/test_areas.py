@@ -504,7 +504,7 @@ class Checklist(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('git') and (ROOT / '.git').exists(), 'needs this checkout and git')
     def test_full_tier_of_this_checkout(self):
-        result = self.run_selector('--full', '--checklist')
+        result = self.run_selector('--full', '--checklist', 'HEAD', 'HEAD')
         self.assertEqual(result.returncode, 0, result.stderr)
         lines = [line.split('\t') for line in result.stdout.splitlines()]
         self.assertTrue(lines)
@@ -545,12 +545,12 @@ class Checklist(unittest.TestCase):
         self.assertIn('runtime', mode_names)
         self.assertEqual(kinds['windows'], 'manual')
         self.assertEqual(kinds['macos'], 'manual')
-        self.assertEqual({name for kind, name, _ in lines if kind == 'manual'}, {'windows', 'macos', 'py39'})
+        self.assertEqual({name for kind, name, _ in lines if kind == 'manual'}, {'windows', 'macos'})
         self.assertEqual(kinds['guidelines'], 'workspace')
         self.assertEqual({name for name in MAP['checks'] if kinds.get(name) == 'check'},
                          set(MAP['checks']) - {'guidelines'})
         # The same commands, in the same order, as the grouped output.
-        full = json.loads(self.run_selector('--full', '--json').stdout)
+        full = json.loads(self.run_selector('--full', '--json', 'HEAD', 'HEAD').stdout)
         self.assertEqual([command for _, _, command in lines], [item['command'] for item in full['commands']])
 
     def test_checklist_excludes_json(self):
