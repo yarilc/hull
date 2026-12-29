@@ -42,14 +42,14 @@
 
 ## 5. Product assembler
 
-- [ ] 5.1 Write `tools/assemble.py` with the subcommands `list`, `build`, `check` and `sync-root`, using only the standard library and Python 3.9 or later. It builds the in-memory tree and checks the layout and destinations (design D1, D8). Add synthetic products under `tests/fixtures/products/` (design D13), with no pin-shaped text. Add `tests/test_assemble.py` cases for:
+- [x] 5.1 Write `tools/assemble.py` with the subcommands `list`, `build`, `check` and `sync-root`, using only the standard library and Python 3.9 or later. It builds the in-memory tree and checks the layout and destinations (design D1, D8). Add synthetic products under `tests/fixtures/products/` (design D13), with no pin-shaped text. Add `tests/test_assemble.py` cases for:
   - each layout refusal;
   - each unsafe destination;
   - two identical builds;
   - the offline `--hull-version` and `--hull-help` of a built tree.
 
   Verify with `python3 -B tools/parallel_tests.py test_assemble`, run on the session's Python and on Python 3.9.
-- [ ] 5.2 Add the recipe composition and the fragment rules (design D2), the `.containerignore` generation (D3) and the launcher part generation with the hook file contract (D4). Cover them in `tests/test_assemble.py`:
+- [x] 5.2 Add the recipe composition and the fragment rules (design D2), the `.containerignore` generation (D3) and the launcher part generation with the hook file contract (D4). Cover them in `tests/test_assemble.py`:
   - the composed text and fragment refusals;
   - filters with and without install files;
   - alignment of each generated part with its profile;
@@ -58,8 +58,8 @@
   - byte-identical regeneration.
 
   Run `bash tools/shellcheck.sh` on the fixture parts written to a scratch directory under `.scratch/consolidate-hull-monorepo-foundation/`. Verify with `python3 -B tools/parallel_tests.py test_assemble test_alignment`.
-- [ ] 5.3 Add the isolation checks of the spec "Assembled products stay isolated" to `tests/test_assemble.py`, on a temporary copy of the checkout with the fixture products under `products/`. Verify with `python3 -B tools/parallel_tests.py -k isolat test_assemble`.
-- [ ] 5.4 Add the `product-assembly` area and the `assemble` check to `tools/test-areas.json` (design D14), and add `product-assembly` to the `family` list of `tools/spec-classes.json`. Verify with `python3 -B tools/parallel_tests.py test_areas test_parity test_alignment`, and verify that `python3 -I tools/select-tests.py` maps the new paths without selecting everything for them.
+- [x] 5.3 Add the isolation checks of the spec "Assembled products stay isolated" to `tests/test_assemble.py`, on a temporary copy of the checkout with the fixture products under `products/`. Verify with `python3 -B tools/parallel_tests.py -k isolat test_assemble`.
+- [x] 5.4 Add the `product-assembly` area and the `assemble` check to `tools/test-areas.json` (design D14), and add `product-assembly` to the `family` list of `tools/spec-classes.json`. Verify with `python3 -B tools/parallel_tests.py test_areas test_parity test_alignment`, and verify that `python3 -I tools/select-tests.py` maps the new paths without selecting everything for them.
 
 ## 6. The hull-core definition and the generated root
 

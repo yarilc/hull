@@ -1,0 +1,5 @@
+# Synthetic fixture agent image fragment.
+ENV FIXTURE_AGENT_FIXED=1
+WORKDIR /workspace
+COPY container-entrypoint.sh /usr/local/bin/container-entrypoint.sh
+ENTRYPOINT ["/usr/local/bin/container-entrypoint.sh"]
