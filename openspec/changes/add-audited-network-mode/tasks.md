@@ -46,6 +46,11 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
 
   Verify that `openspec validate add-audited-network-mode --strict` reports no error or warning, that `git status` is clean, and that `git log --oneline -2` shows the commit on top of `294b8210`.
 - [x] 1.2 Run `python3 -I tools/select-tests.py` for the files that the proposal's Impact section names. Keep its output and `map sha256` in the scratch log for the record (task 9.3). Verify that the log holds the output.
+- [ ] 1.3 Commit the plan revision that answers the verification of `b76a6042` (design D8 and D10; tasks 5.3, 6.1, 6.3 and 9.5 to 9.7):
+  - Confirm that `hull-core` is on `add-audited-network-mode` at `b76a6042`, with changes only under `openspec/changes/add-audited-network-mode/`.
+  - Stage only `design.md` and `tasks.md` of the change, run `python3 -I -B .github/scripts/privacy.py staged`, and commit them as `Revise add-audited-network-mode qualification plan`.
+
+  Verify that `openspec validate add-audited-network-mode --strict` reports no error or warning and that `git status` is clean.
 
 ## 2. Mode plumbing, guard mapping and trusted identity
 
@@ -185,20 +190,24 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
 
   Verify with `python3 -B tools/parallel_tests.py test_netlog` on Python 3.9 and on the session's Python.
 - [x] 5.2 Update `docs/templates/help/netlog.txt.tmpl` with the "Traffic summary help" scenario of `wrapper-help`, and run `python3 -I tools/render_docs.py`. Verify with `python3 -I tools/render_docs.py --check` and `python3 -B tools/parallel_tests.py test_render_docs`.
+- [ ] 5.3 In `setup/netlog.py` `summary()`, catch `RecursionError` together with `ValueError` and `PolicyError` where a line is parsed, and count that line as skipped (design D8). Extend `tests/test_netlog.py` with a log holding one valid record, then a line of 100000 nested `[`, then another valid record. The summary must count both valid records and report one skipped line, with exit status 0. Verify with `python3 -B tools/parallel_tests.py test_netlog` on Python 3.9 and on the session's Python.
 
 ## 6. Qualification
 
-- [x] 6.1 In `network/qualification_records.py` (design D10):
+- [ ] 6.1 In `network/qualification_records.py` (design D10):
   - Replace the `provider` and `mirror` arguments of `expected_checks` with `mode`, and update every caller.
   - Add `AUDITED_CHECKS`.
   - Accept `audited` in the `fingerprint` mode list.
 
-  In `network/control.py` `fixed_qualification_input`, accept the optional `audited` boolean. It must be true exactly in `audited` mode, together with `tls` and `mirror`.
+  Fix the qualification input so the non-TLS `audited` phases can run (design D10, Fixture):
+  - In `network/qualify.py`, move the input construction of `Gate.case()` into one helper that `case()` itself uses. It writes `audited: true` in every phase of an `audited` gate (`shared`, `isolated` and `tls`), and `mirror: true` only in the `tls` phase.
+  - In `network/control.py` `fixed_qualification_input`, require `audited` to be true exactly when the mode is `audited`. Require `mirror` to be true when the mode is `audited` and `tls` is true. Keep refusing `mirror: true` with `tls: false` in every mode. Remove the rule that requires `tls` on every `audited` input.
 
   Extend `tests/test_qualification.py`:
   - the check list of each mode;
   - an `audited` report not satisfying `mirror` or `provider`, and the reverse;
-  - a qualification input with `audited` in another mode refused.
+  - a contract test that builds every phase's input through the helper, for `offline`, `mirror`, `audited` and `provider`, and for `shared`, `isolated` and, in egress modes, `tls`, and asserts that `control.fixed_qualification_input` accepts each one;
+  - refusals of `mirror: true` with `tls: false`, of `audited: true` in each other mode, of `audited: false` or a missing `audited` in `audited` mode, and of an `audited` TLS input without `mirror: true`.
 
   Verify with `python3 -B tools/parallel_tests.py test_qualification test_session` on Python 3.9 and on the session's Python.
 - [x] 6.2 Implement the `audited` fixture (design D10):
@@ -213,22 +222,40 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
   - `--mode audited` accepted.
 
   Verify with `python3 -B tools/parallel_tests.py test_qualification test_tls_proxy`.
-- [x] 6.3 Implement the `audited` probe sequence in `network/qualification_probe.py`, and the gate checks in `network/qualify.py` (design D10, the probe and gate tables):
+- [ ] 6.3 Implement the `audited` probe sequence in `network/qualification_probe.py`, and the gate checks in `network/qualify.py` (design D10, the probe and gate tables):
   - the counters;
   - the post-TLS evidence window, with a message that names the leaking probe;
-  - the five record checks through `unique_object`;
+  - the record checks through `unique_object`;
   - the mirror evidence.
+
+  Update `verify_audited_records` to the exact counts of the D10 gate table. These replace the "exactly one" rule for the tunnel rows:
+  - 2 `open` and 2 `closed` `connect` rows for `qualification.invalid:443` with an empty ID;
+  - of those `closed` rows, exactly 1 with `bytes_out > 0` and exactly 1 with `bytes_out == 0` and `bytes_in == 0`;
+  - 1 `tls-identity` denial for `qualification.invalid:443`;
+  - 1 row for each of the four other denials.
+
+  A failure names the group and the count found.
 
   In `engine_case`, pass `egress=(mode in EGRESS_MODES)`, and verify the engine's environment and the nested probe container's environment.
 
   Extend `tests/test_qualification.py`:
   - each probe's expected status;
   - a leak of one connection or one byte in the window failing without a report;
-  - a missing, a duplicated and a malformed record row each failing closed;
+  - `audited_traffic_rows` updated to the real rows: two `open` rows, the `tls-identity` denial, two `closed` rows (one with bytes, one with zero bytes), and the four other denials;
+  - negative variants of those rows, each failing closed with its group named:
+    - a missing `open`, `closed` or denial row;
+    - a duplicated row in each group;
+    - a malformed row (a duplicate key, a non-object, an extra field, a `bool` port);
+    - wrong byte counts (both `closed` rows with bytes, both with zero bytes, and a mismatch row with `bytes_in > 0`);
   - an engine environment with a seventh proxy variable failing;
   - an offline engine with a proxy variable failing.
 
-  Verify with `python3 -B tools/parallel_tests.py test_qualification`.
+  Add an end-to-end contract test to `tests/test_tls_proxy.py`, next to `AuditedProxyTests`. It drives the real `audited` `Proxy` through `ProxyHarness`, with the qualification fixture exception, a local TLS peer and the fixture resolver:
+  - a positive TLS tunnel and a mismatched-SNI tunnel to `qualification.invalid:443`;
+  - the four denied probes (`qualification-denied.invalid:8443`, `qualification-unsafe.invalid:443`, `127.0.0.1:443`, and plain HTTP to `qualification.invalid:8443`);
+  - the resulting `traffic.jsonl` fed to `qualify.Gate.verify_audited_records`, which must accept it.
+
+  Verify with `python3 -B tools/parallel_tests.py test_qualification test_tls_proxy` on Python 3.9 for `test_qualification` and on the session's Python for both.
 - [x] 6.4 Run `bash tests/run-runtime.sh --qualification` with `audited` among the modes. Run `bash tests/run-runtime.sh --network`, extended in `tests/test_network_runtime.py` with an `audited` session:
   - a fixture tunnel on 443;
   - a denied `:8443` and a denied plain-HTTP request;
@@ -301,7 +328,22 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
   - a "Follow-up after closure (pending)" list.
 
   Commit the implementation in focused commits and the record as `Record add-audited-network-mode`, each after `python3 -I -B .github/scripts/privacy.py staged`. Verify that `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passes and that `git status` is clean.
-- [x] 9.4 Remove the runner's own scratch subdirectories under `.scratch/add-audited-network-mode/`, keeping the unit brief. Verify that they no longer exist. Stop here: the runner does not sync specs, archive, merge, tag, propagate, update the shared memory, delete the branch or push.
+- [x] 9.4 Remove the runner's own scratch subdirectories under `.scratch/add-audited-network-mode/`, keeping the unit brief. Verify that they no longer exist.
+- [ ] 9.5 After tasks 5.3, 6.1 and 6.3, run again what `python3 -I tools/select-tests.py` prints for the files they change, with the same subagent, scratch and log rules as task 9.1, and the host-side modules on Python 3.9 as well. Also run:
+  - `git diff --check main`;
+  - `openspec validate add-audited-network-mode --strict`;
+  - `bash tests/run-runtime.sh --qualification` with `audited` among the modes, so that all three `audited` phases run.
+
+  Record each result, or its unavailability with the reason. Verify each report against its log, and confirm that no failure is caused by the change.
+- [ ] 9.6 Update the record of task 9.3 in `docs/validation.md`. Add a "Verification fixes" part that holds:
+  - the verification of `b76a6042` and its two defects: the non-TLS `audited` qualification inputs refused, and the gate's tunnel row counts not matching the real proxy;
+  - the netlog `RecursionError` polish;
+  - the fixes and the new tests;
+  - the results of task 9.5;
+  - the updated "Follow-up after closure (pending)" list.
+
+  Commit the fixes in focused commits and the record as `Update add-audited-network-mode record`, each after `python3 -I -B .github/scripts/privacy.py staged`. Verify that `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passes, that `git status` is clean, and that `git diff --stat main...HEAD` still touches no file under `openspec/specs/`, no guard source and no line of `network/revisions.py`.
+- [ ] 9.7 Remove the runner's own scratch subdirectories under `.scratch/add-audited-network-mode/`, keeping the unit brief. Verify that they no longer exist. Stop here: the runner does not sync specs, archive, merge, tag, propagate, update the shared memory, delete the branch or push.
 
 ## Follow-up after closure
 

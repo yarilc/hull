@@ -271,8 +271,11 @@ view would select. It reads complete lines only and keeps one group per
 `(kind, host, port)`. Rows are handled as follows:
 - **Skipped.** A row is skipped and counted as unreadable when it is not a
   JSON object, has a non-string `kind` or `host`, has a port that is not an
-  `int` in 0–65535 (a `bool` is refused), or has no valid `time`. `kind: log`
-  rows are skipped, and the truncation marker sets the truncation notice.
+  `int` in 0–65535 (a `bool` is refused), or has no valid `time`. A line that
+  the JSON parser cannot read is skipped the same way, including one nested so
+  deeply that the parser raises `RecursionError`, so one hostile line never
+  stops the summary. `kind: log` rows are skipped, and the truncation marker
+  sets the truncation notice.
 - **Other kinds.** For `mirror`, `acl` and `http` rows, outcomes `allowed`,
   `failed` and `denied` each count one request. Bytes are summed from every
   row.
@@ -338,10 +341,28 @@ then `AUDITED_CHECKS`, `MIRROR_CHECKS` and, with an engine, `ENGINE_CHECKS`.
 The `fingerprint` mode list accepts `audited`.
 
 **Fixture.**
-- `qualify.py case()` writes the qualification input with `mirror: true`,
-  `tls: true` and the new optional boolean `audited: true`.
-  `control.fixed_qualification_input` requires `audited` to be true exactly
-  when the mode is `audited`, with `tls` and `mirror` also true.
+- `Gate.run` runs the `shared` and `isolated` phases with `tls=False` in every
+  mode, then the `tls` phase in egress modes. An `audited` gate therefore has
+  three inputs, and two of them carry no TLS.
+- `qualify.py case()` builds each phase's input through one helper that
+  `case()` itself uses. It writes the new optional boolean `audited: true` in
+  every phase of an `audited` gate (`shared`, `isolated` and `tls`). It writes
+  `mirror: true` with `tls: true` only in the `tls` phase, as in the other
+  egress modes.
+- `control.fixed_qualification_input` accepts that input with three rules:
+  - `audited` is true exactly when the mode is `audited`;
+  - in `audited` mode, `mirror` must be true when `tls` is true;
+  - `mirror: true` with `tls: false` stays refused in every mode.
+
+  An `audited` input without TLS is thus valid, which the `shared` and
+  `isolated` phases need.
+- A contract test in `tests/test_qualification.py` builds every phase's input
+  through that helper, for each mode (`offline`, `mirror`, `audited`,
+  `provider`) and each phase (`shared`, `isolated`, and `tls` in egress modes).
+  It asserts that `control.fixed_qualification_input` accepts each one, and
+  that it still refuses `mirror: true` with `tls: false` and `audited: true`
+  outside `audited` mode. The test thus binds the writer and the validator,
+  which previously disagreed for the non-TLS `audited` phases.
 - `qualify.py case()` also writes `connect.json` as
   `{"schema": 1, "audited": [{"host": "qualification.invalid", "port": 443, "addresses": ["127.0.0.1"]}]}`,
   and `session.py start` checks it as a trusted file for `audited` probes.
@@ -372,14 +393,40 @@ The existing direct-socket, UDP, DNS, Unix and alternate-family checks of
 **Gate checks.** The gate verifies the peer's TLS counters and the post-TLS
 evidence window: zero connections and zero bytes. Its message names the probe
 that leaked. It then reads `traffic.jsonl` with `unique_object`, which fails
-closed on a duplicate key, a non-object or a missing row. It requires exactly
-one matching row for each of these:
-- the denied `connect` `qualification-denied.invalid:8443` (`policy-denied`);
-- the `open` and `closed` `connect` rows of `qualification.invalid:443` with an
-  empty ID;
-- the denied `connect` `qualification-unsafe.invalid:443` (`unsafe-address`);
-- the denied `connect` `127.0.0.1:443` (`invalid-request`);
-- the denied `http` `qualification.invalid:8443` (`policy-denied`).
+closed on a duplicate key, a non-object or an unreadable line.
+
+The expected rows follow what the real `Proxy` writes. The probe opens two
+tunnels to `qualification.invalid:443`: the positive one and the
+mismatched-SNI one. `Proxy.tunnel()` writes an `open` row for each on
+admission and a `closed` row for each in its `finally` step. The mismatch also
+writes a `tls-identity` denial. It forwards no client byte, and the peer sends
+nothing before a ClientHello, so its `closed` row holds zero bytes in each
+direction.
+
+`verify_audited_records` requires these exact counts of matching rows, and
+fails with the name and the count of the first group that differs:
+
+| Count | Kind | Destination | Row |
+|---|---|---|---|
+| 2 | `connect` | `qualification.invalid:443` | outcome `allowed`, status `open`, empty ID |
+| 2 | `connect` | `qualification.invalid:443` | outcome `closed`, status `closed`, empty ID: exactly 1 with `bytes_out > 0` (the positive tunnel) and exactly 1 with `bytes_out == 0` and `bytes_in == 0` (the mismatch) |
+| 1 | `connect` | `qualification.invalid:443` | denied, `tls-identity` |
+| 1 | `connect` | `qualification-denied.invalid:8443` | denied, `policy-denied` |
+| 1 | `connect` | `qualification-unsafe.invalid:443` | denied, `unsafe-address` |
+| 1 | `connect` | `127.0.0.1:443` | denied, `invalid-request` |
+| 1 | `http` | `qualification.invalid:8443` | denied, `policy-denied` |
+
+Each row must also have exactly the fields of its record type, with strict
+types. An extra or missing row in any group fails the gate, as does a
+`closed` row with bytes that fit neither tunnel.
+
+Two kinds of tests cover these checks:
+- the synthetic rows of `tests/test_qualification.py` (`audited_traffic_rows`)
+  hold the same counts, with negative variants;
+- an end-to-end contract test runs the real `audited` `Proxy` through
+  `ProxyHarness` in `tests/test_tls_proxy.py`, and feeds the resulting
+  `traffic.jsonl` to `verify_audited_records`. A change to the proxy's
+  records then fails a unit test before it fails a real gate.
 
 Then come the mirror evidence and the engine case. The record checks use the
 same helper as the provider and mirror gates, so a failure in any of them is
