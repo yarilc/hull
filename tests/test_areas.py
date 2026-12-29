@@ -44,7 +44,7 @@ SYNTHETIC = {
     'lint_rules': [['*.sh', 'shellcheck']],
     'checks': {'diff': 'git diff --check', 'render': 'render --check'},
     'manual': {'step': 'do it by hand'},
-    'ignore': ['LICENSE', 'docs/validation.md'],
+    'ignore': ['LICENSE', 'docs/validation/'],
     'full': ['tests/fixtures/', 'core/loader.py'],
     'areas': [
         {'name': 'core', 'paths': ['core/'], 'unit': ['test_alpha'], 'modes': ['--alpha']},
@@ -65,7 +65,7 @@ TREE = {
     'engine/start.sh': 'true\n',
     'bin/run.sh': 'true\n',
     'docs/guide.md': '',
-    'docs/validation.md': '',
+    'docs/validation/archive/hull-core.md': '',
     'tests/helper_fixture.py': 'X = 1\n',
     'tests/test_alpha.py': 'import service\n',
     'tests/test_gamma.py': 'class EngineTests: pass\nimport helper_fixture\n',
@@ -94,7 +94,7 @@ class Library(unittest.TestCase):
         self.assertTrue(areas.matches('bin/*.sh', 'bin/run.sh'))
         self.assertTrue(areas.matches('*.ps1', 'launcher/windows/core.ps1'))
         self.assertFalse(areas.matches('LICENSE', 'docs/LICENSE'))
-        for path, kind in (('LICENSE', 'ignore'), ('docs/validation.md', 'ignore'), ('core/loader.py', 'full'),
+        for path, kind in (('LICENSE', 'ignore'), ('docs/validation/archive/hull-core.md', 'ignore'), ('core/loader.py', 'full'),
                            ('tests/fixtures/x.json', 'full'), ('tests/test_alpha.py', 'test'),
                            ('tests/helper_fixture.py', 'helper'), ('core/util.py', 'area'),
                            ('other/new.py', 'unmapped')):
@@ -172,7 +172,7 @@ class Library(unittest.TestCase):
         self.assertEqual(self.select(['tests/removed_fixture.py'])['unmapped'], [])
 
     def test_ignored_paths_select_nothing_but_the_diff_check(self):
-        selection = self.select(['LICENSE', 'docs/validation.md'])
+        selection = self.select(['LICENSE', 'docs/validation/archive/hull-core.md'])
         self.assertEqual((selection['unit'], selection['modes'], selection['checks']), ([], [], ['diff']))
 
     def test_shared_code_selects_qualification(self):

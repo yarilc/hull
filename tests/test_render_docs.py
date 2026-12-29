@@ -271,7 +271,7 @@ class RenderDocsTests(unittest.TestCase):
                     normalized = Path(*[part for part in resolved.parts if part not in ('..',)]).as_posix()
                     if path_part.startswith('../'):
                         continue
-                    if normalized.startswith(('docs/validation/', 'docs/validation.md', 'docs/propagation.md',
+                    if normalized.startswith(('docs/validation/', 'docs/propagation.md',
                                               'docs/launcher-contract.md', 'docs/launcher-test-map.md',
                                               'docs/release-cycles.md', 'docs/rovo-dev-spike.md')):
                         continue

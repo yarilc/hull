@@ -91,7 +91,6 @@
   "ignore": [
     "LICENSE",
     ".gitignore",
-    "docs/validation.md",
     "docs/validation/"
   ],
   "full": [

@@ -59,7 +59,7 @@ SKIPPED_PARTS = ('__pycache__', 'bin')
 # packaging contract. Allow only the reviewed declaration in that checker.
 ALLOWED = frozenset({
     ('.github/scripts/privacy.py',
-     'REPOSITORY_RECORDS = frozenset({"docs/validation.md", "AGENTS.md", "CL'
+     'REPOSITORY_RECORDS = frozenset({"docs/validation' + '.md", "AGENTS.md", "CL'
      'AUDE.md", "release-smoke.json"})'),
 })
 # The family reserved-path table (toolchain-state, design D6) must name every

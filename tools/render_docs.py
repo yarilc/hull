@@ -433,16 +433,9 @@ def _contracts_footer(validation_record):
 
 
 def _validation_tokens(profile, template_name):
-    """Token values for the validation record link and label of a product."""
-    reference = _assembler().REFERENCE_PRODUCT
-    known = _assembler().list_products(REFERENCE)
-    product_record = (profile.name in known and profile.name != reference
-                      and (REFERENCE / 'docs/validation' / f'{profile.name}.md').is_file())
-    label = f'docs/validation/{profile.name}.md' if product_record else 'docs/validation.md'
-    if template_name in ('README.md.tmpl', 'help'):
-        path = label
-    else:
-        path = f'validation/{profile.name}.md' if product_record else 'validation.md'
+    """Token values for the validation record index link and label of a product."""
+    label = 'docs/validation/README.md'
+    path = label if template_name in ('README.md.tmpl', 'help') else 'validation/README.md'
     return {'VALIDATION_RECORD': path, 'VALIDATION_RECORD_LABEL': label}
 
 

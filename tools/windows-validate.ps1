@@ -13,7 +13,7 @@
 # Each case runs in a child process of the same PowerShell edition, so its
 # arguments are parsed as in an interactive window and all of its output is
 # captured. It prints one RESULT line per scenario and a summary for
-# docs/validation.md, saved in the temporary directory, and removes the folders
+# docs/validation/README.md, saved in the temporary directory, and removes the folders
 # and drive letter it created. -StopMachine also checks the refusals of a
 # stopped machine and of a distribution that wsl.exe alone started; it runs
 # wsl.exe --terminate, which ends running sessions, and then restarts the

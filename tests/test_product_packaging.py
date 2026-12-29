@@ -210,9 +210,9 @@ class ProductPackagingTests(unittest.TestCase):
         for path in ('docs/validation/README.md', 'docs/validation/archive/hull-amber.md',
                      'docs/validation/v1.3.md', 'AGENTS.md', 'release-smoke.json'):
             self.assertTrue(packager.repository_only(path), path)
-        self.assertFalse(packager.repository_only('docs/validation.md.example'))
+        self.assertFalse(packager.repository_only('docs/validation-other.md'))
 
-    def test_agent_guide_links_its_product_validation_record(self):
+    def test_agent_guide_links_the_validation_index(self):
         output = self.base / 'cobalt-record-out'
         results = packager.package_release(
             self.checkout, output, product='hull-cobalt', source_date_epoch=EPOCH,
@@ -221,7 +221,7 @@ class ProductPackagingTests(unittest.TestCase):
         version = (self.checkout / 'VERSION').read_text(encoding='utf-8').strip()
         tar_path = output / f'hull-cobalt-v{version}.tar.gz'
         prefix = f'hull-cobalt-v{version}/'
-        source = f'https://github.com/{REPOSITORY}/blob/{REVISION}/docs/validation/hull-cobalt.md'
+        source = f'https://github.com/{REPOSITORY}/blob/{REVISION}/docs/validation/README.md'
         with tarfile.open(tar_path, 'r:gz') as tar:
             names = [member.name for member in tar.getmembers() if member.isreg()]
             contents = {name[len(prefix):]: tar.extractfile(name).read().decode('utf-8')
@@ -229,21 +229,21 @@ class ProductPackagingTests(unittest.TestCase):
         self.assertFalse(any('/docs/validation/' in name for name in names), names)
         for rel in ('README.md', 'docs/antigravity.md', 'docs/security.md', 'docs/macos.md'):
             self.assertIn(source, contents[rel], rel)
-            self.assertNotIn('](validation/hull-cobalt.md', contents[rel], rel)
-        self.assertIn('docs/validation/hull-cobalt.md', contents['docs/setup.md'])
-        self.assertIn('docs/validation/hull-cobalt.md', contents['help/main.txt'])
-        self.assertIn('docs/validation/hull-cobalt.md', contents['docs/antigravity.md'])
+            self.assertNotIn('](validation/README.md', contents[rel], rel)
+        self.assertIn('docs/validation/README.md', contents['docs/setup.md'])
+        self.assertIn('docs/validation/README.md', contents['help/main.txt'])
+        self.assertIn('docs/validation/README.md', contents['docs/antigravity.md'])
 
-    def test_missing_product_validation_record_fails_and_names_referrer_and_destination(self):
+    def test_missing_validation_index_fails_and_names_referrer_and_destination(self):
         checkout = copy_checkout(self.base / 'missing-record-checkout')
-        (checkout / 'docs/validation/hull-cobalt.md').unlink()
+        (checkout / 'docs/validation/README.md').unlink()
         output = self.base / 'missing-record-out'
         with self.assertRaises(packager.PackagingError) as raised:
             packager.package_release(
                 checkout, output, product='hull-cobalt', source_date_epoch=EPOCH,
                 source_repository=REPOSITORY, source_revision=REVISION)
         message = str(raised.exception)
-        self.assertIn('validation/hull-cobalt.md', message)
+        self.assertIn('docs/validation/README.md', message)
         self.assertTrue('README.md' in message or 'docs/antigravity.md' in message, message)
         self.assertEqual(list(output.iterdir()) if output.exists() else [], [])
 

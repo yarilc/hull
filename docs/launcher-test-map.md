@@ -1,14 +1,13 @@
 # Launcher test map
 
-Every `tests/test_wrapper.py` case of the six repositories as they stood on
+Every `tests/test_wrapper.py` case of the six product trees as they stood on
 2026-11-16, before the family rename, mapped to a phase of
-`docs/launcher-contract.md` and to its destination when
-the wrapper adopts the shared core:
+`docs/launcher-contract.md` and to its destination in the shared core:
 
 - **shared** - becomes a shared launcher test (first occurrence, reference order S, C, X, A, O, P);
 - **shared (rewrite)** - becomes a shared test, rewritten for the decision named in the note;
 - **shared (duplicate)** - same behavior as an earlier shared test; merged into it, not kept;
-- **hook** - tests an agent hook or agent data; stays in the wrapper;
+- **hook** - tests an agent hook or agent data; stays in the product tree;
 - **obsolete** - behavior removed by a contract decision (U2, U4, phase 6);
 - **fake engine** - tests the fake engine or the test harness; moves with the shared fake.
 
@@ -23,9 +22,7 @@ The "Shared case" column names the shared case in `tests/test_launcher.py` that 
 `docs/launcher-contract.md`, named after it, so `-k` selects a phase: `LauncherArgument` (1-2),
 `LauncherHostState` (3-4, SELinux labels included), `LauncherMountImage` (5), `LauncherEngine`
 (the session container engine), `LauncherCreation` (6, with the lifetime class that runs alone)
-and `LauncherShutdown` (7). A case that spans phases is in the phase of its first assertion. Cases from the agent wrappers marked "to verify at
-adoption" are matched by name only: each adoption runs its old `tests/test_wrapper.py`
-against the new core, and every lost behavior becomes a shared case through the reference.
+and `LauncherShutdown` (7). A case that spans phases is in the phase of its first assertion. Cases from the agent products marked "product case" are matched by name only: each product tree runs its own `tests/products/<name>/` cases against the shared core, and every lost behavior becomes a shared case through the reference.
 
 | Repository | Test | Phase | Destination | Note | Shared case |
 | --- | --- | --- | --- | --- | --- |
@@ -112,7 +109,7 @@ against the new core, and every lost behavior becomes a shared case through the 
 | C | `test_shipped_inventories_are_exact` | 1-2 | hook |  | - |
 | C | `test_removed_account_hosts_require_a_separate_profile` | 1-2 | hook |  | - |
 | C | `test_help_without_podman_or_side_effects` | 1-2 | shared (duplicate) | duplicate of S | as the duplicated case |
-| C | `test_missing_network_mode_requires_setup_without_side_effects` | 1-2 | shared (rewrite) | decision U1 | `test_help_without_podman_or_side_effects` (to verify at adoption) |
+| C | `test_missing_network_mode_requires_setup_without_side_effects` | 1-2 | shared (rewrite) | decision U1 | `test_help_without_podman_or_side_effects` (product case) |
 | C | `test_missing_mode_precedes_options_prerequisites_and_other_configuration` | 1-2 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_setup_diagnostic_quotes_invoked_symlink_and_runs_from_other_workspace` | 6 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_network_preflight_rejections_precede_image_operations` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
@@ -121,7 +118,7 @@ against the new core, and every lost behavior becomes a shared case through the 
 | C | `test_argument_forwarding_and_defaults` | 6 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_four_independent_permission_combinations` | 1-2 | hook |  | - |
 | C | `test_boolean_forms_and_invalid_values` | 1-2 | shared (duplicate) | duplicate of S | as the duplicated case |
-| C | `test_shell_does_not_receive_yolo_or_cli_arguments` | 1-2 | shared (rewrite) | decision U14 | `test_shell_mode_skips_the_agent_arguments_and_bypass` (to verify at adoption) |
+| C | `test_shell_does_not_receive_yolo_or_cli_arguments` | 1-2 | shared (rewrite) | decision U14 | `test_shell_mode_skips_the_agent_arguments_and_bypass` (product case) |
 | C | `test_workspace_worktree_and_symlink` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_read_only_identity_and_no_extra_host_mounts` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_toolchain_command_dispatch` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
@@ -129,7 +126,7 @@ against the new core, and every lost behavior becomes a shared case through the 
 | C | `test_unsafe_toolchain_library_stops_before_engine_operations` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_toolchain_mount_can_be_disabled` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_default_toolchain_environment_is_appended` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
-| C | `test_toolchain_cannot_set_claude_variables` | 5 | shared |  | `test_toolchain_variables_and_protected_session_variables` (to verify at adoption) |
+| C | `test_toolchain_cannot_set_claude_variables` | 5 | shared |  | `test_toolchain_variables_and_protected_session_variables` (product case) |
 | C | `test_restricted_sessions_declare_the_toolchain_mount` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_hardening_and_budgets_in_every_mode` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_budget_overrides_and_rejections_precede_engine` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
@@ -141,8 +138,8 @@ against the new core, and every lost behavior becomes a shared case through the 
 | C | `test_lifetime_notice_preserves_status` | 6 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_sensitive_workspaces_refused_before_engine` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_wsl_drive_roots_refused_but_subdirectories_accepted` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
-| C | `test_proxy_hardening_failure_never_starts_agent` | 5 | shared |  | to verify at adoption |
-| C | `test_proxy_probe_timeout_and_interruption_clean_only_proxy` | 7 | shared |  | to verify at adoption |
+| C | `test_proxy_hardening_failure_never_starts_agent` | 5 | shared |  | product case |
+| C | `test_proxy_probe_timeout_and_interruption_clean_only_proxy` | 7 | shared |  | product case |
 | C | `test_insecure_existing_state_rejected` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_tty_allocated_for_terminal` | 6 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_socket_only_required_when_enabled` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
@@ -179,7 +176,7 @@ against the new core, and every lost behavior becomes a shared case through the 
 | C | `test_state_overlapping_the_workspace_fails_without_engine` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_private_creation_does_not_change_host_command_umask` | 6 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_state_alias_and_configuration_escape` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
-| C | `test_private_existing_claude_and_wrong_owner` | 3-4 | shared |  | `test_private_existing_configuration_and_wrong_owner` (to verify at adoption) |
+| C | `test_private_existing_claude_and_wrong_owner` | 3-4 | shared |  | `test_private_existing_configuration_and_wrong_owner` (product case) |
 | C | `test_inaccessible_state_and_ignored_permissions` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_socket_disabled_values_skip_delegation_checks` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_socket_precedence_and_remapping` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
@@ -192,68 +189,68 @@ against the new core, and every lost behavior becomes a shared case through the 
 | C | `test_symlink_invocation_and_native_permissions` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_collision_exhaustion_and_diagnostic_cleanup` | 7 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_int_and_hup_forwarding` | 7 | shared (duplicate) | duplicate of S | as the duplicated case |
-| X | `test_help_without_engine_or_state` | 3-4 | shared |  | `test_state_paths_are_checked_before_the_engine` (to verify at adoption) |
-| X | `test_help_without_podman_installed` | 7 | shared |  | `test_help_without_podman_or_side_effects` (to verify at adoption) |
-| X | `test_valid_launch_engine_without_delegation` | 3-4 | shared |  | `test_host_launch_endpoint_is_not_forwarded` (to verify at adoption) |
-| X | `test_explicit_build_and_image_override` | 5 | shared (rewrite) | decision U3 | `test_image_freshness_and_build_arguments` (to verify at adoption) |
-| X | `test_builds_receive_the_host_ca_only_when_trusted` | 5 | shared |  | `test_runtime_build_receives_host_ca_only_when_trusted` (to verify at adoption) |
-| X | `test_engine_failure_matrix_before_image_operations` | 5 | shared |  | `test_launch_verification_fails_before_image_operations` (to verify at adoption) |
-| X | `test_unsupported_contexts` | 3-4 | shared |  | to verify at adoption |
-| X | `test_explicit_unix_launch_connection` | 3-4 | shared |  | `test_pathless_or_relative_unix_launch_endpoint_rejected_before_query` (to verify at adoption) |
-| X | `test_slash_only_endpoints_rejected_before_podman` | 3-4 | shared |  | to verify at adoption |
-| X | `test_verification_normal_terminators_and_socket_spaces` | 3-4 | shared |  | to verify at adoption |
-| X | `test_extra_launch_records_are_not_trimmed` | 3-4 | shared |  | `test_engine_records_reject_carriage_returns_and_extra_records` (to verify at adoption) |
-| X | `test_extra_delegation_records_are_not_trimmed` | 3-4 | shared |  | `test_engine_records_reject_carriage_returns_and_extra_records` (to verify at adoption) |
-| X | `test_failed_queries_with_valid_looking_raw_output` | 1-2 | shared |  | to verify at adoption |
+| X | `test_help_without_engine_or_state` | 3-4 | shared |  | `test_state_paths_are_checked_before_the_engine` (product case) |
+| X | `test_help_without_podman_installed` | 7 | shared |  | `test_help_without_podman_or_side_effects` (product case) |
+| X | `test_valid_launch_engine_without_delegation` | 3-4 | shared |  | `test_host_launch_endpoint_is_not_forwarded` (product case) |
+| X | `test_explicit_build_and_image_override` | 5 | shared (rewrite) | decision U3 | `test_image_freshness_and_build_arguments` (product case) |
+| X | `test_builds_receive_the_host_ca_only_when_trusted` | 5 | shared |  | `test_runtime_build_receives_host_ca_only_when_trusted` (product case) |
+| X | `test_engine_failure_matrix_before_image_operations` | 5 | shared |  | `test_launch_verification_fails_before_image_operations` (product case) |
+| X | `test_unsupported_contexts` | 3-4 | shared |  | product case |
+| X | `test_explicit_unix_launch_connection` | 3-4 | shared |  | `test_pathless_or_relative_unix_launch_endpoint_rejected_before_query` (product case) |
+| X | `test_slash_only_endpoints_rejected_before_podman` | 3-4 | shared |  | product case |
+| X | `test_verification_normal_terminators_and_socket_spaces` | 3-4 | shared |  | product case |
+| X | `test_extra_launch_records_are_not_trimmed` | 3-4 | shared |  | `test_engine_records_reject_carriage_returns_and_extra_records` (product case) |
+| X | `test_extra_delegation_records_are_not_trimmed` | 3-4 | shared |  | `test_engine_records_reject_carriage_returns_and_extra_records` (product case) |
+| X | `test_failed_queries_with_valid_looking_raw_output` | 1-2 | shared |  | product case |
 | X | `test_yolo_case_insensitive_and_delegation_independent` | 3-4 | hook |  | - |
-| X | `test_all_names_decimal_bounds_and_listing_error` | 6 | shared |  | to verify at adoption |
-| X | `test_root_prefix_and_numeric_upper_bound` | 6 | shared |  | to verify at adoption |
-| X | `test_collision_retries_and_exhaustion` | 6 | shared |  | `test_collision_exhaustion_and_diagnostic_cleanup` (to verify at adoption) |
-| X | `test_creation_and_collision_query_failures` | 6 | shared |  | to verify at adoption |
-| X | `test_owned_name_is_not_a_collision` | 6 | shared |  | `test_owned_name_behind_a_failed_create_is_not_a_collision` (to verify at adoption) |
-| X | `test_interrupted_creation_is_recovered_by_label` | 7 | shared |  | `test_interrupted_creation_recovery_calls_are_bounded` (to verify at adoption) |
-| X | `test_application_status_and_cleanup_failure` | 7 | shared |  | `test_cleanup_failure_or_stall_preserves_application_status` (to verify at adoption) |
-| X | `test_signals_during_creation` | 7 | shared (rewrite) | decision U9 | `test_creation_records_are_validated` (to verify at adoption) |
-| X | `test_permanently_stalled_creation_signal_matrix` | 7 | shared (rewrite) | decision U9 | `test_signal_matrix_is_bounded_in_creation_and_attachment` (to verify at adoption) |
-| X | `test_interrupted_creation_invalid_identity_and_control_failures` | 7 | shared |  | `test_interrupted_creation_recovers_only_owned_identity` (to verify at adoption) |
-| X | `test_stopped_creation_client_is_cancelled` | 6 | shared |  | to verify at adoption |
-| X | `test_unreapable_client_reports_without_waiting` | 7 | shared |  | to verify at adoption |
-| X | `test_attached_signals_both_modes` | 7 | shared |  | `test_composition_and_independence_in_both_state_modes` (to verify at adoption) |
-| X | `test_stubborn_application_and_stalled_cleanup_are_bounded` | 7 | shared (rewrite) | decision U9 | `test_stalled_read_only_query_is_bounded` (to verify at adoption) |
-| X | `test_terminal_matrix` | 6 | shared |  | `test_tty_allocated_for_terminal` (to verify at adoption) |
-| X | `test_pipe_and_file_input_reach_eof` | 6 | shared |  | to verify at adoption |
-| X | `test_image_and_build_status_matrix` | 6 | shared |  | `test_image_freshness_and_build_arguments` (to verify at adoption) |
-| X | `test_tmpfs_capacities_and_options` | 5 | shared (rewrite) | decision U7 | to verify at adoption |
+| X | `test_all_names_decimal_bounds_and_listing_error` | 6 | shared |  | product case |
+| X | `test_root_prefix_and_numeric_upper_bound` | 6 | shared |  | product case |
+| X | `test_collision_retries_and_exhaustion` | 6 | shared |  | `test_collision_exhaustion_and_diagnostic_cleanup` (product case) |
+| X | `test_creation_and_collision_query_failures` | 6 | shared |  | product case |
+| X | `test_owned_name_is_not_a_collision` | 6 | shared |  | `test_owned_name_behind_a_failed_create_is_not_a_collision` (product case) |
+| X | `test_interrupted_creation_is_recovered_by_label` | 7 | shared |  | `test_interrupted_creation_recovery_calls_are_bounded` (product case) |
+| X | `test_application_status_and_cleanup_failure` | 7 | shared |  | `test_cleanup_failure_or_stall_preserves_application_status` (product case) |
+| X | `test_signals_during_creation` | 7 | shared (rewrite) | decision U9 | `test_creation_records_are_validated` (product case) |
+| X | `test_permanently_stalled_creation_signal_matrix` | 7 | shared (rewrite) | decision U9 | `test_signal_matrix_is_bounded_in_creation_and_attachment` (product case) |
+| X | `test_interrupted_creation_invalid_identity_and_control_failures` | 7 | shared |  | `test_interrupted_creation_recovers_only_owned_identity` (product case) |
+| X | `test_stopped_creation_client_is_cancelled` | 6 | shared |  | product case |
+| X | `test_unreapable_client_reports_without_waiting` | 7 | shared |  | product case |
+| X | `test_attached_signals_both_modes` | 7 | shared |  | `test_composition_and_independence_in_both_state_modes` (product case) |
+| X | `test_stubborn_application_and_stalled_cleanup_are_bounded` | 7 | shared (rewrite) | decision U9 | `test_stalled_read_only_query_is_bounded` (product case) |
+| X | `test_terminal_matrix` | 6 | shared |  | `test_tty_allocated_for_terminal` (product case) |
+| X | `test_pipe_and_file_input_reach_eof` | 6 | shared |  | product case |
+| X | `test_image_and_build_status_matrix` | 6 | shared |  | `test_image_freshness_and_build_arguments` (product case) |
+| X | `test_tmpfs_capacities_and_options` | 5 | shared (rewrite) | decision U7 | product case |
 | X | `test_state_overlapping_the_workspace_fails_without_engine` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
-| X | `test_private_state_creation_and_mask` | 6 | shared |  | `test_private_creation_does_not_change_host_command_umask` (to verify at adoption) |
-| X | `test_existing_state_relative_symlink_and_spaces` | 3-4 | shared |  | `test_insecure_existing_state_rejected` (to verify at adoption) |
-| X | `test_invalid_state_before_image_operations` | 5 | shared |  | `test_launch_verification_fails_before_image_operations` (to verify at adoption) |
+| X | `test_private_state_creation_and_mask` | 6 | shared |  | `test_private_creation_does_not_change_host_command_umask` (product case) |
+| X | `test_existing_state_relative_symlink_and_spaces` | 3-4 | shared |  | `test_insecure_existing_state_rejected` (product case) |
+| X | `test_invalid_state_before_image_operations` | 5 | shared |  | `test_launch_verification_fails_before_image_operations` (product case) |
 | X | `test_inaccessible_state` | 3-4 | shared |  | `test_inaccessible_state_and_ignored_permissions` (extended in `fix-inaccessible-state-diagnostic`: every state directory, prefix and hint) |
-| X | `test_wrong_owner_controlled_fixture` | 3-4 | shared |  | `test_private_existing_configuration_and_wrong_owner` (to verify at adoption) |
-| X | `test_non_enforcing_modes_controlled_fixture` | 1-2 | shared |  | to verify at adoption |
-| X | `test_default_state_and_help_with_invalid_state` | 3-4 | shared |  | `test_shared_state_default_and_override` (to verify at adoption) |
-| X | `test_socket_override_and_remapped_source` | 3-4 | shared |  | to verify at adoption |
+| X | `test_wrong_owner_controlled_fixture` | 3-4 | shared |  | `test_private_existing_configuration_and_wrong_owner` (product case) |
+| X | `test_non_enforcing_modes_controlled_fixture` | 1-2 | shared |  | product case |
+| X | `test_default_state_and_help_with_invalid_state` | 3-4 | shared |  | `test_shared_state_default_and_override` (product case) |
+| X | `test_socket_override_and_remapped_source` | 3-4 | shared |  | product case |
 | X | `test_podman5_socket_url_is_reduced_to_its_path` | 3-4 | shared |  | removed with host Podman delegation |
-| X | `test_socket_fallbacks_and_symlink` | 3-4 | shared |  | `test_workspace_worktree_and_symlink` (to verify at adoption) |
+| X | `test_socket_fallbacks_and_symlink` | 3-4 | shared |  | `test_workspace_worktree_and_symlink` (product case) |
 | X | `test_invalid_socket_paths` | 3-4 | shared |  | removed with host Podman delegation |
 | X | `test_inaccessible_socket` | 3-4 | shared |  | removed with host Podman delegation |
-| X | `test_service_failures_before_image_operations` | 5 | shared |  | `test_launch_verification_fails_before_image_operations` (to verify at adoption) |
+| X | `test_service_failures_before_image_operations` | 5 | shared |  | `test_launch_verification_fails_before_image_operations` (product case) |
 | X | `test_permissions_independent_and_exact_opt_in` | 3-4 | hook |  | - |
-| X | `test_workspace_parent_symlink_and_mount_boundary` | 5 | shared |  | `test_workspace_worktree_and_symlink` (to verify at adoption) |
-| X | `test_device_and_secret_mounts_in_every_unrestricted_mode` | 5 | shared |  | to verify at adoption |
-| X | `test_hardening_and_default_budgets_in_every_mode` | 5 | shared |  | `test_hardening_and_budgets_in_every_mode` (to verify at adoption) |
-| X | `test_budget_overrides` | 1-2 | shared |  | `test_budget_overrides_and_rejections_precede_engine` (to verify at adoption) |
-| X | `test_invalid_budgets_and_lifetime_rejected_before_engine` | 6 | shared |  | to verify at adoption |
-| X | `test_budget_mismatch_and_inspection_failure_stop_before_start` | 6 | shared |  | to verify at adoption |
+| X | `test_workspace_parent_symlink_and_mount_boundary` | 5 | shared |  | `test_workspace_worktree_and_symlink` (product case) |
+| X | `test_device_and_secret_mounts_in_every_unrestricted_mode` | 5 | shared |  | product case |
+| X | `test_hardening_and_default_budgets_in_every_mode` | 5 | shared |  | `test_hardening_and_budgets_in_every_mode` (product case) |
+| X | `test_budget_overrides` | 1-2 | shared |  | `test_budget_overrides_and_rejections_precede_engine` (product case) |
+| X | `test_invalid_budgets_and_lifetime_rejected_before_engine` | 6 | shared |  | product case |
+| X | `test_budget_mismatch_and_inspection_failure_stop_before_start` | 6 | shared |  | product case |
 | X | `test_budgets_follow_delegated_controllers` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
-| X | `test_unverifiable_controller_list_stops_before_state` | 3-4 | shared |  | to verify at adoption |
-| X | `test_unenforced_budget_present_or_enforced_budget_missing_stops` | 1-2 | shared |  | to verify at adoption |
-| X | `test_short_failure_across_a_second_boundary_has_no_lifetime_notice` | 6 | shared |  | to verify at adoption |
-| X | `test_lifetime_argument_and_notice` | 6 | shared |  | `test_lifetime_notice_preserves_status` (to verify at adoption) |
+| X | `test_unverifiable_controller_list_stops_before_state` | 3-4 | shared |  | product case |
+| X | `test_unenforced_budget_present_or_enforced_budget_missing_stops` | 1-2 | shared |  | product case |
+| X | `test_short_failure_across_a_second_boundary_has_no_lifetime_notice` | 6 | shared |  | product case |
+| X | `test_lifetime_argument_and_notice` | 6 | shared |  | `test_lifetime_notice_preserves_status` (product case) |
 | X | `test_sensitive_workspaces_refused_before_engine` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
-| X | `test_wsl_drive_roots` | 3-4 | shared |  | `test_wsl_drive_roots_refused_but_subdirectories_accepted` (to verify at adoption) |
-| X | `test_unsafe_workspace_override_is_exact` | 3-4 | shared |  | to verify at adoption |
-| X | `test_help_documents_hardening` | 5 | shared |  | `test_hardening_and_budgets_in_every_mode` (to verify at adoption) |
+| X | `test_wsl_drive_roots` | 3-4 | shared |  | `test_wsl_drive_roots_refused_but_subdirectories_accepted` (product case) |
+| X | `test_unsafe_workspace_override_is_exact` | 3-4 | shared |  | product case |
+| X | `test_help_documents_hardening` | 5 | shared |  | `test_hardening_and_budgets_in_every_mode` (product case) |
 | X | `test_toolchain_command_dispatch` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | X | `test_toolchain_library_created_private_and_mounted_read_only` | 6 | shared (duplicate) | duplicate of S | as the duplicated case |
 | X | `test_unsafe_toolchain_library_stops_before_engine_operations` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
@@ -261,65 +258,65 @@ against the new core, and every lost behavior becomes a shared case through the 
 | X | `test_default_toolchain_environment_is_appended` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | X | `test_toolchain_cannot_set_codex_variables` | 5 | shared (duplicate) | duplicate of C | as the duplicated case |
 | X | `test_restricted_sessions_declare_the_toolchain_mount` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
-| X | `test_missing_mode_stops_before_engine_state_and_other_checks` | 3-4 | shared (rewrite) | decision U1 | `test_missing_mode_precedes_options_prerequisites_and_other_configuration` (to verify at adoption) |
-| X | `test_mode_and_delegation_rejections_precede_engine` | 3-4 | shared |  | `test_budget_overrides_and_rejections_precede_engine` (to verify at adoption) |
-| X | `test_help_documents_modes_migration_and_provider_limits` | 5 | shared |  | `test_help_composes_profile_provider_and_agent_parts` (to verify at adoption) |
-| X | `test_maintenance_gates_every_build` | 5 | shared |  | to verify at adoption |
-| X | `test_proxy_image_acquisition_requires_maintenance_and_digest` | 5 | shared |  | to verify at adoption |
-| X | `test_isolated_home_mounts_and_privacy` | 5 | shared |  | to verify at adoption |
-| X | `test_host_ca_trust_modes` | 5 | shared |  | `test_runtime_build_receives_host_ca_only_when_trusted` (to verify at adoption) |
-| X | `test_offline_order_arguments_and_status` | 6 | shared |  | to verify at adoption |
-| X | `test_provider_order_protected_overrides_and_api_key` | 5 | shared (rewrite) | decision U10 (protected overrides stay a hook test) | to verify at adoption |
-| X | `test_api_key_follows_the_policy_authentication_method` | 1-2 | shared (rewrite) | decision U10 | to verify at adoption |
-| X | `test_failed_qualification_stops_before_session_resources` | 1-2 | shared |  | `test_provider_session_starts_and_stops_the_proxy_with_the_selected_credential` (to verify at adoption) |
-| X | `test_interrupted_restricted_helpers_are_bounded_and_clean_owned_proxy` | 7 | shared |  | `test_interrupted_creation_recovery_calls_are_bounded` (to verify at adoption) |
-| X | `test_setup_entry_point_is_dedicated_and_help_takes_precedence` | 1-2 | shared |  | to verify at adoption |
-| X | `test_client_stderr_passes_through_the_diagnostics_filter` | 6 | shared |  | to verify at adoption |
+| X | `test_missing_mode_stops_before_engine_state_and_other_checks` | 3-4 | shared (rewrite) | decision U1 | `test_missing_mode_precedes_options_prerequisites_and_other_configuration` (product case) |
+| X | `test_mode_and_delegation_rejections_precede_engine` | 3-4 | shared |  | `test_budget_overrides_and_rejections_precede_engine` (product case) |
+| X | `test_help_documents_modes_migration_and_provider_limits` | 5 | shared |  | `test_help_composes_profile_provider_and_agent_parts` (product case) |
+| X | `test_maintenance_gates_every_build` | 5 | shared |  | product case |
+| X | `test_proxy_image_acquisition_requires_maintenance_and_digest` | 5 | shared |  | product case |
+| X | `test_isolated_home_mounts_and_privacy` | 5 | shared |  | product case |
+| X | `test_host_ca_trust_modes` | 5 | shared |  | `test_runtime_build_receives_host_ca_only_when_trusted` (product case) |
+| X | `test_offline_order_arguments_and_status` | 6 | shared |  | product case |
+| X | `test_provider_order_protected_overrides_and_api_key` | 5 | shared (rewrite) | decision U10 (protected overrides stay a hook test) | product case |
+| X | `test_api_key_follows_the_policy_authentication_method` | 1-2 | shared (rewrite) | decision U10 | product case |
+| X | `test_failed_qualification_stops_before_session_resources` | 1-2 | shared |  | `test_provider_session_starts_and_stops_the_proxy_with_the_selected_credential` (product case) |
+| X | `test_interrupted_restricted_helpers_are_bounded_and_clean_owned_proxy` | 7 | shared |  | `test_interrupted_creation_recovery_calls_are_bounded` (product case) |
+| X | `test_setup_entry_point_is_dedicated_and_help_takes_precedence` | 1-2 | shared |  | product case |
+| X | `test_client_stderr_passes_through_the_diagnostics_filter` | 6 | shared |  | product case |
 | X | `test_unrestricted_codex_keeps_its_own_sandbox` | 1-2 | hook |  | - |
-| X | `test_qualification_entry_points` | 1-2 | shared |  | to verify at adoption |
+| X | `test_qualification_entry_points` | 1-2 | shared |  | product case |
 | A | `test_help_without_podman_or_side_effects` | 1-2 | shared (duplicate) | duplicate of S | as the duplicated case |
 | A | `test_argument_forwarding_and_defaults` | 6 | shared (duplicate) | duplicate of S | as the duplicated case |
 | A | `test_four_independent_permission_combinations` | 1-2 | hook |  | - |
 | A | `test_boolean_forms_and_invalid_values` | 1-2 | shared (duplicate) | duplicate of S | as the duplicated case |
-| A | `test_shell_does_not_receive_yolo_or_cli_arguments` | 1-2 | shared (rewrite) | decision U14 | `test_shell_mode_skips_the_agent_arguments_and_bypass` (to verify at adoption) |
+| A | `test_shell_does_not_receive_yolo_or_cli_arguments` | 1-2 | shared (rewrite) | decision U14 | `test_shell_mode_skips_the_agent_arguments_and_bypass` (product case) |
 | A | `test_workspace_worktree_and_symlink` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | A | `test_read_only_identity_and_no_extra_host_mounts` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | A | `test_insecure_existing_state_rejected` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
-| A | `test_state_preflight_failures_before_images` | 5 | shared |  | to verify at adoption |
-| A | `test_private_state_symlink_and_scoped_umask` | 3-4 | shared |  | `test_private_creation_does_not_change_host_command_umask` (to verify at adoption) |
-| A | `test_delegation_does_not_retarget_launch_connection` | 3-4 | shared |  | `test_host_launch_endpoint_is_not_forwarded` (to verify at adoption) |
-| A | `test_explicit_temporary_mount_arguments` | 5 | shared |  | to verify at adoption |
+| A | `test_state_preflight_failures_before_images` | 5 | shared |  | product case |
+| A | `test_private_state_symlink_and_scoped_umask` | 3-4 | shared |  | `test_private_creation_does_not_change_host_command_umask` (product case) |
+| A | `test_delegation_does_not_retarget_launch_connection` | 3-4 | shared |  | `test_host_launch_endpoint_is_not_forwarded` (product case) |
+| A | `test_explicit_temporary_mount_arguments` | 5 | shared |  | product case |
 | A | `test_device_and_secret_mounts_in_every_unrestricted_mode` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | A | `test_tty_allocated_for_terminal` | 6 | shared (duplicate) | duplicate of S | as the duplicated case |
 | A | `test_socket_only_required_when_enabled` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | A | `test_socket_engine_must_be_rootless` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | A | `test_rootful_and_remote_rejected_local_unix_accepted` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
-| A | `test_exact_delegation_cli_and_shell` | 3-4 | shared |  | `test_leftover_delegation_opt_in_is_refused` (to verify at adoption) |
+| A | `test_exact_delegation_cli_and_shell` | 3-4 | shared |  | `test_leftover_delegation_opt_in_is_refused` (product case) |
 | A | `test_complete_socket_response_required` | 3-4 | shared | slash-only host path: lost behavior, fixed in `verify-delegated-socket-path` | removed with host Podman delegation; the variable is read nowhere |
 | A | `test_inaccessible_socket_rejected` | 3-4 | shared |  | removed with host Podman delegation |
 | A | `test_podman5_socket_url_is_reduced_to_its_path` | 3-4 | shared (duplicate) | duplicate of X | as the duplicated case |
 | A | `test_socket_selection_canonicalization_and_host_remapping` | 3-4 | shared |  | removed with host Podman delegation |
-| A | `test_relative_existing_and_missing_socket_rejected_before_delegation_query` | 3-4 | shared |  | `test_pathless_or_relative_unix_launch_endpoint_rejected_before_query` (to verify at adoption) |
-| A | `test_complete_launch_response_required` | 3-4 | shared |  | `test_response_validation_composes_with_launch_modes` (to verify at adoption) |
-| A | `test_launch_endpoint_rejected_before_query` | 3-4 | shared |  | `test_pathless_or_relative_unix_launch_endpoint_rejected_before_query` (to verify at adoption) |
+| A | `test_relative_existing_and_missing_socket_rejected_before_delegation_query` | 3-4 | shared |  | `test_pathless_or_relative_unix_launch_endpoint_rejected_before_query` (product case) |
+| A | `test_complete_launch_response_required` | 3-4 | shared |  | `test_response_validation_composes_with_launch_modes` (product case) |
+| A | `test_launch_endpoint_rejected_before_query` | 3-4 | shared |  | `test_pathless_or_relative_unix_launch_endpoint_rejected_before_query` (product case) |
 | A | `test_build_location_refresh_and_missing_image` | 5 | shared (rewrite) | decision U3, U8 | `test_build_location_refresh_and_missing_image` |
-| A | `test_every_build_requires_exact_maintenance` | 5 | shared |  | to verify at adoption |
+| A | `test_every_build_requires_exact_maintenance` | 5 | shared |  | product case |
 | A | `test_build_and_image_inspection_errors` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | A | `test_exit_status_and_owned_cleanup` | 7 | shared (duplicate) | duplicate of S | as the duplicated case |
 | A | `test_existing_names_and_collision_retry` | 6 | shared (duplicate) | duplicate of S | as the duplicated case |
 | A | `test_create_failure_preserved_without_cleanup_of_other_containers` | 7 | shared (duplicate) | duplicate of S | as the duplicated case |
-| A | `test_diagnostic_cleanup_all_exit_paths` | 7 | shared |  | `test_exit_status_and_owned_cleanup` (to verify at adoption) |
-| A | `test_diagnostic_cleanup_on_startup_signals` | 7 | shared |  | `test_collision_exhaustion_and_diagnostic_cleanup` (to verify at adoption) |
-| A | `test_private_cid_ownership_and_collision_errors` | 6 | shared |  | to verify at adoption |
+| A | `test_diagnostic_cleanup_all_exit_paths` | 7 | shared |  | `test_exit_status_and_owned_cleanup` (product case) |
+| A | `test_diagnostic_cleanup_on_startup_signals` | 7 | shared |  | `test_collision_exhaustion_and_diagnostic_cleanup` (product case) |
+| A | `test_private_cid_ownership_and_collision_errors` | 6 | shared |  | product case |
 | A | `test_owned_name_is_not_a_collision` | 6 | shared (duplicate) | duplicate of X | as the duplicated case |
 | A | `test_interrupted_creation_is_recovered_by_label` | 7 | shared (duplicate) | duplicate of X | as the duplicated case |
-| A | `test_creation_signal_ownership_races` | 7 | shared |  | `test_signal_matrix_is_bounded_in_creation_and_attachment` (to verify at adoption) |
-| A | `test_stalled_creation_cancellation_is_bounded` | 7 | shared |  | `test_stalled_read_only_query_is_bounded` (to verify at adoption) |
-| A | `test_attached_signal_matrix` | 7 | shared |  | `test_signal_matrix_is_bounded_in_creation_and_attachment` (to verify at adoption) |
-| A | `test_stubborn_sessions_and_control_failures_are_bounded` | 7 | shared (rewrite) | decision U9 | to verify at adoption |
-| A | `test_application_status_survives_cleanup_failure` | 7 | shared |  | `test_cleanup_failure_or_stall_preserves_application_status` (to verify at adoption) |
-| A | `test_timeout_prerequisite_without_help_side_effects` | 3-4 | shared |  | `test_timeout_prerequisite_and_independent_help` (to verify at adoption) |
-| A | `test_key_forwarded_by_name_without_value_in_argv` | 5 | shared |  | to verify at adoption |
+| A | `test_creation_signal_ownership_races` | 7 | shared |  | `test_signal_matrix_is_bounded_in_creation_and_attachment` (product case) |
+| A | `test_stalled_creation_cancellation_is_bounded` | 7 | shared |  | `test_stalled_read_only_query_is_bounded` (product case) |
+| A | `test_attached_signal_matrix` | 7 | shared |  | `test_signal_matrix_is_bounded_in_creation_and_attachment` (product case) |
+| A | `test_stubborn_sessions_and_control_failures_are_bounded` | 7 | shared (rewrite) | decision U9 | product case |
+| A | `test_application_status_survives_cleanup_failure` | 7 | shared |  | `test_cleanup_failure_or_stall_preserves_application_status` (product case) |
+| A | `test_timeout_prerequisite_without_help_side_effects` | 3-4 | shared |  | `test_timeout_prerequisite_and_independent_help` (product case) |
+| A | `test_key_forwarded_by_name_without_value_in_argv` | 5 | shared |  | product case |
 | A | `test_term_forwarding` | 7 | shared (duplicate) | duplicate of S | as the duplicated case |
 | A | `test_hardening_and_default_budgets_in_every_mode` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | A | `test_budget_overrides` | 1-2 | shared (duplicate) | duplicate of X | as the duplicated case |
@@ -335,20 +332,20 @@ against the new core, and every lost behavior becomes a shared case through the 
 | A | `test_wsl_drive_roots` | 3-4 | shared (duplicate) | duplicate of X | as the duplicated case |
 | A | `test_unsafe_workspace_override_is_exact` | 3-4 | shared (duplicate) | duplicate of X | as the duplicated case |
 | A | `test_help_documents_hardening` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
-| A | `test_missing_mode_stops_before_engine` | 3-4 | shared (rewrite) | decision U1 | `test_engine_default_secrets_are_masked_in_every_mode` (to verify at adoption) |
+| A | `test_missing_mode_stops_before_engine` | 3-4 | shared (rewrite) | decision U1 | `test_engine_default_secrets_are_masked_in_every_mode` (product case) |
 | A | `test_setup_entry_point_is_dedicated_and_help_takes_precedence` | 1-2 | shared (duplicate) | duplicate of X | as the duplicated case |
 | A | `test_client_stderr_passes_through_the_diagnostics_filter` | 6 | shared (duplicate) | duplicate of X | as the duplicated case |
-| A | `test_mode_state_and_delegation_rejections_precede_engine` | 3-4 | shared |  | `test_budget_overrides_and_rejections_precede_engine` (to verify at adoption) |
+| A | `test_mode_state_and_delegation_rejections_precede_engine` | 3-4 | shared |  | `test_budget_overrides_and_rejections_precede_engine` (product case) |
 | A | `test_help_documents_modes_migration_and_provider_limits` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | A | `test_proxy_image_acquisition_requires_maintenance_and_digest` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
-| A | `test_state_choices_and_configuration_directory` | 3-4 | shared (rewrite) | decision U4 | `test_state_alias_and_configuration_escape` (to verify at adoption) |
-| A | `test_host_ca_trust` | 5 | shared |  | `test_runtime_build_receives_host_ca_only_when_trusted` (to verify at adoption) |
-| A | `test_offline_order_arguments_and_forwarding` | 7 | shared |  | `test_unrestricted_environment_order_forwarding_and_hooks` (to verify at adoption) |
-| A | `test_provider_order_and_profile_credentials` | 5 | shared (rewrite) | decision U10 (agent settings stay a hook test) | `test_help_composes_profile_provider_and_agent_parts` (to verify at adoption) |
-| A | `test_unrestricted_keeps_forwarding_without_bus` | 5 | shared (rewrite) | decision U10, U11 | `test_unrestricted_environment_order_forwarding_and_hooks` (to verify at adoption) |
-| A | `test_failed_qualification_and_interrupted_helpers_clean_up` | 7 | shared |  | to verify at adoption |
+| A | `test_state_choices_and_configuration_directory` | 3-4 | shared (rewrite) | decision U4 | `test_state_alias_and_configuration_escape` (product case) |
+| A | `test_host_ca_trust` | 5 | shared |  | `test_runtime_build_receives_host_ca_only_when_trusted` (product case) |
+| A | `test_offline_order_arguments_and_forwarding` | 7 | shared |  | `test_unrestricted_environment_order_forwarding_and_hooks` (product case) |
+| A | `test_provider_order_and_profile_credentials` | 5 | shared (rewrite) | decision U10 (agent settings stay a hook test) | `test_help_composes_profile_provider_and_agent_parts` (product case) |
+| A | `test_unrestricted_keeps_forwarding_without_bus` | 5 | shared (rewrite) | decision U10, U11 | `test_unrestricted_environment_order_forwarding_and_hooks` (product case) |
+| A | `test_failed_qualification_and_interrupted_helpers_clean_up` | 7 | shared |  | product case |
 | A | `test_qualification_entry_points` | 1-2 | shared (duplicate) | duplicate of X | as the duplicated case |
-| A | `test_restricted_credentials_match_the_agent_profile` | 5 | shared |  | `test_help_composes_profile_provider_and_agent_parts` (to verify at adoption) |
+| A | `test_restricted_credentials_match_the_agent_profile` | 5 | shared |  | `test_help_composes_profile_provider_and_agent_parts` (product case) |
 | A | `test_toolchain_command_dispatch` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | A | `test_toolchain_cannot_set_agent_variables` | 5 | shared (duplicate) | duplicate of C | as the duplicated case |
 | A | `test_toolchain_library_created_private_and_mounted_read_only` | 6 | shared (duplicate) | duplicate of S | as the duplicated case |
@@ -358,17 +355,17 @@ against the new core, and every lost behavior becomes a shared case through the 
 | A | `test_antigravity_settings_win_over_toolchain_variables` | 5 | hook |  | - |
 | A | `test_restricted_sessions_declare_the_toolchain_mount` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | O | `test_baseline_fixture` | 1-2 | fake engine |  | - |
-| O | `test_help_and_arguments` | 1-2 | shared |  | `test_timeout_prerequisite_and_independent_help` (to verify at adoption) |
-| O | `test_modes` | 1-2 | shared |  | `test_response_validation_composes_with_launch_modes` (to verify at adoption) |
-| O | `test_launch_validation` | 3-4 | shared |  | `test_response_validation_composes_with_launch_modes` (to verify at adoption) |
-| O | `test_exact_delegation_and_remapping` | 3-4 | shared |  | `test_leftover_delegation_opt_in_is_refused` (to verify at adoption) |
+| O | `test_help_and_arguments` | 1-2 | shared |  | `test_timeout_prerequisite_and_independent_help` (product case) |
+| O | `test_modes` | 1-2 | shared |  | `test_response_validation_composes_with_launch_modes` (product case) |
+| O | `test_launch_validation` | 3-4 | shared |  | `test_response_validation_composes_with_launch_modes` (product case) |
+| O | `test_exact_delegation_and_remapping` | 3-4 | shared |  | `test_leftover_delegation_opt_in_is_refused` (product case) |
 | O | `test_podman5_socket_url_is_reduced_to_its_path` | 3-4 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_socket_validation_and_precedence` | 3-4 | shared |  | removed with host Podman delegation |
 | O | `test_private_xdg_and_umask` | 5 | hook |  | - |
-| O | `test_state_files_broken_links_and_resolution` | 3-4 | shared |  | to verify at adoption |
+| O | `test_state_files_broken_links_and_resolution` | 3-4 | shared |  | product case |
 | O | `test_host_xdg_variables_do_not_relocate_state` | 5 | hook |  | - |
-| O | `test_config_override_conflicts_with_isolated_state` | 3-4 | shared |  | `test_shared_state_default_and_override` (to verify at adoption) |
-| O | `test_mount_paths_and_boundaries` | 5 | shared |  | to verify at adoption |
+| O | `test_config_override_conflicts_with_isolated_state` | 3-4 | shared |  | `test_shared_state_default_and_override` (product case) |
+| O | `test_mount_paths_and_boundaries` | 5 | shared |  | product case |
 | O | `test_device_and_secret_mounts_in_every_unrestricted_mode` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_tmpfs_and_named_environment` | 5 | hook |  | - |
 | O | `test_claude_state_is_never_mounted` | 5 | hook |  | - |
@@ -377,55 +374,55 @@ against the new core, and every lost behavior becomes a shared case through the 
 | O | `test_provider_profiles` | 5 | hook |  | - |
 | O | `test_unsupported_provider_fails_early` | 5 | hook |  | - |
 | O | `test_unselected_provider_forwards_nothing_and_notifies` | 5 | hook |  | - |
-| O | `test_extra_environment_names` | 6 | shared (rewrite) | decision U5, U13 | `test_agent_environment_cannot_set_core_names` (to verify at adoption) |
-| O | `test_home_layout` | 5 | shared |  | to verify at adoption |
+| O | `test_extra_environment_names` | 6 | shared (rewrite) | decision U5, U13 | `test_agent_environment_cannot_set_core_names` (product case) |
+| O | `test_home_layout` | 5 | shared |  | product case |
 | O | `test_deprecated_shim` | 1-2 | obsolete |  | - |
 | O | `test_labels_use_common_namespace` | 6 | obsolete |  | - |
-| O | `test_image_and_ignored_version_variables` | 5 | shared (rewrite) | decision IMAGE refusal kept, U2 notices removed | to verify at adoption |
-| O | `test_isolated_state_directory` | 3-4 | shared |  | to verify at adoption |
-| O | `test_budgets` | 1-2 | shared |  | `test_hardening_and_budgets_in_every_mode` (to verify at adoption) |
-| O | `test_budget_inspection_failures` | 6 | shared |  | to verify at adoption |
+| O | `test_image_and_ignored_version_variables` | 5 | shared (rewrite) | decision IMAGE refusal kept, U2 notices removed | product case |
+| O | `test_isolated_state_directory` | 3-4 | shared |  | product case |
+| O | `test_budgets` | 1-2 | shared |  | `test_hardening_and_budgets_in_every_mode` (product case) |
+| O | `test_budget_inspection_failures` | 6 | shared |  | product case |
 | O | `test_budgets_follow_delegated_controllers` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | O | `test_unverifiable_controller_list_stops_before_state` | 3-4 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_unenforced_budget_present_or_enforced_budget_missing_stops` | 1-2 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_builds_receive_the_host_ca_only_when_trusted` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_short_failure_across_a_second_boundary_has_no_lifetime_notice` | 6 | shared (duplicate) | duplicate of X | as the duplicated case |
-| O | `test_lifetime` | 6 | shared |  | `test_lifetime_notice_preserves_status` (to verify at adoption) |
-| O | `test_sensitive_workspaces` | 3-4 | shared |  | `test_sensitive_workspaces_refused_before_engine` (to verify at adoption) |
+| O | `test_lifetime` | 6 | shared |  | `test_lifetime_notice_preserves_status` (product case) |
+| O | `test_sensitive_workspaces` | 3-4 | shared |  | `test_sensitive_workspaces_refused_before_engine` (product case) |
 | O | `test_yolo_switch` | 1-2 | hook |  | - |
-| O | `test_image_inspection_and_build` | 5 | shared |  | `test_build_and_image_inspection_errors` (to verify at adoption) |
+| O | `test_image_inspection_and_build` | 5 | shared |  | `test_build_and_image_inspection_errors` (product case) |
 | O | `test_stalled_creation_cancellation_is_bounded` | 7 | shared (duplicate) | duplicate of A | as the duplicated case |
 | O | `test_attached_signal_matrix` | 7 | shared (duplicate) | duplicate of A | as the duplicated case |
-| O | `test_stubborn_sessions_and_control_failures_are_bounded` | 7 | shared (rewrite) | decision U9 | to verify at adoption |
+| O | `test_stubborn_sessions_and_control_failures_are_bounded` | 7 | shared (rewrite) | decision U9 | product case |
 | O | `test_application_status_survives_cleanup_failure` | 7 | shared (duplicate) | duplicate of A | as the duplicated case |
 | O | `test_owned_name_is_not_a_collision` | 6 | shared (duplicate) | duplicate of X | as the duplicated case |
-| O | `test_names_failures_and_owned_records` | 6 | shared |  | to verify at adoption |
-| O | `test_creation_signals` | 7 | shared |  | `test_creation_records_are_validated` (to verify at adoption) |
-| O | `test_tty_and_mixed_streams` | 6 | shared |  | `test_tty_allocated_for_terminal` (to verify at adoption) |
+| O | `test_names_failures_and_owned_records` | 6 | shared |  | product case |
+| O | `test_creation_signals` | 7 | shared |  | `test_creation_records_are_validated` (product case) |
+| O | `test_tty_and_mixed_streams` | 6 | shared |  | `test_tty_allocated_for_terminal` (product case) |
 | O | `test_toolchain_command_dispatch` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | O | `test_toolchain_library_created_private_and_mounted_read_only` | 6 | shared (duplicate) | duplicate of S | as the duplicated case |
 | O | `test_unsafe_toolchain_library_stops_before_engine_operations` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | O | `test_toolchain_mount_can_be_disabled` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | O | `test_default_toolchain_environment_is_appended` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | O | `test_restricted_sessions_declare_the_toolchain_mount` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
-| O | `test_toolchain_cannot_override_protected_variables` | 5 | shared |  | `test_toolchain_variables_and_protected_session_variables` (to verify at adoption) |
+| O | `test_toolchain_cannot_override_protected_variables` | 5 | shared |  | `test_toolchain_variables_and_protected_session_variables` (product case) |
 | O | `test_toolchain_cannot_set_agent_variables` | 5 | shared (duplicate) | duplicate of C | as the duplicated case |
-| O | `test_missing_mode_stops_before_engine_state_and_other_checks` | 3-4 | shared (rewrite) | decision U1 | `test_missing_mode_precedes_options_prerequisites_and_other_configuration` (to verify at adoption) |
+| O | `test_missing_mode_stops_before_engine_state_and_other_checks` | 3-4 | shared (rewrite) | decision U1 | `test_missing_mode_precedes_options_prerequisites_and_other_configuration` (product case) |
 | O | `test_mode_and_delegation_rejections_precede_engine` | 3-4 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_help_documents_modes_migration_and_provider_limits` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_maintenance_gates_every_build` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_proxy_image_acquisition_requires_maintenance_and_digest` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_host_ca_trust_modes` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_offline_order_arguments_and_status` | 6 | shared (duplicate) | duplicate of X | as the duplicated case |
-| O | `test_provider_order_credentials_and_protected_values` | 5 | shared (rewrite) | decision U10 (OpenCode flags stay a hook test) | to verify at adoption |
-| O | `test_restricted_modes_reserve_network_variables` | 1-2 | shared |  | to verify at adoption |
+| O | `test_provider_order_credentials_and_protected_values` | 5 | shared (rewrite) | decision U10 (OpenCode flags stay a hook test) | product case |
+| O | `test_restricted_modes_reserve_network_variables` | 1-2 | shared |  | product case |
 | O | `test_failed_qualification_stops_before_session_resources` | 1-2 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_interrupted_restricted_helpers_are_bounded_and_clean_owned_proxy` | 7 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_qualification_entry_points` | 1-2 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_restricted_credentials_match_the_agent_profile` | 5 | shared (duplicate) | duplicate of A | as the duplicated case |
 | O | `test_setup_entry_point_is_dedicated_and_help_takes_precedence` | 1-2 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_client_stderr_passes_through_the_diagnostics_filter` | 6 | shared (duplicate) | duplicate of X | as the duplicated case |
-| O | `test_session_names_the_effective_configuration_directory` | 6 | shared |  | to verify at adoption |
+| O | `test_session_names_the_effective_configuration_directory` | 6 | shared |  | product case |
 | P | `test_fixture_rejects_unknown_and_preserves_records` | 3-4 | fake engine |  | - |
 | P | `test_help_without_engine_or_state` | 3-4 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_help_without_podman_installed` | 7 | shared (duplicate) | duplicate of X | as the duplicated case |
@@ -444,13 +441,13 @@ against the new core, and every lost behavior becomes a shared case through the 
 | P | `test_owned_name_is_not_a_collision` | 6 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_interrupted_creation_is_recovered_by_label` | 7 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_application_status_and_cleanup_failure` | 7 | shared (duplicate) | duplicate of X | as the duplicated case |
-| P | `test_signals_during_creation` | 7 | shared (rewrite) | decision U9 | `test_creation_records_are_validated` (to verify at adoption) |
-| P | `test_permanently_stalled_creation_signal_matrix` | 7 | shared (rewrite) | decision U9 | `test_signal_matrix_is_bounded_in_creation_and_attachment` (to verify at adoption) |
+| P | `test_signals_during_creation` | 7 | shared (rewrite) | decision U9 | `test_creation_records_are_validated` (product case) |
+| P | `test_permanently_stalled_creation_signal_matrix` | 7 | shared (rewrite) | decision U9 | `test_signal_matrix_is_bounded_in_creation_and_attachment` (product case) |
 | P | `test_interrupted_creation_invalid_identity_and_control_failures` | 7 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_stopped_creation_client_is_cancelled` | 6 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_unreapable_client_reports_without_waiting` | 7 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_attached_signals_both_modes` | 7 | shared (duplicate) | duplicate of X | as the duplicated case |
-| P | `test_stubborn_application_and_stalled_cleanup_are_bounded` | 7 | shared (rewrite) | decision U9 | `test_stalled_read_only_query_is_bounded` (to verify at adoption) |
+| P | `test_stubborn_application_and_stalled_cleanup_are_bounded` | 7 | shared (rewrite) | decision U9 | `test_stalled_read_only_query_is_bounded` (product case) |
 | P | `test_terminal_matrix` | 6 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_pipe_and_file_input_reach_eof` | 6 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_image_and_build_status_matrix` | 6 | shared (duplicate) | duplicate of X | as the duplicated case |
@@ -465,17 +462,17 @@ against the new core, and every lost behavior becomes a shared case through the 
 | P | `test_invalid_socket_paths` | 3-4 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_inaccessible_socket` | 3-4 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_service_failures_before_image_operations` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
-| P | `test_modes_image_override_and_native_help` | 5 | shared |  | to verify at adoption |
+| P | `test_modes_image_override_and_native_help` | 5 | shared |  | product case |
 | P | `test_help_missing_version_and_runtime` | 1-2 | hook |  | - |
-| P | `test_exact_delegation_and_connection_forwarding` | 7 | shared |  | `test_leftover_delegation_opt_in_is_refused` (to verify at adoption) |
-| P | `test_physical_state_both_directories_and_readonly` | 3-4 | shared |  | `test_composition_and_independence_in_both_state_modes` (to verify at adoption) |
-| P | `test_workspace_parent_identity_tmpfs_and_controls` | 5 | shared |  | to verify at adoption |
-| P | `test_hash_inspection_build_inputs_and_failures` | 5 | shared |  | `test_agent_build_inputs_join_the_hash` (to verify at adoption) |
-| P | `test_dedicated_home_layout` | 5 | shared |  | to verify at adoption |
+| P | `test_exact_delegation_and_connection_forwarding` | 7 | shared |  | `test_leftover_delegation_opt_in_is_refused` (product case) |
+| P | `test_physical_state_both_directories_and_readonly` | 3-4 | shared |  | `test_composition_and_independence_in_both_state_modes` (product case) |
+| P | `test_workspace_parent_identity_tmpfs_and_controls` | 5 | shared |  | product case |
+| P | `test_hash_inspection_build_inputs_and_failures` | 5 | shared |  | `test_agent_build_inputs_join_the_hash` (product case) |
+| P | `test_dedicated_home_layout` | 5 | shared |  | product case |
 | P | `test_isolated_state_directory` | 3-4 | shared (duplicate) | duplicate of O | as the duplicated case |
-| P | `test_prefix_fallback_identity_records_and_attempt_environment` | 6 | shared |  | to verify at adoption |
-| P | `test_build_cannot_consume_session_input` | 5 | shared |  | `test_healthy_build_and_session_outlive_shutdown_budget` (to verify at adoption) |
-| P | `test_missing_successful_cid_reports_unresolved` | 6 | shared |  | to verify at adoption |
+| P | `test_prefix_fallback_identity_records_and_attempt_environment` | 6 | shared |  | product case |
+| P | `test_build_cannot_consume_session_input` | 5 | shared |  | `test_healthy_build_and_session_outlive_shutdown_budget` (product case) |
+| P | `test_missing_successful_cid_reports_unresolved` | 6 | shared |  | product case |
 | P | `test_runtime_runner_prerequisites_and_smoke_image_guard` | 5 | fake engine |  | - |
 | P | `test_retained_editors_gitconfig_and_secrets` | 5 | hook |  | - |
 | P | `test_gitconfig_requires_exact_opt_in` | 5 | hook |  | - |
@@ -484,14 +481,14 @@ against the new core, and every lost behavior becomes a shared case through the 
 | P | `test_suite_leaves_no_scratch_directories` | 1-2 | fake engine |  | - |
 | P | `test_common_names_and_deprecated_aliases` | 1-2 | obsolete |  | - |
 | P | `test_yolo_has_no_effect` | 1-2 | hook |  | - |
-| P | `test_budget_validation` | 1-2 | shared |  | to verify at adoption |
+| P | `test_budget_validation` | 1-2 | shared |  | product case |
 | P | `test_device_and_secret_mounts_in_every_unrestricted_mode` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_budgets_follow_delegated_controllers` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | P | `test_unverifiable_controller_list_stops_before_state` | 3-4 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_unenforced_budget_present_or_enforced_budget_missing_stops` | 1-2 | shared (duplicate) | duplicate of X | as the duplicated case |
-| P | `test_budget_inspection` | 6 | shared |  | `test_build_and_image_inspection_errors` (to verify at adoption) |
+| P | `test_budget_inspection` | 6 | shared |  | `test_build_and_image_inspection_errors` (product case) |
 | P | `test_short_failure_across_a_second_boundary_has_no_lifetime_notice` | 6 | shared (duplicate) | duplicate of X | as the duplicated case |
-| P | `test_lifetime_notice` | 6 | shared |  | `test_lifetime_notice_preserves_status` (to verify at adoption) |
+| P | `test_lifetime_notice` | 6 | shared |  | `test_lifetime_notice_preserves_status` (product case) |
 | P | `test_sensitive_workspaces` | 3-4 | shared (duplicate) | duplicate of O | as the duplicated case |
 | P | `test_toolchain_command_dispatch` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | P | `test_toolchain_cannot_set_agent_variables` | 5 | shared (duplicate) | duplicate of C | as the duplicated case |
@@ -507,26 +504,26 @@ against the new core, and every lost behavior becomes a shared case through the 
 | P | `test_help_documents_modes_migration_and_provider_limits` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_maintenance_gates_every_build` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_builds_receive_the_host_ca_only_when_trusted` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
-| P | `test_invalid_ca_bundle_stops_build_only_before_image_operations` | 5 | shared |  | `test_runtime_build_receives_host_ca_only_when_trusted` (to verify at adoption) |
-| P | `test_build_only_refresh` | 5 | shared |  | `test_build_only_operation_builds_and_exits` (to verify at adoption) |
+| P | `test_invalid_ca_bundle_stops_build_only_before_image_operations` | 5 | shared |  | `test_runtime_build_receives_host_ca_only_when_trusted` (product case) |
+| P | `test_build_only_refresh` | 5 | shared |  | `test_build_only_operation_builds_and_exits` (product case) |
 | P | `test_proxy_image_acquisition_requires_maintenance_and_digest` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
-| P | `test_config_override_session_value_and_host_ca` | 5 | shared |  | to verify at adoption |
+| P | `test_config_override_session_value_and_host_ca` | 5 | shared |  | product case |
 | P | `test_offline_order_arguments_and_forwarding` | 7 | shared (duplicate) | duplicate of A | as the duplicated case |
-| P | `test_provider_order_and_profile_credentials` | 5 | shared (rewrite) | decision U10 (agent settings stay a hook test) | `test_help_composes_profile_provider_and_agent_parts` (to verify at adoption) |
-| P | `test_unrestricted_keeps_forwarding` | 5 | shared (rewrite) | decision U10, U11 | `test_unrestricted_environment_order_forwarding_and_hooks` (to verify at adoption) |
+| P | `test_provider_order_and_profile_credentials` | 5 | shared (rewrite) | decision U10 (agent settings stay a hook test) | `test_help_composes_profile_provider_and_agent_parts` (product case) |
+| P | `test_unrestricted_keeps_forwarding` | 5 | shared (rewrite) | decision U10, U11 | `test_unrestricted_environment_order_forwarding_and_hooks` (product case) |
 | P | `test_failed_qualification_and_interrupted_helpers_clean_up` | 7 | shared (duplicate) | duplicate of A | as the duplicated case |
 | P | `test_qualification_entry_points` | 1-2 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_restricted_credentials_match_the_agent_profile` | 5 | shared (duplicate) | duplicate of A | as the duplicated case |
 
 ## Other shared test files
 
-These shared files change with the core; they are not wrapper tests and are not counted above.
+These shared files change with the core; they are not product tests and are not counted above.
 
 | File | Change |
 | --- | --- |
-| `tests/test_alignment.py` | checks `agent/launcher.sh` and the thin entry script instead of profile values inside the wrapper; compares `agent/launcher.sh` with `agent/profile.json` and `AGENT_CREDENTIALS` with `agent/policies/default.json` |
+| `tests/test_alignment.py` | checks `agent/launcher.sh` and the thin entry script instead of profile values inside the product tree; compares `agent/launcher.sh` with `agent/profile.json` and `AGENT_CREDENTIALS` with `agent/policies/default.json` |
 | `tests/test_agent_profile.py` | `native.exec`, `native.exec_tmp`; `install.runtime_build` removed |
-| `tests/test_setup.py` | setup builds through the wrapper only (`runtime_build` removed); setup and smoke drop `ENV_VARS` and `READONLY_STATE` |
+| `tests/test_setup.py` | setup builds through the product tree only (`runtime_build` removed); setup and smoke drop `ENV_VARS` and `READONLY_STATE` |
 | `tests/test_qualification.py` | a missing mode resolves to the profile default |
 
 ## Windows Podman machine support
@@ -544,7 +541,7 @@ Shared cases added for Windows support, with the requirement each one covers.
 | `tests/test_guard.py` (`--guard`) | `test_terminal_interrupt_reaches_an_application_without_a_handler`, `test_terminal_interrupt_is_delivered_once`, `test_term_sent_to_the_container_reaches_the_application`, `test_exit_status_does_not_wait_for_background_processes`, `test_waiting_guard_is_confined_and_keeps_only_standard_error`, `test_real_provider_preconnect_and_descriptor_contract` (the guard holds no FD 3). The last two assert that the application cannot list the non-dumpable guard's descriptors or open its memory, and read those descriptors through an observer outside the guard's confinement (`podman exec --privileged --user 0`) | Restricted sessions run the application under a confined init (`network-egress`) |
 | `tests/test_guard.py` (`--guard`) | `test_relay_is_non_dumpable_and_not_a_child_of_the_application` checks that the guard is the relay worker's parent, the application cannot list the worker's descriptors or open its memory, and only the worker holds the data channel | Trusted bootstrap and descriptor hygiene (`network-egress`) |
 | `tests/test_setup.py` | `test_without_a_launch_service_only_unrestricted_networking_is_offered`, `test_declined_unrestricted_networking_without_a_service_changes_nothing`, `test_saved_offline_mode_without_a_service_needs_explicit_confirmation` | Setup without a launch service offers only unrestricted networking (questionnaire) |
-| `tests/test_setup_wrapper.py` | `test_setup_without_a_launch_service_offers_only_unrestricted_networking` | Setup without a launch service offers only unrestricted networking (real wrapper) |
+| `tests/test_setup_wrapper.py` | `test_setup_without_a_launch_service_offers_only_unrestricted_networking` | Setup without a launch service offers only unrestricted networking (real product tree) |
 | `tests/test_setup.py`, `tests/test_launcher.py` | `test_local_endpoint_leaves_container_host_unset`, `test_empty_engine_context_reaches_podman_unset` | Setup without a launch service offers only unrestricted networking (local endpoint leaves `CONTAINER_HOST` unset) |
 | `tests/test_setup.py` | `test_writable_mounts_must_not_reach_the_windows_entry`, `test_windows_entry_comparison_ignores_case_only_on_drive_mounts`, `test_managed_launch_names_the_overlapping_windows_entry` | Entry directory stays outside writable mounts |
 | `tests/test_windows_bootstrap.py` | `test_arguments_reach_the_managed_command_unchanged`, `test_no_arguments_and_one_empty_argument_differ`, `test_malformed_argument_transport_is_refused` | Arguments reach the session unchanged (distribution side) |
@@ -564,7 +561,7 @@ Shared cases added for Windows support, with the requirement each one covers.
 
 ## Session container engine
 
-Shared and per-wrapper cases of the `session-container-engine` capability and of
+Shared and per-product cases of the `session-container-engine` capability and of
 the leftover delegation refusal (change `replace-podman-delegation-with-session-engine`).
 The session engine runtime cases live once in the shared module
 `tests/engine_runtime_cases.py`; each product's `tests/test_runtime.py` imports
@@ -586,7 +583,7 @@ The session engine runtime cases live once in the shared module
 | `tests/engine_runtime_cases.py` (`run-runtime.sh`; imported by each product's `tests/test_runtime.py`) | `SessionEngineTests` | Engine in every session (no images, mount disabled, engine disabled, first image added during a session); Empty image store at launch (new library); Library images run offline from a read-only store; Nested containers have private process and host-name views; Two sessions; Image added during a session; Prompt cleanup of finished exec sessions; Nested containers have no default task limit |
 | `tests/test_network_runtime.py` (`--network`) | `test_offline_session_engine_has_no_external_path` | Engine shares the session network boundary |
 
-The wrapper copies of `SessionEngineTests` compared with the reference at the
+The product tree copies of `SessionEngineTests` compared with the reference at the
 change base (`67efe78`) differed as follows; design D4 resolved each
 difference and the shared module carries the folded-in behavior:
 
@@ -632,24 +629,22 @@ difference and the shared module carries the folded-in behavior:
 
 ## Network runtime cases
 
-Every case of the five wrappers' `tests/test_network_runtime.py` at the tag they
-had adopted, the one that carried `fix-go-mirror-and-toolchain-catalog`, and
-where it is covered since `cover-provider-lifecycle-in-reference`.
-"reference" names the case of the reference's `tests/test_network_runtime.py`
-that runs the same behavior with the fixture profile: provider sessions through
-the fixture agent's own launcher and gate, offline sessions through the
-reference wrapper. In hull-core every agent-specific case now runs from
-`tests/products/<name>/test_network_runtime_agent.py`; the shared and reference
-cases remain in the generic `tests/test_network_runtime.py`. Wrappers use this
-table when their adoption perimeter changes; until then they keep running every
-case.
+Every case of the five agent products' `tests/test_network_runtime.py` before
+the monorepo cutover, and where it is covered now. "reference" names the case
+of the reference's `tests/test_network_runtime.py` that runs the same behavior
+with the fixture profile: provider sessions through the fixture agent's own
+launcher and gate, offline sessions through the reference product. Every
+agent-specific case runs from `tests/products/<name>/test_network_runtime_agent.py`;
+the shared and reference cases remain in the generic
+`tests/test_network_runtime.py`. This table maps each product case to its
+shared or reference case or to its product test file.
 
-| Case | Wrappers | Covered by |
+| Case | Products | Covered by |
 | --- | --- | --- |
 | `test_actual_agy_tool_with_synthetic_gemini_api` | A | `tests/products/hull-cobalt/test_network_runtime_agent.py`: the agent CLI against a synthetic provider API |
 | `test_actual_claude_bash_tool_with_synthetic_messages_api` | C | `tests/products/hull-amber/test_network_runtime_agent.py`: the agent CLI against a synthetic provider API |
 | `test_actual_codex_shell_tool_with_synthetic_responses_api` | X | `tests/products/hull-jade/test_network_runtime_agent.py`: the agent CLI against a synthetic provider API |
-| `test_actual_opencode_bash_tool_with_synthetic_chat_api` | O | `tests/products/hull-slate/test_network_runtime_agent.py`: the agent CLI against a synthetic provider API |
+| `test_actual_opencode_shell_tool_with_synthetic_chat_api` | O | `tests/products/hull-slate/test_network_runtime_agent.py`: the agent CLI against a synthetic provider API |
 | `test_actual_pi_bash_tool_with_synthetic_chat_api` | P | `tests/products/hull-quartz/test_network_runtime_agent.py`: the agent CLI against a synthetic provider API |
 | `test_agent_budgets_are_effective_and_lifetime_cleans_owned_proxy` | CXAOP | reference: `test_agent_budgets_are_effective_and_lifetime_is_enforced` |
 | `test_agy_tui_starts_and_quits_under_the_guard` | A | `tests/products/hull-cobalt/test_network_runtime_agent.py`: the agent TUI under the guard |
@@ -658,6 +653,7 @@ case.
 | `test_cli_credentials_permission_and_optional_controls_both_state_modes` | O | `tests/products/hull-slate/test_network_runtime_agent.py`: the agent CLI's credentials and optional controls |
 | `test_cli_permission_modes_and_optional_controls_both_state_modes` | C | `tests/products/hull-amber/test_network_runtime_agent.py`: the agent CLI's permission modes and optional controls |
 | `test_cli_permission_modes_api_key_and_optional_controls_both_state_modes` | X | `tests/products/hull-jade/test_network_runtime_agent.py`: the agent CLI's permission modes and optional controls |
+| `test_checkout_installation_holds_every_qualified_file` | CXAOP | `tests/products/<name>/test_network_runtime_agent.py`: each agent product's installation list; reference: `test_checkout_installation_holds_every_qualified_file` |
 | `test_codex_native_sandbox_fails_closed_under_the_guard` | X | `tests/products/hull-jade/test_network_runtime_agent.py`: the agent's native sandbox under the guard |
 | `test_concurrent_policies_and_signal_cleanup_are_owned` | CXAOP | reference: `test_concurrent_policies_and_signal_cleanup_are_owned` |
 | `test_documentation_mcp_host_only_with_account_and_api_docs` | X | `tests/products/hull-jade/test_network_runtime_agent.py`: the agent's real policy profiles and hosts |
@@ -676,6 +672,8 @@ case.
 | `test_proxy_resource_exhaustion_is_bounded_and_fails_closed` | CXAOP | reference: `test_proxy_resource_exhaustion_is_bounded_and_fails_closed` |
 | `test_proxy_starts_beside_containers_holding_more_than_its_budget` | CXAOP | reference: `test_proxy_starts_beside_containers_holding_more_than_its_budget` |
 | `test_readiness_binds_policy_guard_and_protocol` | CXAOP | reference: `test_readiness_binds_policy_guard_and_protocol` |
+| `test_provider_mode_without_prepared_policy_stops_before_application` | R | `tests/products/hull-opal/test_network_runtime_agent.py`: the Rovo Dev provider setup check |
+| `test_undeclared_destination_has_no_unrestricted_fallback` | R | `tests/products/hull-opal/test_network_runtime_agent.py`: Rovo Dev restricted destination refusal |
 | `test_real_documentation_mcp_through_the_production_proxy` | X | `tests/products/hull-jade/test_network_runtime_agent.py`: a real external host (opt-in) |
 | `test_restricted_hardening_identity_and_proxy_readiness` | CXAOP | reference: `test_restricted_hardening_identity_and_proxy_readiness` |
 | `test_stalled_proxy_cleanup_keeps_exit_status_and_deadline` | CXAOP | reference: `test_stalled_proxy_cleanup_keeps_exit_status_and_deadline` |
@@ -813,7 +811,7 @@ three `image` cases in its own `RuntimeTests`:
   `config_dir_env` or the first full `protected_env` name, and the session keeps
   the launcher's configuration value (A, generalized).
 
-**Kept in the wrapper:**
+**Kept in the product tree:**
 
 - A: the `AGY_CLI_DISABLE_AUTO_UPDATE=true` fixed session value stays in the
   agent case; `Profile` does not expose the agent part's session environment.
@@ -821,17 +819,17 @@ three `image` cases in its own `RuntimeTests`:
   image case.
 - O: the `.claude` refusal, provider forwarding, XDG bases and versioned image
   smoke stay in the agent/image case.
-- Kept `agent` and `image` rows remain in the wrapper `RuntimeTests`.
+- Kept `agent` and `image` rows remain in the product tree `RuntimeTests`.
 
 **Dropped:**
 
 - Harness and naming differences: agent-named state roots, project names,
-  wrapper helper methods (`self.engine`, `self.pipe_shell`, `self.piped`,
+  product tree helper methods (`self.engine`, `self.pipe_shell`, `self.piped`,
   `self.start_shell`, `self.unique_project`, `self.owned_ids`, `self.launch_socket`),
   local temporary paths, alternate build/commit helpers, comments and wording.
 - Duplicate assertions already covered by another shared case (hardening and
   budgets, identity/storage, isolated-state/cache, lifecycle/PTY, signal/cleanup,
   read-only/global skills and mount/temp-state checks).
 - Agent-only smoke commands and image/agent assertions in dropped copies
-  (agent CLI versions and capabilities); they stay covered by kept wrapper cases
+  (agent CLI versions and capabilities); they stay covered by kept product cases
   or image smoke scripts.

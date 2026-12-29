@@ -67,7 +67,7 @@ Move a pin only to a release that the family update admission policy admits
    `openspec` is absent.
 5. Rerun `--hull-setup`, because the runtime image identity changes.
 6. Record the tested version, digest and results with the date in
-   `docs/validation/hull-amber.md`.
+   `docs/validation/README.md`.
 
 Sessions never update these inputs: the root filesystem is read-only and the
 image disables the Claude Code auto-updater.
@@ -122,7 +122,7 @@ HULL_AMBER_EGRESS_IMAGE="$egress_image" \
 ./hull-amber.sh
 
 # Select anthropic-account (api.anthropic.com, platform.claude.com) for account login/reuse/refresh.
-# Prepare service/image/runtime per README; see validation/hull-amber.md for evidence limits.
+# Prepare service/image/runtime per README; see validation/README.md for evidence limits.
 # Explicit broad-network compatibility.
 HULL_AMBER_NETWORK=unrestricted ./hull-amber.sh
 

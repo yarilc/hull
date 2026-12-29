@@ -15,20 +15,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   definitions, image fragments, hooks, guides and install files. Each product's
   own tests live under `tests/products/<name>/` and run through
   `tools/product-tests.py` in an assembled tree; `tests/test_products.py` checks
-  all seven definitions statically. Per-product validation history lives in
-  `docs/validation/<name>.md`, network profiles moved into each product guide,
+  all seven definitions statically. Per-product validation history lives under
+  `docs/validation/archive/`, network profiles moved into each product guide,
   the Rovo Dev spike is maintainer tooling outside every archive, and CI and
-  lint cover all seven products. Wrapper checkouts and sibling repositories are
-  unchanged.
+  lint cover all seven products. Wrapper checkouts and sibling repositories were
+  retired by the monorepo cutover.
 - **Product definitions and packaging foundation.** `products/<name>/` defines
   each product as data, `Containerfile.base` holds the shared runtime base and
-  `tools/assemble.py` assembles, checks and synchronizes the root product.
+  `tools/assemble.py` assembles, checks and builds product trees.
   `docs/setup.md` is rendered from `docs/templates/setup.md.tmpl` and
   `agent/setup-notes.md`. `package_release.py --product <name|all>` packages
   assembled products with one `SHA256SUMS`, a functional payload digest and a
   multi-pair archive self-check. The `hull-core` image reads stale once; rebuild
-  it under maintenance and rerun setup to requalify. Wrapper image labels and
-  hand-written setup guides do not change.
+  it under maintenance and rerun setup to requalify. Product images are built from
+  their assembled trees and product guides render from their notes.
 - **Audited network mode (`<P>_NETWORK=audited`).** A restricted mode available
   in `hull-core` and every agent wrapper without a provider policy or profile.
   It is confined like `mirror` (unchanged static guard run with `--mirror`,
@@ -102,8 +102,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Toolchain guide row.** `docs/toolchains.md` lists the `bbrelay-toolchain`
   kit, a default toolchain that pins a bbrelay release archive from GitHub.
 
+- **hull-quartz**: **`HULL_QUARTZ_PROVIDER` in audited mode.** `HULL_QUARTZ_PROVIDER` forwards
+  the selected provider's variable set in `audited` sessions as well as
+  `provider` and `unrestricted`, and `OPENAI_BASE_URL` /
+  `AZURE_OPENAI_BASE_URL` now forward in `audited` and `unrestricted` modes
+  (still omitted in `provider`). `offline` and `mirror` forward none.
+- **hull-slate**: **`HULL_SLATE_PROVIDER` in audited mode.** `HULL_SLATE_PROVIDER` forwards
+  the selected provider's variable set in `audited` sessions as well as
+  `provider` and `unrestricted`, and `OPENAI_BASE_URL` now forwards in `audited`
+  and `unrestricted` modes (still omitted in `provider`). `offline` and
+  `mirror` forward none.
+
 ### Changed
 
+- **BREAKING:** The six wrapper repositories (`hull-amber`, `hull-cobalt`,
+  `hull-jade`, `hull-opal`, `hull-quartz` and `hull-slate`) no longer release
+  independently. Every Hull product is downloaded from this monorepo's family
+  GitHub Release as `hull-<name>-vX.Y.Z.tar.gz` and `.zip` with `SHA256SUMS`,
+  and the shared components, tests and documentation live in the monorepo.
 - **Build input hash covers the relay modules.** `build-inputs-hash` now also
   covers `network/revisions.py`, after the agent's own build inputs, with each
   path counted once. An agent part that already declares the module keeps its
@@ -143,6 +159,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the frontend: a denied authority, then a fixture tunnel with matching and
   mismatched server names. Mirror installations requalify on their next
   launch.
+
+- **hull-cobalt**: Pin Antigravity CLI `1.6.4` from the official update manifests, admitted at
+  the 2026-12-27 update check (previously `1.6.1`). The provider hosts, the
+  policy revision and the restricted-session `GODEBUG=tlsechgrease=0` setting
+  are unchanged.
+- **hull-jade**: Pin Codex `0.180.0`, admitted at the 2026-12-27 update check (previously
+  `0.179.0`). The provider hosts, the policy revision and the protected `-c`
+  overrides are unchanged.
+- **hull-jade**: **Codex always runs embedded.** Unrestricted Codex sessions now also add the
+  protected `--no-daemon`, as restricted sessions already did; shell mode is
+  unchanged, and the sandbox override and provider overrides keep their modes.
+  Existing images stay valid; restricted installations requalify once (rerun
+  setup, or `--hull-qualify` for a manual installation). Files left in
+  `CODEX_HOME` by an earlier background server are not removed (see
+  `docs/codex.md`).
+- **hull-opal**: Document the ACLI login request for unauthenticated Rovo Dev commands and
+  `hull-opal --hull-version` for the wrapper version.
+- **hull-quartz**: Pin Pi `1.12.0` in `.version`, admitted at the 2026-12-27 update check
+  (previously `1.10.0`). It includes the fix for the moderate `semver` ReDoS
+  advisory `GHSA-rfgr-cjwv-66j6`. The 35-host `pi` profile, its key variables
+  and the policy revision are unchanged.
+- **hull-quartz**: **Restricted Pi settings.** Offline, mirror and provider sessions no longer
+  set `PI_TELEMETRY=0`. Pi `1.7.0` removed the variable with its telemetry
+  reporting, so the setting had no effect. `PI_OFFLINE=1` and
+  `PI_SKIP_VERSION_CHECK=1` stay protected. A `PI_TELEMETRY` value from a
+  toolchain or `HULL_QUARTZ_ENV_VARS` now reaches the session.
+- **hull-slate**: Pin OpenCode `2.6.5` from the official GitHub release archives, admitted at
+  the 2026-12-21 update check (previously `2.4.4`). The provider hosts and the
+  policy revision are unchanged. For sessions, the upstream changes include:
+  - Claude models above 432k tokens of context are capped at `432,000`, and
+    GPT models used with a direct OpenAI API key are capped too. Set `limit.context`
+    or disable the `opencode.provider.claude-context-caps` and
+    `opencode.provider.openai-context-caps` plugins to opt out.
+  - Shell commands of the agent run with `TERM=dumb`, `NO_COLOR=1`, `cat` as
+    pager and Git prompts and editors disabled. Inline variables override them.
+  - Configuration that OpenCode Console sends for a workspace (model, default
+    agent, compaction and others) applies by itself. User and project
+    configuration override it.
+  - The database migrates forward only. Back up `~/.local/share/opencode` first
+    if you may return to an earlier version.
+  - Upstream now requires SSE4.2 and POPCNT on x64 CPUs.
 
 ### Fixed
 
@@ -184,6 +241,100 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   installed with npm. It says that every npm package or agent CLI an image
   installs comes from pinned inputs, and that every session sets `EDITOR`
   and `VISUAL` to `nano`.
+
+- **hull-amber**: **Host CA for the Claude Code install.** The image build exports
+  `NODE_EXTRA_CA_CERTS=/run/secrets/build-ca` before `npm install` when the
+  optional `build-ca` secret is not empty. A trusted host CA now reaches npm on
+  a TLS-intercepting network, as it reaches apt. The variable lives only in
+  that build step, and no bundle stays in the image.
+- **hull-amber**: **Guides.**
+  - `docs/network-contract.md` states that every session starts its engine
+    unless `HULL_AMBER_ENGINE=0`. It names the six wrappers, drops the removed
+    `install.runtime_build` field, and lists `.github/` and `launcher/` among
+    the copied files.
+  - `docs/claude.md` gains "Updating pinned image inputs", which the
+    `Containerfile` now cites.
+  - `AGENTS.md` describes the agent part's hooks, the nano history setting and
+    the Rovo Dev wrapper.
+- **hull-cobalt**: **Telemetry and restricted-session disclosure.** Help and README state the
+  account-mode telemetry, and README and `docs/antigravity.md` name the
+  workflows that fail in restricted sessions. Help names every mode that
+  forwards a listed `GEMINI_API_KEY`.
+- **hull-cobalt**: **Guide corrections.** `docs/network-contract.md`, `AGENTS.md` and the
+  `Containerfile` comment describe the build input, the session engine
+  setting, forwarding, the budget defaults `6g`, `4` and `1024`, the shared
+  copy and the update procedure. `docs/antigravity.md` separates Google CLI
+  requirements from project tools and records telemetry and restricted-session
+  limits.
+- **hull-cobalt**: **`agy` 1.6.1 TLS GREASE ECH in restricted sessions.** Restricted sessions
+  set `GODEBUG=tlsechgrease=0` so `agy` (Go 1.28) no longer sends GREASE ECH
+  (`0xfe0d`) that the trusted proxy rejects with `tls-ech`. Unrestricted
+  sessions keep Go's default, and proxy ECH and server-name enforcement is
+  unchanged. Existing installations must refresh their protected installation
+  and requalify; no runtime image rebuild is needed.
+- **hull-jade**: **Guide corrections and image rebuild.** `docs/network-contract.md` no longer
+  offers host Podman socket delegation in unrestricted mode, and states the
+  refused `HULL_JADE_PODMAN=1`, the private session engine and the forwarding
+  of a listed `OPENAI_API_KEY`. `docs/setup.md` names no reference tag that
+  does not exist and adds the Apple Silicon Podman Machine section. Installed
+  images need `HULL_JADE_MAINTENANCE=1 ./hull-jade.sh --hull-build` or a setup
+  rerun after the `Containerfile` comment change.
+- **hull-jade**: **Terminal editor.** The Codex runtime image now installs `nano`, the editor
+  named by `EDITOR` and `VISUAL` in every session. Git commits without `-m`
+  and other editor-aware commands therefore work, and nano keeps no history.
+  Existing installations rebuild with `HULL_JADE_MAINTENANCE=1` and rerun
+  setup or qualification.
+- **hull-opal**: **Host CA for the ACLI download.**
+  - The image build mounts the optional `build-ca` secret on the ACLI
+    download step.
+  - curl verifies the artifact against Debian's roots plus that secret when it
+    is not empty, through a temporary bundle that the step removes, and
+    accepts only HTTPS redirects.
+  - A trusted host CA now reaches the download on a TLS-intercepting network,
+    as it reaches apt. The SHA-256 check stays, and no host CA stays in the
+    image.
+- **hull-opal**: **Guides.**
+  - `docs/setup.md` gives the process rlimit example with the default budget
+    of 1024.
+  - `docs/network-contract.md` states that every session starts its engine
+    unless `HULL_OPAL_ENGINE=0`. It lists `.github/` among the copied files,
+    describes the build hook and the download trust, and points to the
+    real-account checks of 2026-12-23.
+  - `AGENTS.md` describes the hooks and the download trust, and gives the
+    ShellCheck path and a `bash -n` call per file.
+- **hull-opal**: **ARM64 nested systemd check removed from the setup guide.** The section
+  ran `test_systemd_runs_in_nested_containers`, which this wrapper's runtime
+  tests do not define. `docs/toolchains.md` shows how to run a systemd
+  container from a session.
+- **hull-quartz**: **Nano history in the image.** The image now appends `unset historylog` to
+  `/etc/nanorc`, as the reference image does, so nano keeps no search or
+  replace history. Installed images need
+  `HULL_QUARTZ_MAINTENANCE=1 ./hull-quartz.sh --hull-build` or a setup rerun.
+- **hull-quartz**: **Guide corrections.** The pinned-input update procedure now lives in
+  `CONTRIBUTING.md`, and `README.md` states that the container is the only
+  boundary around Pi's tools and names the workflows that fail in restricted
+  sessions. `docs/setup.md`, `docs/network-contract.md`, `AGENTS.md`,
+  `SECURITY.md` and `CONTRIBUTING.md` describe the single `pi` method, the
+  budget defaults `6g`, `4` and `1024`, and the adopted `hull-ref-23` tag.
+  `docs/providers.md` names policy revision `pi-2026-12-07-v3`.
+- **hull-quartz**: **`fd` in Pi restricted sessions.** The runtime image supplies `fd` from
+  Debian `fd-find`, so restricted Pi sessions no longer warn that it is
+  missing.
+- **hull-slate**: **Windows forwarding list.** The Windows entry now forwards `GOOGLE_API_KEY`,
+  which `HULL_SLATE_PROVIDER=google` selects. It no longer lists
+  `AI_302_API_KEY`, which OpenCode does not read; 302.AI keys come from
+  `hull-slate auth login`.
+- **hull-slate**: **Nano history in the image.** The image now appends `unset historylog` to
+  `/etc/nanorc`, as the reference image does. Installed images need
+  `HULL_SLATE_MAINTENANCE=1 hull-slate --hull-build` or a setup rerun.
+- **hull-slate**: **Guide corrections.** `docs/setup.md` describes the single `opencode`
+  profile. `docs/opencode.md` and `docs/providers.md` describe Windows
+  forwarding and note that forwarded credentials remain visible to container
+  processes and engine inspection. `docs/network-contract.md` names the
+  adopted `hull-ref-23` tag.
+- **hull-slate**: `hull-slate -p <prompt>`, the short form of `--prompt` since OpenCode `2.4.5`,
+  gets `--standalone` also when the prompt is a single word that names a
+  subcommand, such as `serve`.
 
 ## [1.2.0]
 

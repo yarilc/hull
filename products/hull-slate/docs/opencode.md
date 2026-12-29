@@ -111,7 +111,7 @@ Move a pin only to a release that the family update admission policy admits
    `opencode --version`, and rerun `--hull-setup`, because the runtime image
    identity changes.
 6. Record the tested versions and results with the date in
-   `docs/validation/hull-slate.md`.
+   `docs/validation/README.md`.
 
 OpenCode migrates its database in the data directory forward only. Back up
 `~/.local/share/opencode` before the first session of a new version if you may

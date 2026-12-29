@@ -84,7 +84,7 @@ same outer restrictions. The operator's `acli rovodev run --help` identifies
 `--disable-permission-checks` as an alias of `--yolo`; see
 [Atlassian's Rovo Dev CLI guide](https://support.atlassian.com/rovo/docs/use-tools-in-rovo-dev-cli/#YOLO-mode).
 Version evidence and credential-free verification are recorded in
-[docs/validation/hull-opal.md](validation/hull-opal.md).
+[docs/validation/README.md](validation/README.md).
 
 ## Global skills
 
@@ -104,7 +104,7 @@ Provider mode admits exactly five HTTPS destinations from the shipped
 `api.statsig.com:443`, `mcp.atlassian.com:443` and `acli.atlassian.com:443`.
 The original credential-free
 spike observed only `as.atlassian.com:443`; that one-host result stays as a
-historical observation in [docs/validation/hull-opal.md](validation/hull-opal.md). The next two
+historical observation in [docs/validation/README.md](validation/README.md). The next two
 destinations came from the earlier requested policy decision: the workspace copy
 of Atlassian's cloud allowlisting guidance lists both names in broader product
 contexts, while their runtime use by the pinned Rovo Dev CLI remains separately
@@ -115,7 +115,7 @@ for transport; MCP server selection and authorization remain part of the user's
 Rovo Dev configuration and Atlassian account flow. [Atlassian MCP endpoints](https://support.atlassian.com/atlassian-ai-gateway/docs/how-to-upgrade-from-atlassian-mcp-v1-to-atlassian-mcp-v2/) · [Rovo Dev MCP configuration](https://support.atlassian.com/rovo/docs/connect-to-an-mcp-server-in-rovo-dev-cli/)
 
 `acli.atlassian.com` serves the Rovo Dev plugin package. A plugin download spike
-on 2026-12-18, recorded in [docs/validation/hull-opal.md](validation/hull-opal.md), observed the
+on 2026-12-18, recorded in [docs/validation/README.md](validation/README.md), observed the
 version check on `api.atlassian.com` naming a package URL on
 `acli.atlassian.com`, an anonymous download with no redirect, and no further
 host. It used a synthetic login, so plugin traffic after a real login remains
@@ -150,7 +150,7 @@ separately authorized operator verification, not part of synthetic tests.
 Synthetic tests use a fake CLI and synthetic values only: they contain no
 authenticated evidence, no account tokens and no Rovo Dev request transcripts.
 A real account login and a minimal request are separately authorized operator
-checks, recorded as follow-up in `docs/validation/hull-opal.md`.
+checks, recorded as follow-up in `docs/validation/README.md`.
 
 ## Image and updates
 
@@ -158,7 +158,7 @@ The image installs a versioned AMD64 or ARM64 ACLI artifact from
 `acli.atlassian.com` and verifies its recorded SHA-256 before installation. The
 floating `latest` URL is used only by the diagnostic spike, never by the image.
 An update repeats the spike, refreshes the policy's tested version and host
-evidence, and records new checksums. See [docs/validation/hull-opal.md](validation/hull-opal.md)
+evidence, and records new checksums. See [docs/validation/README.md](validation/README.md)
 for the maintenance procedure.
 
 ## Network profile

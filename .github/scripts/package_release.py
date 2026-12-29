@@ -47,7 +47,6 @@ SOURCE_DOCS = {
     'docs/launcher-contract.md',
     'docs/launcher-test-map.md',
     'docs/propagation.md',
-    'docs/validation.md',
     'network/README.md',
 }
 SOURCE_SPIKE = re.compile(r'docs/[^/]+-spike\.md')

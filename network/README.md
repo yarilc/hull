@@ -265,7 +265,7 @@ combinations. Roll back by restoring the previous complete protected release.
 
 Run `bash tests/run-runtime.sh --qualification` on disposable native storage for
 contract and installed gate tests; run the existing guard/network/setup suites
-separately. See `docs/validation.md` for actual environments and unavailable checks.
+separately. See `docs/validation/README.md` for actual environments and unavailable checks.
 
 ## Operator build inputs
 
@@ -344,7 +344,7 @@ on the target WSL ABI-3 kernel cover new-socket denial, compat/x32 and async sys
 denial, pair retargeting/explicit sends/naming/FD transfer, ordinary file REFER,
 Node/Python subprocesses, the agent's `--version` and the sole provider preconnection.
 These are component results, not complete IP/IPC/lifecycle or authenticated agent
-acceptance. See docs/validation.md and tasks 1.6–1.8 and 4–7.
+acceptance. See docs/validation/README.md and tasks 1.6–1.8 and 4–7.
 
 ## Multiplex data protocol v3
 
@@ -485,7 +485,7 @@ exclusive provider application identity, inspect encrypted HTTP Host/authority,
 prevent shared-service routing or provider forwarding, or prevent data transfer
 to allowed services. Certificate verification remains the client's responsibility
 and stays end-to-end. The deployment acceptance status is recorded separately in
-`docs/validation.md`; parser tests alone do not establish production enforcement.
+`docs/validation/README.md`; parser tests alone do not establish production enforcement.
 
 The trusted proxy sends OPEN_OK after authority, DNS and address authorization;
 the relay then returns HTTP 200. This allows an ordinary client to submit its

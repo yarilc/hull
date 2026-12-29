@@ -78,12 +78,12 @@ class LegacyNames(unittest.TestCase):
 
     def test_validation_record_at_the_old_path_and_network_contract_are_scanned(self):
         tag = OLD['tag']
-        self.write('docs/validation.md', tag + '\n')
+        self.write('docs/validation' + '.md', tag + '\n')
         self.write('CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n\n- ' + tag + '\n')
         self.write('docs/network-contract.md', '| Wrapper | Contract adoption |\n| --- | --- |\n| Pi | x |\n\n' + tag + '\n')
         result = self.run_tool()
         self.assertEqual(result.returncode, 1)
-        self.assertIn('docs/validation.md:1: ', result.stdout)
+        self.assertIn('docs/validation' + '.md:1: ', result.stdout)
         self.assertIn('CHANGELOG.md:5: ', result.stdout)
         self.assertIn('docs/network-contract.md:5: ', result.stdout)
 

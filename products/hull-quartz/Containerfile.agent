@@ -6,7 +6,7 @@
 #
 # Image inputs are pinned. Update them only through the maintenance procedure
 # in docs/providers.md ("Updating the pinned Pi release") and record the result in
-# docs/validation/hull-quartz.md. The Pi version comes from .version via PI_VERSION.
+# docs/validation/README.md. The Pi version comes from .version via PI_VERSION.
 #
 # Build arguments:
 #   PI_VERSION        Pi Coding Agent version (agent/launcher.sh passes the first

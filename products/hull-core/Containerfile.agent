@@ -1,7 +1,7 @@
 # Reference sandbox image: a Bash shell with the shared base of the agent
 # wrappers, no agent CLI and no npm package; optional tools such as OpenSpec
 # come from the operator toolchain library. Image inputs are pinned; update
-# them only through the documented maintenance procedure (docs/validation.md).
+# them only through the documented maintenance procedure (docs/validation/README.md).
 
 # Bash history lives in the configuration directory, which is the persistent
 # writable state in both the shared and the isolated state mode.

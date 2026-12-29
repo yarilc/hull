@@ -268,7 +268,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
 
 ## 8. Validation records and documents
 
-- [ ] 8.1 Move the records with `git mv` (design D17):
+- [x] 8.1 Move the records with `git mv` (design D17):
   - `docs/validation.md` to `docs/validation/archive/hull-core.md`;
   - `docs/validation/hull-*.md` to `docs/validation/archive/`.
 
@@ -279,7 +279,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   - `git diff -M --stat` shows pure renames;
   - `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passes;
   - `python3 -I tools/legacy-names.py .` passes.
-- [ ] 8.2 Point `VALIDATION_RECORD` and every link to the old records at the
+- [x] 8.2 Point `VALIDATION_RECORD` and every link to the old records at the
   index or the archived files (design D17):
   - the product guides;
   - `docs/network-contract.md` and `network/README.md`;
@@ -294,18 +294,18 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   - `--product all` packaging gives 14 verified archives with no
     `docs/validation` member;
   - `test_image_pins`, `test_render_docs` and `test_products` pass.
-- [ ] 8.3 Slim `docs/propagation.md` and complete `docs/release-cycles.md`
+- [x] 8.3 Slim `docs/propagation.md` and complete `docs/release-cycles.md`
   (design D18). Verify:
   - `docs/propagation.md` keeps "Publication privacy", "Toolchain kits" and
     "Updating pinned upstream inputs";
   - `tests/test_parity.py` still finds the eleven kits there;
   - every relative link and anchor of the two documents resolves, checked
     with the packager's link functions by a script under scratch.
-- [ ] 8.4 Rewrite `AGENTS.md` outside the family workspace block (design
+- [x] 8.4 Rewrite `AGENTS.md` outside the family workspace block (design
   D18). Verify that the block's bytes, compared by SHA-256 with `main`, are
   unchanged, that `python3 -I tools/parity.py check block` exits 0, and that
   `CLAUDE.md` still holds only `@AGENTS.md`.
-- [ ] 8.5 Remove the parity checklist, the table and the sibling-wrapper
+- [x] 8.5 Remove the parity checklist, the table and the sibling-wrapper
   sentences from `docs/network-contract.md`. Update
   `docs/launcher-contract.md` and `docs/launcher-test-map.md` (design D18).
   Verify:
@@ -313,7 +313,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   - `git grep -n -E "hull-ref|adoption|propagat"` matches no current-state
     line of these three documents;
   - every network runtime case under `tests/products/` appears in the map.
-- [ ] 8.6 Merge the unified changelog (design D12). Read each wrapper's
+- [x] 8.6 Merge the unified changelog (design D12). Read each wrapper's
   `CHANGELOG.md` `[Unreleased]` section, read-only. Add the agent-specific
   entries with their product prefix, and the **BREAKING** distribution
   entry. Keep the review list for `verification.md`. Verify that

@@ -266,10 +266,10 @@ class ReleasePackagingTests(unittest.TestCase):
 
     def test_missing_repository_only_source_target_fails(self):
         repo = build_synthetic_repo(self.base, extra_files={
-            'README.md': '# Product\n\n[Missing](docs/validation.md)\n',
+            'README.md': '# Product\n\n[Missing](docs/validation/README.md)\n',
         })
         commit_source(repo)
-        (repo / 'docs/validation.md').write_text('# Validation outside the source commit\n', encoding='utf-8')
+        (repo / 'docs/validation/README.md').write_text('# Validation outside the source commit\n', encoding='utf-8')
         run = subprocess.run(
             [sys.executable, '-I', '-B', str(PACKAGER_PATH), '--root', str(repo),
              '--output-dir', str(self.base / 'missing-source-out')],
@@ -277,7 +277,7 @@ class ReleasePackagingTests(unittest.TestCase):
         )
         self.assertNotEqual(run.returncode, 0, run.stdout)
         self.assertIn('README.md', run.stderr)
-        self.assertIn('docs/validation.md', run.stderr)
+        self.assertIn('docs/validation/README.md', run.stderr)
 
     def test_gitless_checkout_packages_without_repository_links(self):
         repo = build_synthetic_repo(self.base)
@@ -344,8 +344,8 @@ class ReleasePackagingTests(unittest.TestCase):
 
     def test_gitless_export_uses_explicit_source_identity(self):
         repo = build_synthetic_repo(self.base, extra_files={
-            'README.md': '# Product\n\n[Validation](docs/validation.md).\n',
-            'docs/validation.md': '# Validation\n',
+            'README.md': '# Product\n\n[Validation](docs/validation/README.md).\n',
+            'docs/validation/README.md': '# Validation\n',
         })
         revision = 'a' * 40
         result = packager.package_release(
@@ -354,7 +354,7 @@ class ReleasePackagingTests(unittest.TestCase):
         )
         with zipfile.ZipFile(result['zipfile']) as zf:
             readme = zf.read(f'{PROFILE.name}-v1.0.0/README.md').decode()
-        self.assertIn(f'https://github.com/example/project/blob/{revision}/docs/validation.md', readme)
+        self.assertIn(f'https://github.com/example/project/blob/{revision}/docs/validation/README.md', readme)
 
     def test_invalid_archive_links_fail_with_referrer_and_destination(self):
         bad_links = ('missing.md', 'docs/missing-guide.md', 'docs/product-guide.md#absent-heading',

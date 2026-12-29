@@ -66,9 +66,9 @@ def systemd_sample(test):
         return tag
     base = next(line.split()[1] for line in recipe.decode().splitlines() if line.startswith('FROM '))
     if '@sha256:' not in base:
-        test.skipTest('pin the base of ' + recipe_path.name + ' by digest (maintenance procedure in docs/validation.md)')
+        test.skipTest('pin the base of ' + recipe_path.name + ' by digest (maintenance procedure in docs/validation/README.md)')
     if not exists(base):
-        test.skipTest('prepare ' + base + ' in the engine first (maintenance procedure in docs/validation.md)')
+        test.skipTest('prepare ' + base + ' in the engine first (maintenance procedure in docs/validation/README.md)')
     # No build step: an empty context and no network.
     with tempfile.TemporaryDirectory(dir=os.environ.get('HULL_TEST_STATE_ROOT')) as context:
         subprocess.run(['podman', 'build', '--pull=never', '--network=none', '--quiet', '--file', str(recipe_path),

@@ -80,8 +80,6 @@ def copy_checkout(source, target):
     (target / 'docs').mkdir(parents=True, exist_ok=True)
     if (source / 'docs/validation').is_dir():
         shutil.copytree(source / 'docs/validation', target / 'docs/validation', ignore=ignore)
-    if (source / 'docs/validation.md').is_file():
-        shutil.copy2(source / 'docs/validation.md', target / 'docs/validation.md')
     (target / 'tools').mkdir(parents=True, exist_ok=True)
     for rel in ('LICENSE', 'VERSION', 'CHANGELOG.md', 'Containerfile.base',
                 'docs/network-contract.md', 'tools/assemble.py', 'tools/render_docs.py'):
