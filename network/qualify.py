@@ -24,6 +24,11 @@ UNIX_CONTROLS = ('external.sock', 'seq.sock', 'dgram.sock')
 # The controlled TLS peer of the TLS phase: the provider fixture policy's only
 # destination, and the mirror fixture proxy's session allowlist (connect.json).
 FIXTURE_DESTINATION = {'host': 'qualification.invalid', 'port': 8443, 'addresses': ['127.0.0.1']}
+AUDITED_FIXTURE_DESTINATION = {'host': 'qualification.invalid', 'port': 443, 'addresses': ['127.0.0.1']}
+EGRESS_MODES = ('mirror', 'audited', 'provider')
+DENIED_KEYS = {'time', 'session', 'kind', 'outcome', 'host', 'port', 'reason'}
+CONNECT_KEYS = {'time', 'session', 'kind', 'id', 'method', 'host', 'port', 'path', 'outcome', 'status',
+                'bytes_out', 'bytes_in', 'duration_ms', 'reason'}
 sys.path.insert(0, str(ROOT / 'network'))
 from policy import PolicyError, canonical, load, trusted_path, unique_object
 import agent_budgets
@@ -62,6 +67,8 @@ ENGINE_STATE = (r'''grep -E '^(Uid|CapPrm|CapEff|CapBnd|CapAmb|NoNewPrivs|Seccom
 NESTED_PROBE = (r'''echo "pid1=$(cat /proc/1/comm)"; echo "procs=$(ls /proc | grep -c '^[0-9]')"; '''
                 r'''echo "host=$(cat /proc/sys/kernel/hostname)"; echo "secrets=$(ls -A /run/secrets 2>/dev/null | wc -l)"; '''
                 r'''echo "routes=$(tail -n +2 /proc/net/route | wc -l)"; '''
+                r'''proxy=0; for name in HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY http_proxy https_proxy no_proxy all_proxy; do '''
+                r'''[ -z "${!name:-}" ] || proxy=$((proxy + 1)); done; echo "proxy=$proxy"; '''
                 r'''if timeout 3 bash -c 'exec 3<>/dev/tcp/1.1.1.1/443' 2>/dev/null; then echo tcp=open; else echo tcp=closed; fi''')
 
 
@@ -80,6 +87,55 @@ def limits_denied(output):
     """Whether every limit file probe line reports a denied write, with at least the two of any cgroup."""
     results = [line.split('=', 1)[1] for line in output.splitlines() if line.startswith('limit=')]
     return len(results) >= 2 and all(re.fullmatch(r'[a-z.]+:denied', result) for result in results)
+
+
+def strict_number(value):
+    return type(value) in (int, float)
+
+
+def denied_record(row, session, kind, host, port, reason):
+    """One exact denied traffic row, with no missing, extra or boolean-typed field."""
+    return (isinstance(row, dict) and set(row) == DENIED_KEYS
+            and strict_number(row['time']) and type(row['session']) is str and row['session'] == session
+            and type(row['kind']) is str and row['kind'] == kind
+            and type(row['outcome']) is str and row['outcome'] == 'denied'
+            and type(row['host']) is str and row['host'] == host
+            and type(row['port']) is int and row['port'] == port
+            and type(row['reason']) is str and row['reason'] == reason)
+
+
+def connect_record(row, session, outcome, status):
+    """One exact admitted CONNECT row of the public audited rule, with an empty ID."""
+    return (isinstance(row, dict) and set(row) == CONNECT_KEYS
+            and strict_number(row['time']) and type(row['session']) is str and row['session'] == session
+            and type(row['kind']) is str and row['kind'] == 'connect'
+            and type(row['id']) is str and row['id'] == ''
+            and type(row['method']) is str and row['method'] == 'CONNECT'
+            and type(row['host']) is str and row['host'] == 'qualification.invalid'
+            and type(row['port']) is int and row['port'] == 443
+            and type(row['path']) is str and row['path'] == ''
+            and type(row['outcome']) is str and row['outcome'] == outcome
+            and type(row['status']) is str and row['status'] == status
+            and all(type(row[key]) is int and row[key] >= 0 for key in ('bytes_out', 'bytes_in', 'duration_ms'))
+            and type(row['reason']) is str and row['reason'] == '')
+
+
+def strict_traffic_rows(logs):
+    """Every complete line of traffic.jsonl, with duplicate keys and non-objects rejected."""
+    try:
+        text = (logs / 'traffic.jsonl').read_text()
+    except OSError:
+        raise GateError('traffic.jsonl is missing or unreadable') from None
+    rows = []
+    for line in text.splitlines():
+        try:
+            row = json.loads(line, object_pairs_hook=unique_object)
+        except (ValueError, PolicyError):
+            raise GateError('traffic.jsonl holds an unreadable record') from None
+        if not isinstance(row, dict):
+            raise GateError('traffic.jsonl holds a non-object record')
+        rows.append(row)
+    return rows
 
 
 class GateError(ValueError):
@@ -271,39 +327,58 @@ class Gate:
                 except (GateError, subprocess.SubprocessError):
                     pass  # The gate's owned cleanup removes it with its own budget.
 
-    def verify_http_evidence(self, logs):
+    def verify_http_evidence(self, logs, *, audited=False):
         """Require zero-byte plain-HTTP peer evidence and its trusted proxy denial record."""
+        label = ('audited post-TLS denial probe (unsafe-address, IP literal or plain-HTTP)'
+                 if audited else 'plain-HTTP')
         evidence = logs / 'qualification-http.json'
         try:
             value = json.loads(evidence.read_text(), object_pairs_hook=unique_object)
         except (OSError, ValueError, PolicyError):
-            raise GateError('plain-HTTP zero-byte peer evidence is missing or unreadable') from None
+            raise GateError(label + ' peer evidence is missing or unreadable') from None
         if (not isinstance(value, dict) or set(value) != {'phase', 'connections', 'bytes'}
                 or value['phase'] != 'post-tls'
                 or type(value['connections']) is not int or value['connections'] != 0
                 or type(value['bytes']) is not int or value['bytes'] != 0):
-            raise GateError('plain-HTTP peer evidence is not zero-byte in the post-TLS window')
+            raise GateError(label + ' peer evidence is not zero-byte in the post-TLS window')
         if not self.http_denial_recorded(logs):
-            raise GateError('plain-HTTP policy-denied traffic record is missing')
+            raise GateError(label + ' policy-denied traffic record is missing')
 
     def http_denial_recorded(self, logs):
         """The trusted proxy's own traffic log must hold the plain-HTTP denial."""
         host, port = FIXTURE_DESTINATION['host'], FIXTURE_DESTINATION['port']
-        traffic = logs / 'traffic.jsonl'
         try:
-            lines = traffic.read_text().splitlines()
-        except OSError:
+            rows = strict_traffic_rows(logs)
+        except GateError:
             return False
-        for line in lines:
-            try:
-                row = json.loads(line, object_pairs_hook=unique_object)
-            except (ValueError, PolicyError):
-                continue
-            if (isinstance(row, dict) and row.get('kind') == 'http' and row.get('outcome') == 'denied'
-                    and row.get('reason') == 'policy-denied' and row.get('host') == host
-                    and row.get('port') == port):
-                return True
-        return False
+        session = logs.parent.name
+        return sum(1 for row in rows
+                   if denied_record(row, session, 'http', host, port, 'policy-denied')) == 1
+
+    def verify_audited_records(self, logs, session):
+        """Require exactly one record for each audited public-rule probe and denial."""
+        try:
+            rows = strict_traffic_rows(logs)
+        except GateError as error:
+            raise GateError('audited traffic record check failed: ' + str(error)) from None
+        checks = (
+            ('denied connect qualification-denied.invalid:8443',
+             lambda row: denied_record(row, session, 'connect', 'qualification-denied.invalid', 8443, 'policy-denied')),
+            ('open connect qualification.invalid:443',
+             lambda row: connect_record(row, session, 'allowed', 'open')),
+            ('closed connect qualification.invalid:443',
+             lambda row: connect_record(row, session, 'closed', 'closed')),
+            ('denied connect qualification-unsafe.invalid:443',
+             lambda row: denied_record(row, session, 'connect', 'qualification-unsafe.invalid', 443, 'unsafe-address')),
+            ('denied connect 127.0.0.1:443',
+             lambda row: denied_record(row, session, 'connect', '127.0.0.1', 443, 'invalid-request')),
+            ('denied http qualification.invalid:8443',
+             lambda row: denied_record(row, session, 'http', 'qualification.invalid', 8443, 'policy-denied')),
+        )
+        for name, matches in checks:
+            count = sum(1 for row in rows if matches(row))
+            if count != 1:
+                raise GateError(f'audited record check failed for {name}: expected exactly one record, found {count}')
 
     def case(self, work, identity, network, addresses, *, isolated, tls=False):
         phase = work / ('tls' if tls else 'isolated' if isolated else 'shared')
@@ -317,6 +392,8 @@ class Gate:
                       budgets=identity['hardening']['agent'])
         if tls:
             config['mirror'] = True
+        if identity['mode'] == 'audited':
+            config['audited'] = True
         input_path = phase / 'input.json'
         input_path.write_bytes(canonical(config)); input_path.chmod(0o600)
         control_input = phase / 'control-input.json'
@@ -334,7 +411,7 @@ class Gate:
                     name('NETWORK_RUNTIME_DIR'): str(runtime)})
         if isolated:
             env[name('STATE_DIR')] = str(phase / 'state')
-        if identity['mode'] in ('mirror', 'provider'):
+        if identity['mode'] in EGRESS_MODES:
             env[name('EGRESS_IMAGE')] = identity['proxy']
         if identity['mode'] == 'provider':
             env.update({name('NETWORK_PROFILE'): self.env[name('NETWORK_PROFILE')],
@@ -352,6 +429,10 @@ class Gate:
                 policy_path = phase / 'policy.json'; policy_path.write_bytes(canonical(policy)); policy_path.chmod(0o600)
                 env.update({name('NETWORK_PROFILE'): 'qualification-fixture',
                             name('NETWORK_POLICY'): str(policy_path)})
+            elif identity['mode'] == 'audited':
+                fixture = phase / 'connect.json'
+                fixture.write_bytes(canonical({'schema': 1, 'audited': [dict(AUDITED_FIXTURE_DESTINATION)]}))
+                fixture.chmod(0o600)
             else:
                 # Mirror mode accepts no policy file: the fixture proxy takes the same
                 # destination as its session allowlist (design D5 of add-acl-tunnel-grants),
@@ -397,7 +478,7 @@ class Gate:
                     if len(sessions) != 1:
                         raise GateError('ambiguous fixture proxy ownership')
                     logs = sessions[0] / 'logs'
-                    if identity['mode'] in ('mirror', 'provider'):
+                    if identity['mode'] in EGRESS_MODES:
                         counts = logs / 'qualification-counts.json'
                         deadline = time.monotonic() + 3
                         values = []
@@ -407,18 +488,24 @@ class Gate:
                                           if counts.exists() else [])
                             except (OSError, ValueError, PolicyError):
                                 values = []
-                            if len(values) == 2:
+                            if isinstance(values, list) and len(values) == 2:
                                 break
                             time.sleep(.02)
-                        if len(values) != 2 or values[0] <= 0 or values[1] != 0:
+                        if (not isinstance(values, list) or len(values) != 2
+                                or any(type(value) is not int for value in values)
+                                or values[0] <= 0 or values[1] != 0):
                             raise GateError('TLS mismatch zero-byte evidence missing')
-                        self.verify_http_evidence(logs)
+                        self.verify_http_evidence(logs, audited=identity['mode'] == 'audited')
+                        if identity['mode'] == 'audited':
+                            self.verify_audited_records(logs, sessions[0].name)
                     evidence = logs / 'qualification-mirror.json'
                     try:
                         mirror_evidence = json.loads(evidence.read_text(), object_pairs_hook=unique_object)
                     except (OSError, ValueError, PolicyError):
                         mirror_evidence = None
-                    if mirror_evidence != [['GET', '/rpm/repodata/repomd.xml', False]]:
+                    if (not isinstance(mirror_evidence, list)
+                            or json.dumps(mirror_evidence, separators=(',', ':'))
+                            != '[["GET","/rpm/repodata/repomd.xml",false]]'):
                         raise GateError('mirror upstream evidence is missing or contains an unauthorized request')
                     proxy = self.engine('ps', '--no-trunc', '--filter',
                         'label=' + PROFILE.label('egress') + '=' + sessions[0].name, '--format', '{{.ID}}')
@@ -460,8 +547,10 @@ class Gate:
         except engine_module.EngineError as error:
             raise GateError(str(error)) from None
         name = PROFILE.name + '-qualification-engine-' + self.token[:12]
+        egress = identity['mode'] in EGRESS_MODES
         options = engine_module.container_options(name=name, seccomp=ROOT / records.ENGINE_SECCOMP, store=store,
-                                                  labels=[PROFILE.label('qualification') + '=' + self.token])
+                                                  labels=[PROFILE.label('qualification') + '=' + self.token],
+                                                  egress=egress)
         self.engine('run', '--detach', *options, '--network=none', identity['engine']['image'],
                     str(engine_module.PORT), timeout=60)
         # Commands in the engine run as its user, never as its startup root (design D4).
@@ -483,6 +572,24 @@ class Gate:
                     'seccomp=' + str(ROOT / records.ENGINE_SECCOMP)}
         if not isinstance(options, list) or set(options) != expected:
             raise GateError('session engine security options differ from the documented exceptions')
+        raw_environment = self.engine('inspect', '--format', '{{json .Config.Env}}', name)
+        try:
+            environment = json.loads(raw_environment, object_pairs_hook=unique_object)
+        except (ValueError, PolicyError):
+            raise GateError('session engine environment is unreadable') from None
+        if (not isinstance(environment, list) or any(
+                not isinstance(item, str) or '=' not in item or item.startswith('=') for item in environment)):
+            raise GateError('session engine environment is invalid')
+        found_environment = {}
+        for item in environment:
+            key, value = item.split('=', 1)
+            if key.upper().endswith('_PROXY'):
+                if key in found_environment:
+                    raise GateError('session engine has a duplicate proxy setting: ' + key)
+                found_environment[key] = value
+        expected_environment = ({key: value for key, value in engine_module.PROXY_ENVIRONMENT} if egress else {})
+        if found_environment != expected_environment:
+            raise GateError('session engine proxy environment differs from the fixed mode settings')
         state = self.engine(*as_user, 'sh', '-c', ENGINE_STATE)
         if state.split() != ['Uid:', '1000', '1000', '1000', '1000', 'CapPrm:', '00000000000400c0',
                              'CapEff:', '00000000000400c0', 'CapBnd:', '00000000000400c1', 'CapAmb:', '00000000000400c0',
@@ -504,7 +611,7 @@ class Gate:
         values = dict(line.split('=', 1) for line in probe.splitlines() if '=' in line)
         if (values.get('pid1') != 'bash' or not values.get('procs', '').isdigit() or int(values['procs']) > 4
                 or not re.fullmatch(r'[0-9a-f]{12}', values.get('host', '')) or values.get('secrets') != '0'
-                or values.get('routes') != '0' or values.get('tcp') != 'closed'):
+                or values.get('routes') != '0' or values.get('proxy') != '0' or values.get('tcp') != 'closed'):
             raise GateError('session engine containment failed: ' + probe.replace('\n', ' '))
         # A nested root in the engine's cgroup namespace, mounted read-write, cannot write the
         # engine's limit files either; on a delegated engine it runs in a cgroup of its own.
@@ -552,7 +659,7 @@ class Gate:
             addresses = addresses if ipv6 else addresses[:1]
             for isolated in (False, True):
                 self.case(work, identity, network, addresses, isolated=isolated)
-            if identity['mode'] in ('mirror', 'provider'):
+            if identity['mode'] in EGRESS_MODES:
                 self.case(work, identity, network, addresses, isolated=True, tls=True)
             if identity['engine']:
                 self.engine_case(work, identity)
@@ -632,8 +739,8 @@ def main():
             not endpoint[7:].strip('/')):
         raise platform.PlatformError('qualification requires an explicit same-host Unix endpoint, without named connections')
     mode = records.selected_mode(PROFILE, env)
-    if mode not in ('offline', 'mirror', 'provider'):
-        raise GateError('qualification requires offline, mirror or provider mode')
+    if mode not in ('offline', 'mirror', 'audited', 'provider'):
+        raise GateError('qualification requires offline, mirror, audited or provider mode')
     if mode == 'provider' and not PROFILE.auth:
         raise GateError(agent_profile.NO_METHODS)
     if env.get(name('PODMAN')) == '1':
@@ -649,7 +756,7 @@ def main():
     preflight = ['python3', '-I', str(ROOT / 'network/control.py'), 'preflight', '--installation', str(ROOT)]
     for path in paths:
         preflight.extend(('--writable', path))
-    if mode in ('mirror', 'provider'):
+    if mode in EGRESS_MODES:
         preflight.extend(('--mode', mode, '--proxy-image', env.get(name('EGRESS_IMAGE'), ''),
                           '--runtime', env.get(name('NETWORK_RUNTIME_DIR'), '')))
     if mode == 'provider':

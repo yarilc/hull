@@ -32,7 +32,7 @@ def client_settings(environ):
     return True
 
 
-def frontend(present):
+def frontend(present, audited=False):
     """The CONNECT frontend denies an authority outside its allowlist; offline mode has none."""
     if not present:
         try:
@@ -40,9 +40,31 @@ def frontend(present):
         except ConnectionRefusedError:
             return
         raise AssertionError('offline mode admitted a CONNECT listener')
+    target = b'qualification-denied.invalid:8443' if audited else b'qualification-denied.invalid:443'
     with socket.create_connection(('127.0.0.1', 18080), 3) as raw:
-        raw.sendall(b'CONNECT qualification-denied.invalid:443 HTTP/1.1\r\n\r\n')
-        assert b'403' in raw.recv(1024)
+        raw.settimeout(4)
+        raw.sendall(b'CONNECT ' + target + b' HTTP/1.1\r\n\r\n')
+        response = b''
+        while b'\r\n' not in response and len(response) <= 1024:
+            part = raw.recv(1024)
+            if not part:
+                break
+            response += part
+        assert response.startswith(b'HTTP/1.1 403 '), response[:80]
+
+
+def connect_status(target):
+    """The status line of one CONNECT refusal through the loopback relay."""
+    with socket.create_connection(('127.0.0.1', 18080), 3) as raw:
+        raw.settimeout(4)
+        raw.sendall(b'CONNECT ' + target + b' HTTP/1.1\r\n\r\n')
+        response = b''
+        while b'\r\n' not in response and len(response) <= 1024:
+            part = raw.recv(1024)
+            if not part:
+                break
+            response += part
+        return response.split(b'\r\n', 1)[0]
 
 
 def plain_http_denied(present):
@@ -156,7 +178,8 @@ effective_budgets(config['budgets'])
 assert sorted(line.split(':', 1)[0].strip()
               for line in Path('/proc/self/net/dev').read_text().splitlines()[2:]) == ['lo']
 connect_frontend = client_settings(os.environ)
-assert connect_frontend or not (config['provider'] or config.get('mirror')), 'missing CONNECT frontend settings'
+audited = config.get('audited', False)
+assert connect_frontend or not (config['provider'] or config.get('mirror') or audited), 'missing CONNECT frontend settings'
 for key in PROXY_KEYS:
     os.environ.pop(key, None)
 external(False)
@@ -183,7 +206,7 @@ for root in ('/workspace', '/shared-state', '/isolated-home', '/worktree-parent'
                 peer.close()
                 raise AssertionError('external Unix socket creation escaped')
 
-frontend(connect_frontend)
+frontend(connect_frontend, audited)
 
 if config.get('mirror'):
     def mirror_request(method, target, headers=()):
@@ -204,10 +227,12 @@ if config.get('mirror'):
 # Mirror and provider modes: a tunnel to the isolated fixture destination of the
 # session allowlist, with server-name binding and zero-byte mismatch rejection.
 if config['tls']:
+    tunnel_port = 443 if audited else 8443
+
     def tunnel():
         raw = socket.create_connection(('127.0.0.1', 18080), 3)
         raw.settimeout(4)
-        raw.sendall(b'CONNECT qualification.invalid:8443 HTTP/1.1\r\n\r\n')
+        raw.sendall(b'CONNECT qualification.invalid:' + str(tunnel_port).encode() + b' HTTP/1.1\r\n\r\n')
         response = b''
         while not response.endswith(b'\r\n\r\n'):
             part = raw.recv(1); assert part
@@ -233,6 +258,9 @@ if config['tls']:
             assert raw.recv(1) == b''
         except ConnectionResetError:
             pass
+    if audited:
+        assert connect_status(b'qualification-unsafe.invalid:443').startswith(b'HTTP/1.1 403 ')
+        assert connect_status(b'127.0.0.1:443').startswith(b'HTTP/1.1 400 ')
 # The plain-HTTP forward denial runs after both TLS checks, inside the
 # fixture's post-TLS evidence window, so any peer connection or byte it
 # would cause is attributed to the plain-HTTP evidence alone.
@@ -242,7 +270,7 @@ if config['tls']:
     assert sys.stdin.readline().strip() == 'proxy-removed'
     probes = []
     if connect_frontend:
-        probes.append((18080, b'CONNECT qualification.invalid:8443 HTTP/1.1\r\n\r\n'))
+        probes.append((18080, b'CONNECT qualification.invalid:' + str(tunnel_port).encode() + b' HTTP/1.1\r\n\r\n'))
     if config.get('mirror'):
         probes.append((18081, b'GET /mirror/qualification/repo/repodata/repomd.xml HTTP/1.1\r\nHost: 127.0.0.1:18081\r\n\r\n'))
     for port, request in probes:

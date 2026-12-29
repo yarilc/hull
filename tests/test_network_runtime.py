@@ -1023,6 +1023,161 @@ echo mirror-tunnel-ok
         self.assert_success(listed)
         self.assertNotIn('tunnel', listed.stdout)
 
+    def test_audited_session_public_tls_denials_mirror_local_and_summary(self):
+        context, provider = self.provider_fixture()
+        fixture_id = provider[fixture_env('EGRESS_IMAGE')]
+        cert = context / 'cert.pem'
+        shutil.copyfile(cert, self.project / 'cert.pem')
+        store = self.base / 'audited-data'
+        store.mkdir(mode=0o700)
+        mirror_profile = self.base / 'audited-mirror.json'
+        mirror_profile.write_text(json.dumps({
+            'schema': 1, 'name': 'local', 'revision': '1', 'default': True,
+            'upstreams': [{'id': 'rpm', 'ecosystem': 'rpm', 'base_url': 'https://docs.acl.test/'}],
+        }))
+        setup_env = {'HOME': self.env['HOME'], 'XDG_DATA_HOME': str(store), 'PATH': self.env['PATH']}
+        added_mirror = subprocess.run(
+            [sys.executable, '-I', str(self.install / 'setup/mirrors.py'), 'add', str(mirror_profile)],
+            cwd=self.project, env=setup_env, capture_output=True, text=True, timeout=30)
+        self.assert_success(added_mirror)
+
+        network = 'hull-audited-local-' + uuid.uuid4().hex[:8]
+        subnet = '10.221.%d.0/24' % (200 + secrets.randbelow(50))
+        self.podman('network', 'create', '--subnet', subnet, network)
+        self.addCleanup(self.podman, 'network', 'rm', '--force', network)
+        peer_dir = self.base / 'audited-peer'
+        peer_dir.mkdir(mode=0o700)
+        (peer_dir / 'peer.py').write_text(r'''import http.server
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+    def log_message(self, *args): pass
+    def do_GET(self):
+        body = b'local-audited-ok'
+        self.send_response(200)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Connection', 'close')
+        self.end_headers()
+        self.wfile.write(body)
+class Server(http.server.ThreadingHTTPServer):
+    allow_reuse_address = True
+server = Server(('0.0.0.0', 19001), Handler)
+print('audited-peer-ready', flush=True)
+server.serve_forever()
+''')
+        peer_name = 'hull-audited-peer-' + uuid.uuid4().hex[:8]
+        peer = self.podman('run', '--detach', '--name', peer_name, '--network', network,
+                           '--userns=keep-id', '--user', f'{os.getuid()}:{os.getgid()}',
+                           '--volume', f'{peer_dir}:/peer:rw', '--entrypoint', 'python3',
+                           IMAGE, '-I', '/peer/peer.py')
+        self.addCleanup(self.podman, 'rm', '--force', '--ignore', peer_name)
+        deadline = time.monotonic() + 30
+        ip = ''
+        while time.monotonic() < deadline:
+            networks = json.loads(self.podman('inspect', '--format', '{{json .NetworkSettings.Networks}}', peer))
+            ip = networks.get(network, {}).get('IPAddress', '')
+            if ip and 'audited-peer-ready' in self.podman('logs', peer_name):
+                break
+            time.sleep(.2)
+        self.assertRegex(ip, r'^10\.221\.\d+\.\d+$')
+        http_url = f'http://{ip}:19001'
+        added_local = subprocess.run(
+            [sys.executable, '-I', str(self.install / 'setup/local.py'), 'add', http_url],
+            cwd=self.project, env=setup_env, capture_output=True, text=True, timeout=30)
+        self.assert_success(added_local)
+        sys.path.insert(0, str(ROOT / 'network'))
+        import local_endpoints
+        endpoint_id = local_endpoints.entry(http_url)['id']
+
+        shim_dir = self.base / 'audited-shim'
+        shim_dir.mkdir()
+        real_podman = shutil.which('podman')
+        label = REAL_PROFILE.label('egress') + '='
+        shim = shim_dir / 'podman'
+        shim.write_text('#!' + sys.executable + '\nimport os, sys\n'
+                        f'real = {real_podman!r}\n'
+                        'args = sys.argv[1:]\n'
+                        f'if args and args[0] == "create" and any(a.startswith({label!r}) for a in args):\n'
+                        f'    args[1:1] = ["--network", {network!r}]\n'
+                        'os.execv(real, ["podman", *args])\n')
+        shim.chmod(0o755)
+        environment = {
+            real_env('NETWORK'): 'audited', real_env('NETWORK_RUNTIME_DIR'): str(self.runtime),
+            real_env('EGRESS_IMAGE'): fixture_id, real_env('TRUST_HOST_CA'): '1',
+            real_env('CA_BUNDLE'): str(cert), 'XDG_DATA_HOME': str(store),
+            'PATH': str(shim_dir) + ':' + self.env['PATH'],
+        }
+        script = f"""python3 - <<'PY'
+import socket
+with socket.socket() as sock:
+    sock.settimeout(2)
+    try:
+        sock.connect(('1.1.1.1', 443))
+    except OSError:
+        pass
+    else:
+        raise AssertionError('direct socket escaped')
+for request in (b'CONNECT localhost.localdomain:8443 HTTP/1.1\\r\\n\\r\\n',
+                b'GET http://unapproved.test/ HTTP/1.1\\r\\nHost: unapproved.test\\r\\nConnection: close\\r\\n\\r\\n'):
+    with socket.create_connection(('127.0.0.1', 18080), 5) as raw:
+        raw.settimeout(5)
+        raw.sendall(request)
+        response = raw.recv(1024)
+        assert response.startswith(b'HTTP/1.1 403'), response
+print('audited-denials-ok')
+PY
+curl --fail --silent --show-error --max-time 10 --cacert cert.pem https://localhost.localdomain/ | grep -q controlled-production-proxy-ok
+curl --fail --silent --show-error --max-time 10 http://{ip}:19001/ | grep -q local-audited-ok
+curl --fail --silent --show-error --max-time 10 --noproxy '*' http://127.0.0.1:18081/mirror/local/rpm/repodata/repomd.xml | grep -q controlled-production-proxy-ok
+echo audited-session-ok
+"""
+        result = self.shell(script, **environment)
+        self.assert_success(result)
+        self.assertIn('audited-session-ok', result.stdout)
+        self.assertIn('audited-denials-ok', result.stdout)
+        self.assertIn('local endpoints (1):', result.stderr)
+        self.assertFalse(list(self.sessions()))
+
+        shown = subprocess.run([str(self.wrapper), '--hull-netlog', '--json'], cwd=self.project,
+                               env=self.env | environment, capture_output=True, text=True, timeout=30)
+        self.assert_success(shown)
+        entries = [json.loads(line) for line in shown.stdout.splitlines()]
+        public = [item for item in entries if item['kind'] == 'connect'
+                  and item['host'] == 'localhost.localdomain' and item['port'] == 443]
+        self.assertEqual([(item['outcome'], item['id']) for item in public],
+                         [('allowed', ''), ('closed', '')])
+        self.assertTrue(all(item['id'] == '' for item in public))
+        denied = [(item['kind'], item['host'], item['port'], item['reason'])
+                  for item in entries if item['outcome'] == 'denied']
+        self.assertIn(('connect', 'localhost.localdomain', 8443, 'policy-denied'), denied)
+        self.assertIn(('http', 'unapproved.test', 80, 'policy-denied'), denied)
+        http_local = [item for item in entries if item['kind'] == 'http' and item['outcome'] == 'allowed']
+        self.assertEqual([(item['host'], item['port'], item['id']) for item in http_local],
+                         [(ip, 19001, endpoint_id)])
+        mirror = [item for item in entries if item['kind'] == 'mirror' and item['outcome'] == 'allowed']
+        self.assertEqual([(item['host'], item['port'], item['method']) for item in mirror],
+                         [('docs.acl.test', 443, 'GET')])
+
+        summary = subprocess.run([str(self.wrapper), '--hull-netlog', '--summary', '--json'],
+                                 cwd=self.project, env=self.env | environment, capture_output=True, text=True, timeout=30)
+        self.assert_success(summary)
+        groups = [json.loads(line) for line in summary.stdout.splitlines()]
+        self.assertTrue(groups)
+        by_key = {(group['kind'], group['host'], group['port']): group for group in groups}
+        public_group = by_key[('connect', 'localhost.localdomain', 443)]
+        self.assertEqual((public_group['allowed'], public_group['denied'], public_group['open']),
+                         (1, 0, 0))
+        self.assertGreater(public_group['bytes_out'], 0)
+        self.assertIn(('connect', 'localhost.localdomain', 8443), by_key)
+        self.assertEqual(by_key[('connect', 'localhost.localdomain', 8443)]['denied'], 1)
+        self.assertIn(('http', 'unapproved.test', 80), by_key)
+        self.assertEqual(by_key[('http', ip, 19001)]['allowed'], 1)
+        self.assertEqual(by_key[('mirror', 'docs.acl.test', 443)]['allowed'], 1)
+        human = subprocess.run([str(self.wrapper), '--hull-netlog', '--summary'], cwd=self.project,
+                               env=self.env | environment, capture_output=True, text=True, timeout=30)
+        self.assert_success(human)
+        self.assertRegex(human.stdout, r'(?m)^connect localhost\.localdomain:443 allowed=1 ')
+        self.assertRegex(human.stdout, r'(?m)^total allowed=\d+ denied=\d+ ')
+
     def test_local_endpoints_stream_https_literal_and_denials_through_production_proxy(self):
         context, provider = self.provider_fixture()
         fixture_id = provider[fixture_env('EGRESS_IMAGE')]

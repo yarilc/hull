@@ -9,14 +9,21 @@ import sys
 
 sys.path.insert(0, '/opt/hull-egress')
 import proxy
+from policy import PolicyError, unique_object
 
 original_resolver = socket.getaddrinfo
+PEER_PORT = 8443
 
 
 def resolve(host, port, *args, **kwargs):
     # Exact fixture-only DNS mapping. Production resolution/address validation
-    # still executes against the separate protected fixture policy.
-    return original_resolver('127.0.0.1' if host == 'qualification.invalid' else host, port, *args, **kwargs)
+    # still executes against the separate protected fixture policy. Audited
+    # qualification maps the port-443 fixture to the controlled TLS peer.
+    if host == 'qualification.invalid':
+        return original_resolver('127.0.0.1', PEER_PORT if port == 443 else port, *args, **kwargs)
+    if host == 'qualification-unsafe.invalid' and port == 443:
+        return original_resolver('127.0.0.1', PEER_PORT, *args, **kwargs)
+    return original_resolver(host, port, *args, **kwargs)
 
 
 socket.getaddrinfo = resolve
@@ -26,15 +33,48 @@ socket.getaddrinfo = resolve
 # fixture's destination with its controlled-peer address exception.
 CONNECT_FIXTURE = {'schema': 1, 'destinations': [{'host': 'qualification.invalid', 'port': 8443,
                                                   'addresses': ['127.0.0.1']}]}
+AUDITED_CONNECT_FIXTURE = {'schema': 1, 'audited': [{'host': 'qualification.invalid', 'port': 443,
+                                                    'addresses': ['127.0.0.1']}]}
+
+
+def fixed_fixture(value, key, expected):
+    """The exact gate fixture, with strict JSON types and fields."""
+    if (type(value) is not dict or set(value) != {'schema', key} or type(value['schema']) is not int
+            or value['schema'] != 1 or type(value[key]) is not list or len(value[key]) != 1):
+        return False
+    entry = value[key][0]
+    if type(entry) is not dict or set(entry) != {'host', 'port', 'addresses'}:
+        return False
+    addresses = entry['addresses']
+    return (type(entry['host']) is str and entry['host'] == expected['host']
+            and type(entry['port']) is int and entry['port'] == expected['port']
+            and type(addresses) is list and len(addresses) == 1
+            and type(addresses[0]) is str and addresses[0] == expected['addresses'][0])
+
+
+def fixture_value(path):
+    try:
+        return json.loads(path.read_text(), object_pairs_hook=unique_object)
+    except (OSError, ValueError, PolicyError):
+        raise ValueError('invalid qualification CONNECT fixture') from None
 
 
 def connect_fixture(mode, path=Path('/qualification/connect.json')):
     """The mirror qualification proxy's session allowlist, exactly the gate's fixture, or None."""
     if mode != 'mirror':
         return None
-    if json.loads(path.read_text()) != CONNECT_FIXTURE:
+    if not fixed_fixture(fixture_value(path), 'destinations', CONNECT_FIXTURE['destinations'][0]):
         raise ValueError('invalid qualification CONNECT fixture')
     return CONNECT_FIXTURE['destinations']
+
+
+def audited_fixture(mode, path=Path('/qualification/connect.json')):
+    """The audited qualification proxy's public-rule exception, or None outside audited mode."""
+    if mode != 'audited':
+        return None
+    if not fixed_fixture(fixture_value(path), 'audited', AUDITED_CONNECT_FIXTURE['audited'][0]):
+        raise ValueError('invalid qualification CONNECT fixture')
+    return {('qualification.invalid', 443): ('127.0.0.1',)}
 
 
 def mirror_fixture_resolver(host, port, allowed):
@@ -137,8 +177,10 @@ async def main():
                 raw.close()
 
     threading.Thread(target=serve, daemon=True).start()
+    mode = os.environ.get('EGRESS_MODE', 'provider')
     await proxy.main(mirror_resolver=mirror_fixture_resolver,
-                     connect_fixture=connect_fixture(os.environ.get('EGRESS_MODE', 'provider')))
+                     connect_fixture=connect_fixture(mode),
+                     audited_fixture=audited_fixture(mode))
 
 
 if __name__ == '__main__':
