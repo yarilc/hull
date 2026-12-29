@@ -1,0 +1,422 @@
+# Tasks
+
+Work in `hull-core` on branch `complete-hull-monorepo-cutover`. Read the six
+wrappers and the eleven kits only, and change none of them. Put session
+scratch under `.scratch/complete-hull-monorepo-cutover/` in the workspace
+root, and point `HULL_TEST_TMPDIR` at a new private `0700` directory there.
+Each group maps its new and changed files in `tools/test-areas.json`, so that
+`tests/test_areas.py` passes at the end of the group. Commit each group in
+focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
+
+## 1. Reference identity and test harness
+
+- [ ] 1.1 Add `REFERENCE_PRODUCT = 'hull-core'` to `tools/assemble.py`
+  (design D2). Replace every read of the root `agent/profile.json` name in
+  `tools/product-tests.py`, `tools/render_docs.py`, `tools/select-tests.py`
+  and the assembler loader of `.github/scripts/package_release.py`.
+  `read_profile_name()` stays for product trees. Verify that
+  `git grep -n "agent/profile.json" -- tools .github` shows no remaining read
+  of the checkout root, and that `test_assemble`, `test_products` and
+  `test_product_packaging` pass.
+- [ ] 1.2 Split `tests/sandbox_profile.py` into `REPOSITORY` and `REAL_ROOT`
+  (design D5). When the checkout holds no `agent/profile.json`, build the
+  reference into a private temporary tree once per process, copy the
+  checkout's `tests/` into it without `products/` and caches, and remove it
+  at exit. Take fixtures from `REPOSITORY`. Add tests to
+  `tests/test_products.py`:
+  - a fixture checkout without a root profile resolves `REAL_PROFILE.name` to
+    the reference;
+  - the private tree is gone after the process ends.
+
+  Verify that the full `python3 -B tools/parallel_tests.py` run gives the
+  same results as on `main`.
+- [ ] 1.3 Extend `tools/product-tests.py` (design D5):
+  - `--product hull-core` is accepted, and `--product all` includes it;
+  - `--build` builds the product image from its test tree under maintenance;
+  - `--prepare DIR` writes the test tree into an empty directory and runs
+    nothing.
+
+  Update its tests. Verify that `python3 -I tools/product-tests.py --product
+  hull-core` passes, and that `--prepare` into an empty scratch directory
+  writes a tree whose `hull-core.sh --hull-version` prints the version.
+- [ ] 1.4 Make `tests/run-runtime.sh` exit nonzero at a checkout root without
+  `agent/profile.json`, naming `python3 -I tools/product-tests.py --product
+  hull-core --mode <mode>`. Move the `SessionEngineTests` and
+  `CommonRuntimeTests` class checks for files under `tests/products/` from
+  `tests/test_alignment.py` to `tests/test_products.py`. Verify both with
+  unit tests, and run `bash -n tests/run-runtime.sh`.
+
+## 2. Root product copy removal
+
+- [ ] 2.1 Move `hull-core.sh` to `entry/hull.sh` and `hull-core.ps1` to
+  `entry/hull.ps1` with `git mv` (design D3), and make their comments
+  product-neutral. Make the assembler materialize them as `<name>.sh` and
+  `<name>.ps1`. Make `tests/test_launcher.py` and
+  `tests/windows/shim_tests.ps1` copy them from `entry/`. Verify:
+  - every assembled product's entries are byte-identical to the two files;
+  - `test_launcher` and `test_assemble` pass;
+  - `bash tools/shellcheck.sh .` and `bash tools/powershell.sh .` pass.
+- [ ] 2.2 Remove the root copy with `git rm`: `Containerfile`,
+  `.containerignore`, `agent/`, `help/` and
+  `docs/{linux,macos,windows,mirrors,toolchains,security,setup}.md`. Remove
+  `sync-root`, `_root_differences` and their tests. Make
+  `tools/assemble.py check` refuse a root product path (design D4). Rewrite
+  the root-consistency tests of `tests/test_assemble.py` as tests of that
+  refusal and of the unknown `sync-root` command. Verify that
+  `python3 -I tools/assemble.py check` passes, and that `test_assemble`
+  passes.
+- [ ] 2.3 Change `tools/render_docs.py` (design D4):
+  - one product footer and notice;
+  - no adopted-tag line or Propagation guide link;
+  - `--check` renders every product's documents in memory;
+  - a target without `agent/profile.json` is refused;
+  - `--target` and `--help-only` stay for trees and fixtures.
+
+  Re-render the tracked fixture help outputs under `tests/fixtures/*/help/`.
+  Rewrite `tests/test_render_docs.py` for these rules. Verify that
+  `python3 -I tools/render_docs.py --check` passes and writes nothing, and
+  that `test_render_docs` passes.
+- [ ] 2.4 Fix the fixtures that copied the root entry or profile in:
+  - `tests/test_products.py`;
+  - `tests/test_product_packaging.py` and `tests/test_release_packaging.py`;
+  - `tests/test_alignment.py`.
+
+  Spike 4 lists the failures. Verify that the full
+  `python3 -B tools/parallel_tests.py` run has no failure beyond the session
+  failures that the `main` run shows.
+- [ ] 2.5 Write the root `README.md` landing page (design D6), with a test in
+  `tests/test_products.py` that it lists every product, display name,
+  harness and archive name, and links every kit of `tools/parity.py`
+  `KITS`. Verify the test, and that a deleted product row makes it fail
+  naming the product.
+
+## 3. Packaging and smoke record schema 2
+
+- [ ] 3.1 Change the packager's monorepo rules in
+  `.github/scripts/package_release.py` (design D8):
+  - `--check-version` checks every definition;
+  - `--output-dir` and `--functional-hash` without `--product` are refused
+    in a checkout with `products/`, and keep working with `--root` on a
+    product tree;
+  - `repository_only()` uses a `docs/validation/` prefix rule.
+
+  Add tests for each rule to `tests/test_product_packaging.py` and
+  `tests/test_release_packaging.py`. Verify:
+  - `--product all` into a scratch directory gives 14 archives;
+  - `sha256sum -c SHA256SUMS` passes;
+  - `--verify-archives` passes.
+- [ ] 3.2 Make `--extract-notes X.Y.Z` print "### Pinned runtime components"
+  with the base image once and one sub-list per product (design D8). Add
+  tests with a fixture changelog holding shared and product-prefixed
+  entries. Verify that the notes of a fixture version list every product and
+  pass the notes privacy check.
+- [ ] 3.3 Implement smoke schema 2 (design D9), with tests in
+  `tests/test_release_packaging.py` for every scenario of "Payload-hash
+  operator smoke record", "Smoke record check before publication" and "Smoke
+  readiness report in CI":
+  - the canonical writer and `--record-smoke`;
+  - `--check-smoke`;
+  - `--report-smoke`.
+
+  Verify the tests, and that the canonical bytes of each test record equal
+  `json.dumps(..., indent=2, sort_keys=True, ensure_ascii=True)` plus LF.
+- [ ] 3.4 Replace `release-smoke.json` with the canonical empty schema 2
+  record. Verify that `--report-smoke` prints `missing` for each of the 14
+  product and architecture pairs and exits 0, and that
+  `--check-smoke "v$(cat VERSION)"` passes the tag check and then refuses,
+  naming every product.
+
+## 4. Smoke helpers
+
+- [ ] 4.1 Write `tools/smoke-candidate.sh` (design D10). Add
+  `tests/test_smoke_candidate.py`, which runs it under a pseudo-terminal
+  against stub archives and a fake `HOME` from `tests/fixtures/smoke/`. Cover:
+  - `stale`, `all` and one-product selection;
+  - the dirty-checkout refusal;
+  - a failed `version` check;
+  - `--package-only` with its `candidates.json`;
+  - the golden records.
+
+  Verify the tests, `bash -n`, and `bash tools/shellcheck.sh .`.
+- [ ] 4.2 Write `tools/smoke-candidate.ps1` (design D10) in ASCII, for
+  Windows PowerShell 5.1 and PowerShell 7, with
+  `tests/windows/smoke_candidate_tests.ps1`. The tests cover:
+  - the checksum refusal;
+  - selection;
+  - a failed check;
+  - byte equality with the same golden records.
+
+  Make `tools/powershell.sh` run them. Verify that `bash tools/powershell.sh .`
+  passes, and that a test changing one byte of a golden record fails.
+- [ ] 4.3 Write the release steps in `docs/release-cycles.md`:
+  - "Smoke-test the candidate", with both helpers;
+  - the WSL `--package-only` step for Windows;
+  - the commit of `release-smoke.json` alone.
+
+  Verify that each command in the section runs with `--help` or with the
+  stub fixtures as written.
+
+## 5. Release workflow, CI and published release verification
+
+- [ ] 5.1 Rewrite `.github/workflows/release.yml` for the family release
+  (design D7). Add tests to `tests/test_release_packaging.py` that check:
+  - the workflow names no product and no repository;
+  - it runs `--check-smoke`, `--product all`, `--verify-archives` and attests
+    `dist/*`;
+  - its release title is `Hull $tag`;
+  - every action stays SHA-pinned.
+
+  Verify the tests, and run the workflow lint that the selector prints.
+- [ ] 5.2 Update `.github/workflows/ci.yml` (design D7 and "Continuous
+  integration covers every product of the monorepo"). Remove the
+  root-product packaging, the `--product <root>` comparison and the
+  `render_docs.py` presence guard. Keep `--report-smoke`, and run the seven
+  product test trees. Verify:
+  - the workflow tests;
+  - the same commands as the packaging dry-run, run locally;
+  - a count of 14 archives and 14 sorted `SHA256SUMS` lines.
+- [ ] 5.3 Add the family mode of `tools/verify-published-release.py`
+  (design D11): the slug from `--repo` or `origin`, resolved through
+  `gh api`, two archives per product, attestations per archive and the
+  self-check of every pair. Kit mode is kept. Add tests to
+  `tests/test_verify_published_release.py` with a fake `gh`. Verify the
+  tests, including a renamed-repository case that resolves the new slug,
+  and a missing-pair case that names the product.
+
+## 6. Retirement of the propagation machinery
+
+- [ ] 6.1 Remove these files with `git rm` (design D14):
+  - `tools/propagate.py` and `tests/test_propagate.py`;
+  - `tools/adoption-run.sh` and `tests/test_adoption_run.py`;
+  - `tests/spec_alignment.py` and `tools/spec-classes.json`.
+
+  Verify that `git grep -n -E "propagate\.py|adoption-run|spec_alignment|spec-classes"`
+  finds no match outside `openspec/changes/`, `openspec/workspace-history/`
+  and `docs/validation/`.
+- [ ] 6.2 Reduce `tools/parity.py` to `block` (design D14):
+  - the source is its own checkout;
+  - the kits are found beside it or under `--workspace`;
+  - the workspace root's files are checked;
+  - other items exit 2.
+
+  Slim `tests/test_parity.py`, and move its agent-capability check to
+  `tests/test_products.py`. Verify:
+  - the tests pass;
+  - `python3 -I tools/parity.py check block` exits 0 in the workspace;
+  - `check table` exits 2;
+  - a test copy of the checkout under a directory named `hull` gives the
+    same result.
+- [ ] 6.3 Clean `tests/test_alignment.py` (design D14): remove the sibling
+  copying, the sibling family-table comparison, `ADOPTION_PENDING` and
+  `SpecAlignmentCheckout`. Take the scan identifiers from every
+  `products/*/agent/profile.json`. Make `tests/test_products.py` cover every
+  scenario of "Family reserved-path table matches the product definitions".
+  Verify both modules.
+- [ ] 6.4 Clean `tools/legacy-names.py`:
+  - remove `docs/validation.md` from `SKIPPED_FILES`;
+  - remove `PARITY_HEADER` and its table logic;
+  - remove the two `reference-propagation` citations;
+  - narrow the `product-naming` `sandbox-ref` citation to the text
+    "`sandbox-ref-N` tags SHALL remain as history", which matches the
+    current spec line and the synced one.
+
+  Update `tests/test_legacy_names.py`. Verify that `python3 -I
+  tools/legacy-names.py .` passes, both on the branch and on a scratch copy
+  in which the change's specs are synced.
+- [ ] 6.5 Update `tools/update-inputs.json` and `tools/update-check.py`
+  (design D15):
+  - `products` is `["hull-core"]`, resolved to the tool's own checkout;
+  - no wrapper location remains;
+  - `docs/validation/` is skipped.
+
+  Update `tests/test_update_check.py`, including a checkout named `hull`.
+  Verify the tests, and that `python3 -I tools/update-check.py inventory`
+  in the workspace reports zero inventory gaps and zero differing copies.
+- [ ] 6.6 Update `tools/test-areas.json` and `tools/select-tests.py`
+  (design D16):
+  - remove the retired areas and root paths;
+  - add the areas for `entry/`, the smoke helpers and `release-smoke.json`;
+  - turn the modes into product-tree commands;
+  - the full checklist gets one image per agent product and `<product>-<mode>`
+    entries;
+  - `guidelines` runs `parity.py check block`;
+  - images come from `products/hull-core/agent/profile.json`.
+
+  Verify `tests/test_areas.py`, and that `python3 -I tools/select-tests.py
+  --full --checklist` prints the names that "Checklist output for runners"
+  requires.
+
+## 7. Host scripts on product trees
+
+- [ ] 7.1 Rewrite `tools/release-run.sh` (design D13):
+  - it takes `vX.Y.Z` and refuses a `hull-ref-N` tag;
+  - it prepares and builds every product, the guard toolchain and the
+    engine;
+  - a failed product build skips only that product's modes;
+  - logs are named `hull-<tag>-<host>-<time>`.
+
+  Update `tests/test_release_run.py` for every scenario of `release-runner`.
+  Verify the tests, `bash -n` and ShellCheck.
+- [ ] 7.2 Make the validators take a product tree, refuse the monorepo root,
+  and name the assembly command:
+  - `tools/mirror-validate.sh`, with `--product NAME`;
+  - `tools/mirror-validate.ps1` and `tools/windows-validate.ps1`.
+
+  Update `tests/test_mirror_validate.py`. Make `tests/smoke-macos.sh` and
+  `tests/smoke-windows.ps1` document a product tree as their checkout.
+  Verify the tests, ShellCheck and `bash tools/powershell.sh .`.
+
+## 8. Validation records and documents
+
+- [ ] 8.1 Move the records with `git mv` (design D17):
+  - `docs/validation.md` to `docs/validation/archive/hull-core.md`;
+  - `docs/validation/hull-*.md` to `docs/validation/archive/`.
+
+  Write `docs/validation/README.md` with the record policy and index. Write
+  `docs/validation/v1.3.md`, with "Pending host runs" built from the memory's
+  "Host runs of next product release" and from the pending entries since
+  `v1.2.0`, each citing its archived section. Verify:
+  - `git diff -M --stat` shows pure renames;
+  - `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passes;
+  - `python3 -I tools/legacy-names.py .` passes.
+- [ ] 8.2 Point `VALIDATION_RECORD` and every link to the old records at the
+  index or the archived files (design D17):
+  - the product guides;
+  - `docs/network-contract.md` and `network/README.md`;
+  - the skip messages of `tests/engine_runtime_cases.py`;
+  - `tools/windows-validate.ps1`;
+  - the comments of `Containerfile.base`, the agent fragments and
+    `tests/systemd-sample.*.Containerfile`.
+
+  Verify:
+  - `git grep -n "docs/validation.md"` matches only `privacy.py`, its kit
+    copy, the kit packaging test and history;
+  - `--product all` packaging gives 14 verified archives with no
+    `docs/validation` member;
+  - `test_image_pins`, `test_render_docs` and `test_products` pass.
+- [ ] 8.3 Slim `docs/propagation.md` and complete `docs/release-cycles.md`
+  (design D18). Verify:
+  - `docs/propagation.md` keeps "Publication privacy", "Toolchain kits" and
+    "Updating pinned upstream inputs";
+  - `tests/test_parity.py` still finds the eleven kits there;
+  - every relative link and anchor of the two documents resolves, checked
+    with the packager's link functions by a script under scratch.
+- [ ] 8.4 Rewrite `AGENTS.md` outside the family workspace block (design
+  D18). Verify that the block's bytes, compared by SHA-256 with `main`, are
+  unchanged, that `python3 -I tools/parity.py check block` exits 0, and that
+  `CLAUDE.md` still holds only `@AGENTS.md`.
+- [ ] 8.5 Remove the parity checklist, the table and the sibling-wrapper
+  sentences from `docs/network-contract.md`. Update
+  `docs/launcher-contract.md` and `docs/launcher-test-map.md` (design D18).
+  Verify:
+  - packaging still passes;
+  - `git grep -n -E "hull-ref|adoption|propagat"` matches no current-state
+    line of these three documents;
+  - every network runtime case under `tests/products/` appears in the map.
+- [ ] 8.6 Merge the unified changelog (design D12). Read each wrapper's
+  `CHANGELOG.md` `[Unreleased]` section, read-only. Add the agent-specific
+  entries with their product prefix, and the **BREAKING** distribution
+  entry. Keep the review list for `verification.md`. Verify that
+  `--check-version` passes, and that `--extract-notes` on a scratch copy
+  whose `[Unreleased]` is renamed `[1.3.0]` lists the merged entries and
+  every product's pins.
+
+## 9. Shared memory
+
+- [ ] 9.1 Update `openspec/workspace-history/memory/` (design D20):
+  - compact `status.md` to 50 to 80 lines;
+  - update `open-items.md`, `working-practices.md` and the dates of
+    `README.md`.
+
+  Verify:
+  - the line count;
+  - the privacy line rules on the four files;
+  - no remaining instruction to adopt, propagate or record in
+    `docs/validation.md`;
+  - every pointer names an existing file.
+
+## 10. Integration verification and record
+
+- [ ] 10.1 Run what `python3 -I tools/select-tests.py` prints for the changed
+  files. Run independent checks in parallel subagents on a cheaper, faster
+  model, each with a prepared script, its own scratch directory and log.
+  Compile the host-side modules with Python 3.9. Also run:
+  - `python3 -I tools/product-tests.py --product all`;
+  - `--product all` packaging with `sha256sum -c` and `--verify-archives`;
+  - `--report-smoke`;
+  - `python3 -I tools/assemble.py check` and `python3 -I tools/render_docs.py --check`;
+  - `python3 -I tools/legacy-names.py .`;
+  - `bash tools/shellcheck.sh .` and `bash tools/powershell.sh .`;
+  - `python3 -I tools/parity.py check block`;
+  - `python3 -I tools/update-check.py inventory`;
+  - `git diff --check main`;
+  - `openspec validate complete-hull-monorepo-cutover --strict`;
+  - `openspec validate --specs`.
+
+  Verify each report against its log. Accept only two kinds of failure: the
+  session-environment failures that `main` shows in the same session, and
+  the 12 earlier `--strict` spec failures. Record image builds and runner
+  modes as unavailable when the session lacks an engine.
+- [ ] 10.2 Check `git diff --stat main...HEAD`:
+  - no file outside `hull-core` changed;
+  - `.github/scripts/privacy.py` still equals
+    `toolchain-kit/.github/scripts/privacy.py`;
+  - `setup/family-paths.json` is unchanged;
+  - `git grep -n -E "hull-core|/hull\b" .github/workflows/release.yml
+    tools/verify-published-release.py` finds no repository name;
+  - no artifact or document names an AI model.
+- [ ] 10.3 Write `verification.md` in this change directory (design D21). It
+  holds:
+  - the `select-tests.py` output and `map sha256`;
+  - one result per command;
+  - the unavailable checks with their reasons;
+  - the checks that shared an engine;
+  - the changelog review list;
+  - the 14 archive identities and functional digests;
+  - the follow-up.
+
+  Commit it. Verify that `python3 -I -B .github/scripts/privacy.py check
+  --ref HEAD` passes and that `git status` is clean.
+- [ ] 10.4 Remove the session's scratch subdirectories under
+  `.scratch/complete-hull-monorepo-cutover/`, keeping the unit brief, and
+  verify that they no longer exist. Stop here: the session does not sync
+  specs, archive, merge, tag, push or rename.
+
+## Follow-up after closure
+
+- Image builds of the seven products and their runner modes, where 10.1
+  recorded them as unavailable. They are covered by the `v1.3.0` host runs.
+- `bash tools/release-run.sh v1.3.0` on WSL and on the macOS Podman Machine,
+  pending in `docs/validation/v1.3.md`.
+- Windows PowerShell 5.1 checks on a Windows host:
+  - `tools/smoke-candidate.ps1`;
+  - `tools/windows-validate.ps1`;
+  - the shim tests and an extracted product's entry.
+- Smoke runs of the seven `v1.3.0` candidates on `x86_64` (Windows and WSL)
+  and `aarch64` (macOS Podman Machine), with the helpers.
+- Operator GitHub cutover:
+  - push `main` and confirm `verify`;
+  - rename `hull-core` to `hull`;
+  - update `origin` in every clone, and move branch protection if needed;
+  - archive the six wrapper repositories.
+- Post-rename block sync (design D19): edit the block, run
+  `python3 -I tools/parity.py sync`, commit in each kit, and adopt a
+  `kit-ref-N` that names the new sibling directory. Then rename the inventory
+  id to `hull` if wanted.
+- Operator checks with real accounts for each agent product of the family
+  release.
+
+## Workflow follow-up
+
+- Run `openspec-verify-change` on the branch, and revise the plan through
+  `openspec-update-change` if needed.
+- Sync the deltas into `openspec/specs/` and archive the change. Archive
+  retires `reference-propagation`, `wrapper-spec-alignment`,
+  `reference-release-adoption` and `adoption-runner`, and creates
+  `shared-test-harness`. Then confirm that `openspec validate --specs`
+  passes 49 of 49, and that `python3 -I tools/legacy-names.py .` passes.
+- Merge `complete-hull-monorepo-cutover` into `main` with `--no-ff`, and run
+  `privacy.py check` on `main`.
+- Record the merge and the operator cutover steps in the shared memory
+  through a `hull-core` commit.
+- Push only when the user asks.
