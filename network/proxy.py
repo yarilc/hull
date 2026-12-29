@@ -457,11 +457,13 @@ class Counted:
 
 class Proxy:
     def __init__(self, profile, audit, *, mirror_profiles=None, mirror_client=None, mirror_cache=None, acls=(),
-                 tunnels=(), local=()):
+                 tunnels=(), local=(), audited=False, audited_fixture=None):
         # Every provider or mirror-enabled session accepts CONNECT (design D3 of
         # add-acl-tunnel-grants); a mirror session without tunnel grants has an
         # empty allowlist, so each CONNECT is denied and recorded.
-        self.provider = profile is not None or mirror_profiles is not None
+        self.provider = profile is not None or mirror_profiles is not None or audited
+        self.audited = audited
+        self.audited_fixture = dict(audited_fixture or {})
         self.local = {}
         for item in local:
             scheme, host, port = local_endpoints.origin(item['url'])
@@ -592,6 +594,8 @@ class Proxy:
             exception, local = self.rules[(host, port)], False
         elif (host, port) in self.local:
             exception, local = None, True
+        elif self.audited and port == 443 and not local_endpoints.literal(host):
+            exception, local = self.audited_fixture.get((host, 443)), False
         else:
             raise Rejected('policy-denied', host, port)
         loop = asyncio.get_running_loop()
@@ -660,6 +664,13 @@ class Proxy:
                 if scheme != 'https':
                     raise Rejected('local-scheme', host, port)
                 expected = None if is_literal else host
+            elif self.audited:
+                if is_literal:
+                    raise Rejected('invalid-request', host, port)
+                if port != 443:
+                    raise Rejected('policy-denied', host, port)
+                endpoint_id = ''
+                expected = host
             else:
                 raise Rejected('invalid-request' if is_literal else 'policy-denied', host, port)
             upstream_reader, upstream_writer = await self.connect(host, port)
@@ -1018,12 +1029,12 @@ def readiness_line(policy_identity, manifest):
     return f"{policy_identity} guard={manifest['sha256']} mux={MUX_PROTOCOL} tls={ENFORCEMENT} filter={manifest['filter']}\n"
 
 
-async def main(*, mirror_resolver=None, connect_fixture=None):
+async def main(*, mirror_resolver=None, connect_fixture=None, audited_fixture=None):
     manifest = json.loads(Path('/config/manifest.json').read_text())
     mode = manifest.get('mode', 'provider')
-    if mode not in ('provider', 'mirror') or mode != os.environ.get('EGRESS_MODE', 'provider'):
+    if mode not in ('provider', 'mirror', 'audited') or mode != os.environ.get('EGRESS_MODE', 'provider'):
         raise ValueError('invalid protected egress mode')
-    profile, policy_identity = None, 'mirror'
+    profile, policy_identity = None, 'audited' if mode == 'audited' else 'mirror'
     if mode == 'provider':
         policy = load('/config/policy.json')
         profile, policy_identity = selected(policy, os.environ['EGRESS_PROFILE']), revision(policy)
@@ -1035,6 +1046,8 @@ async def main(*, mirror_resolver=None, connect_fixture=None):
         if mode != 'mirror':
             raise ValueError('the qualification CONNECT fixture requires mirror mode')
         profile = {'destinations': connect_fixture}
+    if audited_fixture is not None and mode != 'audited':
+        raise ValueError('the audited qualification fixture requires audited mode')
     profiles = client = cache = None
     acls, tunnels = [], []
     os.umask(0o077)
@@ -1059,7 +1072,7 @@ async def main(*, mirror_resolver=None, connect_fixture=None):
             snapshot = mirror_policy.acl_snapshot(mirror_policy.decode(content, mirror_policy.MAX_ACL_SNAPSHOT))
             acls, tunnels = snapshot['acls'], snapshot['tunnels']
             policy_identity += f" acl={manifest['acl']}"
-    elif mode == 'mirror':
+    elif mode in ('mirror', 'audited'):
         raise ValueError('missing protected mirror snapshot')
     elif os.environ.get('EGRESS_MIRROR_CACHE') or os.environ.get('EGRESS_MIRROR_CACHE_RO'):
         raise ValueError('invalid protected mirror cache configuration')
@@ -1068,7 +1081,7 @@ async def main(*, mirror_resolver=None, connect_fixture=None):
         policy_identity += f" local={manifest['local']}"
     proxy = Proxy(profile, Traffic('/logs', os.environ['EGRESS_SESSION']),
                   mirror_profiles=profiles, mirror_client=client, mirror_cache=cache, acls=acls, tunnels=tunnels,
-                  local=local)
+                  local=local, audited=(mode == 'audited'), audited_fixture=audited_fixture)
     server = await asyncio.start_unix_server(proxy.handle, '/transport/proxy.sock', limit=MAX_HEADER)
     Path('/transport/ready').write_text(readiness_line(policy_identity, manifest))
     async with server:

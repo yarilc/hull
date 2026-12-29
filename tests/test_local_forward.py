@@ -144,6 +144,42 @@ class ForwardHarness(unittest.IsolatedAsyncioTestCase):
 
 
 class PlainHttpGrantTests(ForwardHarness):
+    async def test_audited_plain_http_denies_public_and_forwards_declared_local(self):
+        self.instance.audited = True
+        self.instance.provider = True
+        response = await self.exchange(self.request_head(target='http://example.org/',
+                                                         host='example.org'))
+        self.assertTrue(response.startswith(b'HTTP/1.1 403 Forbidden\r\n'), response)
+        self.assertEqual(self.audit.denials, [('http', 'policy-denied', 'example.org', 80)])
+        self.assertEqual(self.connections, [])
+        self.assertEqual(self.resolved, [])
+        self.audit.denials.clear()
+        response = await self.exchange(self.request_head(target='http://secure.lan:8443/v1',
+                                                         host='secure.lan:8443'))
+        self.assertTrue(response.startswith(b'HTTP/1.1 403 Forbidden\r\n'), response)
+        self.assertEqual(self.audit.denials, [('http', 'local-scheme', 'secure.lan', 8443)])
+        self.audit.denials.clear()
+        self.scripts.append(await self.reading_script(b'audited-ok'))
+        response = await self.exchange(self.request_head(target='http://llm.lan:11434/v1',
+                                                         host='llm.lan:11434') + b'')
+        self.assertIn(b'200 OK', response)
+        self.assertTrue(response.endswith(b'audited-ok'))
+        self.assertEqual(self.audit.requests[-1][1]['host'], 'llm.lan')
+        self.assertEqual(self.audit.requests[-1][1]['port'], 11434)
+        self.assertEqual(self.audit.requests[-1][1]['path'], '')
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.instance.audit = proxy.Traffic(directory.name, 'synthetic-session')
+        before = len(self.connections)
+        response = await self.exchange(self.request_head(target='http://example.org/', host='example.org'))
+        self.assertTrue(response.startswith(b'HTTP/1.1 403 Forbidden\r\n'), response)
+        self.assertEqual(len(self.connections), before)
+        entries = [json.loads(line) for line in self.instance.audit.path.read_text().splitlines()]
+        self.assertEqual(len(entries), 1)
+        self.assertEqual({key: entries[0][key] for key in ('session', 'kind', 'outcome', 'host', 'port', 'reason')},
+                         {'session': 'synthetic-session', 'kind': 'http', 'outcome': 'denied',
+                          'host': 'example.org', 'port': 80, 'reason': 'policy-denied'})
+
     async def test_plain_http_to_public_or_undeclared_is_denied_with_403_and_recorded(self):
         for target, host, host_out, port in (
                 ('http://example.com/', 'example.com', 'example.com', 80),
