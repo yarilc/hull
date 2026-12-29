@@ -1,5 +1,246 @@
 # Validation record
 
+## Tag `hull-ref-25` (2026-12-29)
+
+`hull-ref-25` tags the shared work merged into `hull-core` `main` since
+`hull-ref-24` (`f28a6b6e`), starting from `main`
+`61e018dd90cab0c1d5b54451d109ad2e90d9915f` on branch `release-hull-ref-25`.
+It carries:
+
+- `support-large-mirror-indexes` (merge `083800ab`): large npm packuments and
+  compressed mirror indexes streamed within the 256 MiB proxy memory budget,
+  syncing `dependency-mirror`;
+- `add-local-egress-endpoints` (merge `294b8210`): global host-managed
+  `--hull-local` endpoints, `MUX_PROTOCOL = 3` (`HTTP_OPEN = 9`), a bounded
+  trusted plain-HTTP forward proxy, IP-literal HTTPS `CONNECT` requiring no SNI,
+  `http` traffic records and qualification `local-enforcement-v3`, syncing
+  `local-egress-endpoints`;
+- `add-audited-network-mode` (merge `1d658de3`): restricted
+  `<P>_NETWORK=audited` for public HTTPS on `:443`, fixed loopback proxy
+  settings for egress session engines, `--hull-netlog --summary`, audited
+  qualification and setup/platform entries, syncing `audited-network-mode`;
+- `polish-tls-proxy-fixture-and-sync-memory` (merge `61e018dd`, CI run
+  `52478369652` `completed / success`): `tests/test_tls_proxy.py` fixture
+  isolation and the synced shared memory;
+- the earlier `main` merges `adopt-hull-ref-24`, the `bbrelay` /
+  `bbrelay-toolchain` `v0.3.0` publication sync and the `hull-jade` no-daemon
+  host validation sync (`15844be`, `29413db`, `f75a26d`).
+
+No active OpenSpec change exists under `openspec/changes/`. The branch adds
+this record, updates the tag list in `docs/propagation.md` (`hull-ref-1` to
+`hull-ref-25`), and updates the reference cell of `docs/network-contract.md`
+to `Reference (hull-ref-25, shared launcher core)`. None of those three files
+is in the wrappers' copied shared inventory.
+
+**Pre-tag gates.**
+
+- `hull-ref-12` peels to `48fa126e3ee389b7012e8659591aa3aa975ce750` both
+  locally and on `origin` over HTTPS (`logs/tag-gate.log`).
+- `python3 -I tools/propagate.py ../<wrapper> hull-ref-24 HEAD` exited 0 for
+  all six wrappers and left every wrapper clean
+  (`logs/propagate-dryruns.log`). Every wrapper reported 48 modified files and
+  7 added (`network/local_endpoints.py`, `setup/local.py`,
+  `tests/test_local.py`, `tests/test_local_endpoints.py`,
+  `tests/test_local_forward.py`, `tests/fixtures/agent/help/local.txt` and
+  `tests/fixtures/shell-agent/help/local.txt`); removed and not adopted none.
+  Rendered docs were `README.md`, `docs/linux.md`, `docs/macos.md`,
+  `docs/mirrors.md`, `docs/security.md`, `docs/toolchains.md`,
+  `docs/windows.md`, `help/local.txt`, `help/main.txt` and `help/netlog.txt`;
+  both manifests moved to HEAD (`61e018dd`). Each wrapper reported the same
+  three reference changes: `add-audited-network-mode`, archived
+  `2026-12-29-add-audited-network-mode`, specs `audited-network-mode`,
+  `container-launcher`, `container-setup`, `egress-traffic-log`,
+  `local-egress-endpoints`, `network-egress`, `session-container-engine`,
+  `windows-launcher` and `wrapper-help`; `add-local-egress-endpoints`, archived
+  `2026-12-29-add-local-egress-endpoints`, specs `egress-traffic-log`,
+  `local-egress-endpoints`, `macos-launcher`, `network-egress`,
+  `windows-launcher` and `wrapper-help`; and `support-large-mirror-indexes`,
+  archived `2026-12-28-support-large-mirror-indexes`, spec
+  `dependency-mirror`. Every wrapper reported zero `before` items and the same
+  22 `range` items: `audited-network-mode` (capability, missing-capability);
+  `container-launcher` "Offline is the default runtime mode" (missing and
+  stale-exception); `container-setup` "Workflow questionnaire with explicit
+  defaults"; `dependency-mirror` "Compressed metadata from upstreams", "Large
+  npm metadata within the proxy memory budget" and "Strict validation of
+  rewritten npm metadata"; `egress-traffic-log` "Traffic summary" and "Trusted
+  session traffic records"; `local-egress-endpoints` (capability,
+  missing-capability); `macos-launcher` "Host data directory handoff on macOS";
+  `network-egress` "Narrow explicit exceptions", "Runtime modes with a profile
+  default", "Single-source enforcement revisions", "Streams carried by the
+  multiplexed transport" and "Trusted DNS and connection-time address
+  validation"; `session-container-engine` "Engine proxy variables in egress
+  modes" and "Engine shares the session network boundary"; `windows-launcher`
+  "Network modes from setup, without delegation", "State mounts stay clear of
+  machine and shared data" and "Windows management command help";
+  `wrapper-help` "Management command help". Document changes were: `hull-amber`
+  `docs/network-contract.md` (2, 11 kept); `hull-cobalt` `AGENTS.md` (2),
+  `docs/setup.md` (2) and `docs/network-contract.md` (4, 11 kept);
+  `hull-jade` `AGENTS.md` (1), `docs/setup.md` (1) and
+  `docs/network-contract.md` (4, 11 kept); `hull-opal` `AGENTS.md` (1) and
+  `docs/network-contract.md` (4, 11 kept); `hull-quartz` `AGENTS.md` (2),
+  `CONTRIBUTING.md` (1), `docs/setup.md` (2) and `docs/network-contract.md`
+  (4, 11 kept); `hull-slate` `AGENTS.md` (3), `docs/setup.md` (2) and
+  `docs/network-contract.md` (4, 11 kept). Every wrapper prepared its own
+  `localhost/hull-<name>-engine:latest` and listed its runtime and
+  guard-toolchain images.
+
+**Session.** Linux `aarch64`, host Python 3.11.2, workspace on `virtiofs`,
+rootless Podman server 6.2.1 over TCP (client 4.3.1, `cgroupfs`, Netavark) in
+an unrestricted session. Cached `localhost/docgen:1.1.0`,
+`localhost/al2023-systemd:1.1.0`, `localhost/powershell:1.1.0` and the Rocky 9
+image `459155a169a0` were present. The pinned node, Alpine, quay engine,
+ShellCheck and actionlint inputs were pulled. Built images:
+`localhost/hull-core:latest`
+`286a0255faa32612a8946f624315d48933086321e79adcad41c2b6ba68eb3a08` with label
+`build-inputs-hash=4b047cc29f556a606e01a96584c6b04c4baa59a622377f463532724d3e613755`;
+`localhost/hull-core-guard-toolchain:development`
+`4b3aeb74455b37b112573355d83a49342f1ba87d17d9e97b628cb46126a615c1`;
+and `localhost/hull-core-engine:latest`
+`f4793043c5424e3e6db035d08167ebb78148288c89eb75c1a9c16286d911f0b6`. Seven
+host unit groups ran through subagents on a cheaper, faster model with their
+own prepared scripts, scratch directories and logs; every report was checked
+against its log. The first concurrent run of groups `g1` and `g7` had
+transient failures under load (below); both groups and the affected tests were
+rerun alone and passed except the recorded baseline results.
+
+### Selector output (`--tag hull-ref-24`)
+
+```text
+128 changed paths since hull-ref-24 (working tree), tier tag
+Images:
+  localhost/hull-core:latest
+  localhost/hull-core-guard-toolchain:development
+Prepare:
+  podman build --pull=never --tag localhost/hull-core-engine:latest launcher/engine
+Unit tests:
+  python3 -B tools/parallel_tests.py
+Lint:
+  bash tools/shellcheck.sh .
+  bash tools/powershell.sh .
+  compile with Python 3.9 (Rocky 9 image): launcher/macos/entry.py network/control.py network/local_endpoints.py network/mirror.py network/mirror_metadata.py network/mux.py network/policy.py network/proxy.py network/qualification_probe.py network/qualification_proxy.py network/qualification_records.py network/qualify.py network/relay.py network/revisions.py network/session.py network/tls_client_hello.py setup/common.py setup/engine.py setup/launch.py setup/local.py setup/netlog.py setup/setup.py setup/smoke.py tests/engine_runtime_cases.py tests/mux_fault_boundary.py tests/network_tls_fixture.py tests/test_alignment.py tests/test_dependency_mirror.py tests/test_engine.py tests/test_guard.py tests/test_launcher.py tests/test_local.py tests/test_local_endpoints.py tests/test_local_forward.py tests/test_macos_launcher.py tests/test_mux.py tests/test_netlog.py tests/test_network_policy.py tests/test_network_runtime.py tests/test_propagate.py tests/test_qualification.py tests/test_render_docs.py tests/test_session.py tests/test_setup.py tests/test_setup_wrapper.py tests/test_tls_client_hello.py tests/test_tls_proxy.py tools/render_docs.py
+Checks:
+  git diff --check
+  python3 -I tools/render_docs.py --check
+  python3 -I tools/legacy-names.py
+  python3 -I tools/parity.py check block section
+  python3 -I -B .github/scripts/package_release.py --report-smoke
+  podman run --rm -v "$PWD/toolchain-kit:$PWD/toolchain-kit:ro" -w "$PWD/toolchain-kit" docker.io/rhysd/actionlint:1.7.7 -no-color .github/workflows/ci.yml .github/workflows/release.yml
+  openspec validate audited-network-mode --strict --type spec
+  openspec validate container-launcher --strict --type spec
+  openspec validate container-setup --strict --type spec
+  openspec validate dependency-mirror --strict --type spec
+  openspec validate egress-traffic-log --strict --type spec
+  openspec validate local-egress-endpoints --strict --type spec
+  openspec validate macos-launcher --strict --type spec
+  openspec validate network-egress --strict --type spec
+  openspec validate session-container-engine --strict --type spec
+  openspec validate windows-launcher --strict --type spec
+  openspec validate wrapper-help --strict --type spec
+Runner modes:
+  bash tests/run-runtime.sh --setup
+  bash tests/run-runtime.sh --setup-runtime
+  bash tests/run-runtime.sh --qualification
+  bash tests/run-runtime.sh --wrapper
+  bash tests/run-runtime.sh
+  bash tests/run-runtime.sh --network-feasibility
+  bash tests/run-runtime.sh --network-policy
+  bash tests/run-runtime.sh --mux
+  bash tests/run-runtime.sh --guard
+  bash tests/run-runtime.sh --network
+Manual:
+  copy the Darwin dispatch from the reference Bash entry into the wrapper Bash entry, then verify setup and launch on Apple Silicon with rootless libkrun using the docs/macos.md checklist
+  on a Windows host, from hull-core: .\tools\windows-validate.ps1 -Checkout <the Windows checkout>, on Windows PowerShell 5.1
+Selects everything: tests/fixtures/agent/help/local.txt (listed in "full")
+Selects everything: tests/fixtures/agent/help/main.txt (listed in "full")
+Selects everything: tests/fixtures/agent/help/netlog.txt (listed in "full")
+Selects everything: tests/fixtures/shell-agent/help/local.txt (listed in "full")
+Selects everything: tests/fixtures/shell-agent/help/main.txt (listed in "full")
+Selects everything: tests/fixtures/shell-agent/help/netlog.txt (listed in "full")
+map sha256 491c8cfa1268c5fdb292e67e10141f7d951987db7bd0e941213cb76d1c2eb412
+```
+
+### Gate results
+
+| Check | Result |
+| --- | --- |
+| `hull-ref-12` tag gate | Local and remote peel to `48fa126e3ee389b7012e8659591aa3aa975ce750` (`logs/tag-gate.log`). |
+| Six-wrapper propagation dry-run | All six exited 0, left the wrappers clean, and reported the same 48 modified files, 7 added files, three reference changes, zero `before` items and 22 `range` items (`logs/propagate-dryruns.log`). |
+| Host unit discovery (47 modules, 7 prepared groups) | 1,557 tests ran, 108 skipped; every failure and error is a baseline or session result recorded below. Logs: `logs/g1.log` to `logs/g7.log`; first concurrent runs in `logs/g1-first.log` and `logs/g7-first.log`. |
+| `bash tools/shellcheck.sh .` | Pass, exit 0 after pulling the pinned ShellCheck image (`linux/amd64` under emulation on `arm64`); peak 1 container (`logs/lint-shellcheck.log`). |
+| `bash tools/powershell.sh .` (`localhost/powershell:1.1.0`) | Pass, exit 0: PSScriptAnalyzer reported no findings; shim tests `78 cases, 0 failed`; peak 1 container (`logs/lint-powershell.log`). |
+| Python 3.9 compile (`docker.io/rockylinux/rockylinux@sha256:583f3198533de8d7550f78a2670519af5c4f821441721fff4309da5283a6fc25`) | `PY39_COMPILE_OK 48` for the 48 Python files named by the selector, Python 3.9.25, exit 0; peak 1 container (`logs/lint-py39.log`). |
+| `actionlint` check (`docker.io/rhysd/actionlint:1.7.7`) | Pass, exit 0 on `toolchain-kit/.github/workflows/{ci,release}.yml`; peak 1 container (`logs/check-actionlint.log`). |
+| `python3 -I -B .github/scripts/package_release.py --report-smoke` | Exit 0; only the note that the `release-smoke.json` runs at `83c57eb5158f` for `x86_64` and `aarch64` predate changes to `.github/scripts/package_release.py`, `.github/scripts/privacy.py`, `AGENTS.md`, `CHANGELOG.md` and `Containerfile` (`logs/host-checks.log`). |
+| Static checks | `git diff --check`, `git diff --check hull-ref-24 HEAD`, `python3 -I tools/render_docs.py --check`, `python3 -I tools/legacy-names.py .`, `python3 -I tools/parity.py check block section` (`block`, `section` aligned) and `python3 -I .github/scripts/privacy.py` checks all exited 0 (`logs/host-checks.log`). |
+| OpenSpec specs | 4 of the 11 selected specs passed `--strict --type spec` outright (`audited-network-mode`, `egress-traffic-log`, `local-egress-endpoints`, `wrapper-help`). The other 7 exited 1 for pre-existing `>500`-character requirement warnings only, with zero errors: `container-launcher` 6 warnings, `container-setup` 3, `dependency-mirror` 1, `macos-launcher` 1, `network-egress` 4, `session-container-engine` 1 and `windows-launcher` 3; every warned requirement text is unchanged from `hull-ref-24`. `openspec validate --specs` passed 45/45 (`logs/host-checks.log`). |
+| Image preparation | Runtime, guard toolchain and engine images built serially from the pinned bases with the `build-ca` secret where declared; IDs and hash above; peak 1 container (`logs/prepare-pulls-bases.log`, `logs/build-runtime.log`, `logs/build-guard-toolchain.log`, `logs/build-engine.log`). |
+
+### Unit discovery details
+
+| Group (log) | Modules | Result |
+| --- | --- | --- |
+| `g1` (`logs/g1.log`; first run `logs/g1-first.log`) | `test_launcher` | First concurrent run: 185 tests in 190.889 s with 4 workers, `FAILED (failures=5, skipped=1)`; the extra failure `test_project_acls_are_announced_and_snapshotted_at_launch` (`PermissionError` in a restricted-session operation) passed alone (`logs/g1-acls-isolated.log`, 1 test, `OK`) and the group rerun alone gave 185 tests in 135.113 s, `FAILED (failures=4, skipped=1)`. The four are both layouts of `test_process_rlimit_step_wraps_the_entry_program` (the rootless engine does not delegate the `pids` controller) and `test_selinux_launch_labels_only_the_directories_it_creates` (the toolchain library has no container label on this SELinux host), baseline session results. |
+| `g2` (`logs/g2.log`) | `test_wrapper`, `test_macos_launcher` | 48 tests in 27.479 s with 4 workers, `OK`. The earlier `policy` import failure no longer appears. |
+| `g3` (`logs/g3.log`) | `test_render_docs`, `test_alignment`, `test_image_pins`, `test_areas`, `test_parity`, `test_propagate`, `test_legacy_names` | 220 tests in 109.147 s with 4 workers, `FAILED (failures=1)`: `test_render_docs.RenderDocsTests.test_render_preview_against_sibling_wrappers` (`wrapper='hull-quartz'`, 165 not less than or equal to 160), the pre-existing preview budget (`add-audited-network-mode` compacted the template from 91 to 89 lines, reducing 166 to 165; `hull-quartz/agent/readme-notes.md` is untouched). |
+| `g4` (`logs/g4.log`) | `test_setup`, `test_setup_wrapper`, `test_setup_runtime`, `test_runtime`, `test_platform`, `test_powershell_tool`, `test_windows_bootstrap`, `test_windows_enter` | 235 tests in 56.424 s with 4 workers, `FAILED (failures=1, errors=2, skipped=41)`: `test_setup.SetupTests.test_selinux_smoke_labels_only_its_disposable_workspace` (`selinux=True`) and the two `OSError: [Errno 9] Bad file descriptor` errors in `test_legacy_dispatcher_fails_closed_until_atomically_upgraded` and `test_unrelated_command_and_interrupted_update_leave_previous_release`, baseline session results. |
+| `g5` (`logs/g5.log`) | `test_privacy` | 34 tests in 17.107 s with 4 workers, `OK`. |
+| `g6` (`logs/g6.log`) | `test_engine`, `test_guard`, `test_network_feasibility`, `test_network_policy`, `test_network_runtime`, `test_mux`, `test_tls_client_hello`, `test_tls_proxy`, `test_session`, `test_qualification`, `test_local`, `test_local_endpoints`, `test_local_forward` | 376 tests in 54.904 s with 4 workers, `OK (skipped=63)`. |
+| `g7` (`logs/g7.log`; first run `logs/g7-first.log`) | `test_acl`, `test_adoption_run`, `test_agent_profile`, `test_cache`, `test_dependency_mirror`, `test_kit_packaging`, `test_mirror_profiles`, `test_mirror_validate`, `test_netlog`, `test_parallel_tests`, `test_release_packaging`, `test_release_run`, `test_toolchains`, `test_update_check`, `test_verify_published_release` | First concurrent run: 459 tests in 156.265 s with 4 workers, `FAILED (failures=1, errors=1, skipped=3)`: `test_update_check.CheckTests.test_young_release_is_pending_and_marked_after_the_candidate` (`git add` returned 128) and `test_withdrawn_releases_and_pins` (workspace snapshot changed). `test_update_check` alone passed 57 tests in 91.318 s (`logs/test-update-check-isolated.log`) and the group rerun alone gave 459 tests in 97.738 s, `OK (skipped=3)`. |
+
+### Runner modes
+
+All modes ran serially through a scratch copy of `tests/run-runtime.sh` under
+the runner scratch directory with `--userns=keep-id --user 1000:1000` and
+`project_root` set to the checkout root.
+
+| Mode | Result |
+| --- | --- |
+| `--setup` | 143 tests in 4.128 s, `FAILED (failures=1)`: `test_setup.SetupTests.test_selinux_smoke_labels_only_its_disposable_workspace` (`selinux=True`), the baseline session result; peak 1 container (`logs/mode-setup.log`). |
+| `--wrapper` | 192 tests in 141.732 s, `FAILED (failures=2, skipped=1)`: both layouts of `test_selinux_launch_labels_only_the_directories_it_creates`, the baseline session result; peak 1 container (`logs/mode-wrapper.log`). |
+| `--network-policy` | 18 tests in 0.473 s, `OK`, exit 0; peak 1 container (`logs/mode-network-policy.log`). |
+| `--mux` | 34 tests in 23.973 s, `OK`, exit 0; peak 1 container (`logs/mode-mux.log`). |
+| `--guard` (selection excluding `test_guarded_multiplex_*`) | 24 tests in 6.128 s, `OK`, exit 0; peak 2 containers (runner plus compile/probe container); guard toolchain `4b3aeb74455b37b112573355d83a49342f1ba87d17d9e97b628cb46126a615c1`; production guard sha256 `d6fb64f2c9ba43c5ef033150f162652adf7690a64d78f6e88295272e7bda6e28`; `test_production_filter_and_landlock_on_real_rootless_kernel` passed with `{"native_guard": "passed", "kernel": "7.2.11-300.fc45.aarch64", "arch": "aarch64", "compat_abi": "not applicable", "pairs": ["stream", "seqpacket"], "new_unix_sockets": "denied", "connected_pair_autobind": "allowed"}` (`logs/mode-guard.log`). |
+| `--qualification -k QualificationContracts` | 66 tests in 13.141 s, `OK`, exit 0; peak 1 container (`logs/mode-qualification-contracts.log`). |
+| Default mode (23-case selection: 3 `RuntimeTests` and 20 `CommonRuntimeTests`) | 23 tests in 31.738 s, `OK (skipped=1)`, exit 0; the skip is `test_profile_cache_and_scratch_directories` (the profile declares no cache or scratch directories); peak 2 containers (`logs/mode-default-selection.log`). |
+| `--network-feasibility` | Unavailable: starts two detached session containers and two concurrent probe containers beside the runner (peak 5), exceeding the two-container limit. |
+| `--guard` full mode | Unavailable: the excluded `test_guarded_multiplex_*` cases (three runnable streaming, close and pressure cases plus the opt-in idle case) need the proxy image and three containers. |
+| `--qualification` full mode | Unavailable: `QualificationRuntime` builds the proxy and guard images and starts runtime session containers beyond the two-container limit, and the nested rootless engine is unavailable (`newuidmap`). |
+| `--setup-runtime` | Unavailable: the session engine cannot start a nested rootless engine (`newuidmap`). |
+| `--network` | Unavailable: requires proxy and session containers beyond the two-container limit, and the nested rootless engine (`newuidmap`) cannot start. |
+| Full default mode | Unavailable: the five three-container `CommonRuntimeTests` cases (`test_process_rlimit_counts_per_container`, `test_exit_code_and_concurrent_sessions`, `test_bounded_signal_shutdown_preserves_other_session`, `test_concurrent_reservation_with_stopped_container`, `test_containerized_caller_with_remapped_socket`) and the 11 `SessionEngineTests` needing a nested rootless engine (`newuidmap`). |
+| `tools/windows-validate.ps1` on Windows PowerShell 5.1 | Unavailable: no Windows host in this session. |
+| Apple Silicon checklist (`docs/macos.md#verification-checklist`) | Unavailable: no Apple Silicon host in this session. |
+
+The host unit groups ran first with stub engines and no containers (seven
+subagent-run host groups concurrently on the host); every engine-using check,
+image pull and build, lint container and runner mode then ran serially. Peak
+concurrency was 1 container for each pull, build, ShellCheck, PowerShell,
+Python 3.9 compile, actionlint, `--setup`, `--wrapper`, `--network-policy`,
+`--mux` and `--qualification -k QualificationContracts`; 2 for `--guard`
+(runner plus compile/probe container) and the default-mode selection (runner
+plus session container). No run exceeded 2 containers.
+
+No check that ran failed because of the changes since `hull-ref-24`.
+Annotated tag `hull-ref-25` goes on the `--no-ff` merge of `release-hull-ref-25`
+into `main`.
+
+### Unavailable checks and follow-up
+
+- Full `--guard`, full `--qualification` (`QualificationRuntime`),
+  `--setup-runtime`, `--network`, `--network-feasibility`, the full default
+  runner mode and `SessionEngineTests` are unavailable in this session for the
+  container-limit, proxy-image and nested-engine (`newuidmap`) reasons above.
+- **Pending follow-up after closure:** those modes and cases on WSL and on the
+  macOS Podman Machine in the next product release's host runs;
+  `tools/windows-validate.ps1` on Windows PowerShell 5.1 and the Apple Silicon
+  checklist on their hosts; the six wrappers' adoption of `hull-ref-25` after
+  the tag is pushed, including the `audited` mode-branching hook extensions
+  recorded in shared memory; setup refresh and requalification for the egress
+  proxy and session engine images; and the pending host checks recorded for
+  `support-large-mirror-indexes`, `add-local-egress-endpoints` and
+  `add-audited-network-mode`, including the `hull-quartz` README preview budget
+  (165 lines against 160).
+
 ## Maintenance: `polish-tls-proxy-fixture-and-sync-memory` (2026-12-29)
 
 **Start and session.** Branch `polish-tls-proxy-fixture-and-sync-memory` from
