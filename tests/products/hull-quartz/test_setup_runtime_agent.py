@@ -318,11 +318,13 @@ class SetupRuntime(unittest.TestCase):
                                          '{{index .Labels "build-inputs-hash"}}', saved['image']],
                                         env=self.env, text=True).strip()
         self.assertRegex(label, '^[0-9a-f]{64}$')
-        # The agent part passed PI_VERSION from .version to the wrapper's build.
-        version = subprocess.check_output([self.real_podman, 'image', 'inspect', '--format',
-                                           '{{index .Labels "org.opencontainers.image.version"}}', saved['image']],
-                                          env=self.env, text=True).strip()
-        self.assertEqual(version, VERSION)
+        # The D2 fragment enforces PI_VERSION from .version at build time
+        # (`test "$(pi --version)" = "${PI_VERSION}"`) and drops the wrapper's
+        # OCI labels, so the image carries no version label.
+        labels = json.loads(subprocess.check_output(
+            [self.real_podman, 'image', 'inspect', '--format', '{{json .Labels}}', saved['image']],
+            env=self.env, text=True))
+        self.assertNotIn('org.opencontainers.image.version', labels)
         result = subprocess.run([str(self.command), '--version'], cwd=self.workspace,
                                 env={'PATH': self.env['PATH'], 'HOME': self.env['HOME']},
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
