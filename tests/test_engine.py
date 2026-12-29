@@ -9,7 +9,6 @@ import stat
 import subprocess
 import sys
 import tempfile
-import tomllib
 import time
 import unittest
 import unittest.mock
@@ -172,8 +171,18 @@ class EngineRecipeTests(unittest.TestCase):
         # session-container-engine: Engine storage on kernel overlay. The drop-in
         # replaces the base's fuse-overlayfs mount program and its fsync=0 option
         # (use-native-overlay-in-session-engine, design D1).
-        storage = tomllib.loads((ENGINE / 'storage.conf').read_text())
-        self.assertEqual(storage['storage']['options']['overlay'], {'mount_program': '', 'mountopt': 'nodev'})
+        settings = {}
+        table = ''
+        for line in (ENGINE / 'storage.conf').read_text().splitlines():
+            heading = re.fullmatch(r'\s*\[([^]]+)\]\s*(?:#.*)?', line)
+            if heading:
+                table = heading[1]
+            setting = re.fullmatch(r'\s*([a-z_]+)\s*=\s*(.+?)\s*', line)
+            if setting:
+                settings[table, setting[1]] = setting[2]
+        overlay = {key: value for (section, key), value in settings.items()
+                   if section == 'storage.options.overlay'}
+        self.assertEqual(overlay, {'mount_program': '""', 'mountopt': '"nodev"'})
 
     def test_probe_root_belongs_to_the_engine_user(self):
         # Kernel overlay refuses a nested write into the root-owned skeleton, so the
