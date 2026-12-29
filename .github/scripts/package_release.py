@@ -282,11 +282,13 @@ def git_output(root, *args):
 class SourceLinks:
     """Resolve repository-only targets against the source commit or an identified export."""
 
-    def __init__(self, root, repository, revision):
+    def __init__(self, root, repository, revision, tree=None):
+        root = Path(root).resolve()
         toplevel = git_output(root, 'rev-parse', '--show-toplevel')
         self.checkout = bool(toplevel and Path(toplevel).resolve() == root)
         head = git_output(root, 'rev-parse', 'HEAD') if self.checkout else None
         self.root = root
+        self.tree = Path(tree).resolve() if tree is not None else root
         self.revision = revision or head
         self.repository = repository
         workspace = os.environ.get('GITHUB_WORKSPACE')
@@ -336,8 +338,9 @@ class SourceLinks:
                            parts.query, parts.fragment))
 
 
-def render_documentation(root, files, source_repository, source_revision):
+def render_documentation(root, files, source_repository, source_revision, link_root=None):
     """Convert repository-only links in the archive copy of each Markdown file."""
+    root = Path(root).resolve()
     source = None
     documents = {}
     payload = set(files)
@@ -353,7 +356,7 @@ def render_documentation(root, files, source_repository, source_revision):
                 continue
             try:
                 if source is None:
-                    source = SourceLinks(root, source_repository, source_revision)
+                    source = SourceLinks(link_root or root, source_repository, source_revision, tree=root)
                 url = source.url(parts, target)
             except PackagingError as error:
                 raise PackagingError(f'{document}: link {destination!r}: {error}') from None
@@ -586,29 +589,29 @@ def write_archives(root, output_dir, stem, files, documents, epoch):
     return tar_path, zip_path
 
 
-def package_release(root, output_dir, *, tag=None, source_date_epoch=None, source_repository=None,
-                    source_revision=None):
-    """Create deterministic .tar.gz, .zip, and SHA256SUMS in output_dir."""
-    root = Path(root).resolve()
+def package_tree(tree_root, output_dir, *, tag=None, source_date_epoch=None, source_repository=None,
+                 source_revision=None, link_root=None):
+    """Package one assembled or checkout tree into deterministic archives and SHA256SUMS."""
+    tree_root = Path(tree_root).resolve()
     output_dir = Path(output_dir).resolve()
-    version = read_version(root)
+    version = read_version(tree_root)
     if tag is not None:
         match = TAG_RE.fullmatch(tag)
         if not match:
             raise PackagingError(f'invalid release tag {tag!r}; expected v<X.Y.Z>')
         if match.group(1) != version:
             raise PackagingError(f'tag {tag} does not match VERSION {version}')
-    build_release_notes(root, version, required=tag is not None)
+    build_release_notes(tree_root, version, required=tag is not None)
 
-    name, files = collect_release_files(root)
+    name, files = collect_release_files(tree_root)
     epoch_raw = source_date_epoch if source_date_epoch is not None else os.environ.get('SOURCE_DATE_EPOCH')
     epoch = int(epoch_raw) if epoch_raw is not None else DEFAULT_EPOCH
     stem = f'{name}-v{version}'
-    documents = render_documentation(root, files, source_repository, source_revision)
+    documents = render_documentation(tree_root, files, source_repository, source_revision, link_root=link_root)
     output_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.package-', dir=output_dir) as temporary:
         staging = Path(temporary)
-        tar_path, zip_path = write_archives(root, staging, stem, files, documents, epoch)
+        tar_path, zip_path = write_archives(tree_root, staging, stem, files, documents, epoch)
         checksums = staging / 'SHA256SUMS'
         lines = [f'{_sha256_file(artifact)}  {artifact.name}\n' for artifact in (tar_path, zip_path)]
         checksums.write_text(''.join(lines), encoding='utf-8')
@@ -621,6 +624,102 @@ def package_release(root, output_dir, *, tag=None, source_date_epoch=None, sourc
         'zipfile': output_dir / zip_path.name,
         'checksums': output_dir / checksums.name,
     }
+
+
+def package_release(root, output_dir, *, tag=None, source_date_epoch=None, source_repository=None,
+                    source_revision=None, product=None):
+    """Create deterministic .tar.gz, .zip, and SHA256SUMS in output_dir."""
+    if product is not None:
+        return package_products(root, product, output_dir, tag=tag, source_date_epoch=source_date_epoch,
+                                source_repository=source_repository, source_revision=source_revision)
+    return package_tree(root, output_dir, tag=tag, source_date_epoch=source_date_epoch,
+                        source_repository=source_repository, source_revision=source_revision, link_root=root)
+
+
+def load_assembler(root):
+    root = Path(root).resolve()
+    tool = root / 'tools/assemble.py'
+    if not (root / 'products').is_dir() or not tool.is_file():
+        raise PackagingError('product packaging requires products/ and tools/assemble.py in the checkout root')
+    spec = importlib.util.spec_from_file_location('hull_assemble_for_packaging', tool)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def selected_products(root, product):
+    assembler = load_assembler(root)
+    names = assembler.list_products(root)
+    if not names:
+        raise PackagingError('no product definitions found in products/')
+    if product == 'all':
+        return assembler, names
+    if product not in names:
+        raise PackagingError(f'unknown product {product!r}; available: ' + ', '.join(names))
+    return assembler, [product]
+
+
+def _write_product_tree(target, tree):
+    target = Path(target)
+    target.mkdir(parents=True, exist_ok=True)
+    for rel, (mode, data) in sorted(tree.items()):
+        path = target / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        path.chmod(mode)
+
+
+def product_functional_hashes(root, product):
+    """Return [(name, digest)] for the selected product definitions."""
+    root = Path(root).resolve()
+    assembler, names = selected_products(root, product)
+    trees = [(name, assembler.product_tree(name, root)) for name in names]
+    results = []
+    with tempfile.TemporaryDirectory(prefix='.product-hash-') as temporary:
+        for name, tree in trees:
+            target = Path(temporary) / name
+            _write_product_tree(target, tree)
+            results.append((name, functional_digest(target, name)))
+    return results
+
+
+def package_products(root, product, output_dir, *, tag=None, source_date_epoch=None, source_repository=None,
+                     source_revision=None):
+    """Assemble selected products and package them with one combined SHA256SUMS."""
+    root = Path(root).resolve()
+    output_dir = Path(output_dir).resolve()
+    assembler, names = selected_products(root, product)
+    trees = [(name, assembler.product_tree(name, root)) for name in names]
+    version = read_version(root)
+    if tag is not None:
+        match = TAG_RE.fullmatch(tag)
+        if not match:
+            raise PackagingError(f'invalid release tag {tag!r}; expected v<X.Y.Z>')
+        if match.group(1) != version:
+            raise PackagingError(f'tag {tag} does not match VERSION {version}')
+    output_dir.mkdir(parents=True, exist_ok=True)
+    results = []
+    with tempfile.TemporaryDirectory(prefix='.staging-', dir=output_dir) as temporary:
+        staging = Path(temporary)
+        archive_dir = staging / 'archives'
+        archive_dir.mkdir()
+        for name, tree in trees:
+            tree_root = staging / 'trees' / name
+            _write_product_tree(tree_root, tree)
+            result = package_tree(tree_root, archive_dir, tag=tag, source_date_epoch=source_date_epoch,
+                                  source_repository=source_repository, source_revision=source_revision,
+                                  link_root=root)
+            if result['name'] != name:
+                raise PackagingError(f'assembled tree {name!r} names product {result["name"]!r}')
+            results.append(result)
+        archives = sorted((path for path in archive_dir.iterdir() if path.name != 'SHA256SUMS'),
+                          key=lambda path: path.name)
+        lines = [f'{_sha256_file(artifact)}  {artifact.name}\n' for artifact in archives]
+        checksums = archive_dir / 'SHA256SUMS'
+        checksums.write_text(''.join(lines), encoding='utf-8')
+        for artifact in [*archives, checksums]:
+            artifact.replace(output_dir / artifact.name)
+    return results
 
 
 def read_release_assets(directory):
@@ -957,10 +1056,33 @@ def main(argv=None):
                         help='verify both archives and SHA256SUMS in DIR, then start the extracted product offline')
     parser.add_argument('--functional-hash', action='store_true',
                         help='print the product name and functional payload digest')
+    parser.add_argument('--product', metavar='NAME|all',
+                        help='assemble and package selected product definitions')
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
 
     try:
+        if args.product is not None:
+            forbidden = []
+            for flag, value in (('--check-version', args.check_version), ('--check-tag', args.check_tag),
+                                ('--check-smoke', args.check_smoke), ('--report-smoke', args.report_smoke),
+                                ('--extract-notes', args.extract_notes), ('--verify-archives', args.verify_archives)):
+                if value is not None and value is not False:
+                    forbidden.append(flag)
+            if forbidden:
+                raise PackagingError('--product cannot be combined with ' + ', '.join(forbidden))
+            if not args.functional_hash and not args.output_dir:
+                raise PackagingError('--product requires --output-dir or --functional-hash')
+            if args.functional_hash:
+                for name, digest in product_functional_hashes(root, args.product):
+                    print(f'{name} {digest}')
+                return 0
+            results = package_products(root, args.product, args.output_dir, tag=args.tag,
+                                       source_repository=args.source_repository,
+                                       source_revision=args.source_revision)
+            for result in results:
+                print(f"Packaged {Path(result['tarball']).name} and {Path(result['zipfile']).name}")
+            return 0
         if args.check_version:
             name = read_profile_name(root)
             version = read_version(root)

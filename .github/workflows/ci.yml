@@ -118,3 +118,14 @@ jobs:
           python3 -I -B .github/scripts/package_release.py --output-dir "$RUNNER_TEMP/dist-dry"
           (cd "$RUNNER_TEMP/dist-dry" && sha256sum -c SHA256SUMS)
           python3 -I -B .github/scripts/package_release.py --verify-archives "$RUNNER_TEMP/dist-dry"
+          if [ -f tools/assemble.py ]; then
+            python3 -I tools/assemble.py check
+            product=$(python3 -I -B -c 'import json; print(json.load(open("agent/profile.json"))["name"])')
+            rm -rf "$RUNNER_TEMP/dist-product"
+            python3 -I -B .github/scripts/package_release.py --product "$product" --output-dir "$RUNNER_TEMP/dist-product"
+            cmp "$RUNNER_TEMP/dist-dry/SHA256SUMS" "$RUNNER_TEMP/dist-product/SHA256SUMS"
+            rm -rf "$RUNNER_TEMP/dist-all"
+            python3 -I -B .github/scripts/package_release.py --product all --output-dir "$RUNNER_TEMP/dist-all"
+            (cd "$RUNNER_TEMP/dist-all" && sha256sum -c SHA256SUMS)
+            python3 -I -B .github/scripts/package_release.py --verify-archives "$RUNNER_TEMP/dist-all"
+          fi

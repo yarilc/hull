@@ -74,14 +74,14 @@
 
 ## 7. Packaging products
 
-- [ ] 7.1 Add `--product <name|all>` to `.github/scripts/package_release.py` (design D10): the private staging, link resolution against the checkout, one sorted `SHA256SUMS` and the option refusals. Without `products/` or `tools/assemble.py`, it exits nonzero with a clear message. Add `tests/test_product_packaging.py`:
+- [x] 7.1 Add `--product <name|all>` to `.github/scripts/package_release.py` (design D10): the private staging, link resolution against the checkout, one sorted `SHA256SUMS` and the option refusals. Without `products/` or `tools/assemble.py`, it exits nonzero with a clear message. Add `tests/test_product_packaging.py`:
   - `--product hull-core` and the default mode write byte-identical archives and `SHA256SUMS`;
   - `--product all` packages the root and fixture products of a temporary checkout, and each archive holds only its own product;
   - the functional digests of checkout, tree and archive are equal;
   - the self-check passes on the combined output.
 
   Verify with `python3 -B tools/parallel_tests.py test_product_packaging test_release_packaging`.
-- [ ] 7.2 In `.github/workflows/ci.yml`, add the steps guarded by `if [ -f tools/assemble.py ]` (design D14): `assemble.py check`, a `--product hull-core` dry run compared with the default `SHA256SUMS`, and a `--product all` dry run followed by `--verify-archives`. Verify with `python3 -B tools/parallel_tests.py test_release_packaging test_alignment`, and by running the same commands locally against `.scratch/consolidate-hull-monorepo-foundation/dist/`.
+- [x] 7.2 In `.github/workflows/ci.yml`, add the steps guarded by `if [ -f tools/assemble.py ]` (design D14): `assemble.py check`, a `--product hull-core` dry run compared with the default `SHA256SUMS`, and a `--product all` dry run followed by `--verify-archives`. Verify with `python3 -B tools/parallel_tests.py test_release_packaging test_alignment`, and by running the same commands locally against `.scratch/consolidate-hull-monorepo-foundation/dist/`.
 
 ## 8. Runtime image
 
