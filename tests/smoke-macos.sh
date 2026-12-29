@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# End-to-end host smoke test for hull-core on Apple Silicon macOS.
+# End-to-end host smoke test for a hull-core product tree on Apple Silicon macOS.
 #
-# Run on a macOS host after `./hull-core.sh --hull-setup`:
+# Run on a macOS host in a hull-core product tree (assembled or extracted from
+# a release archive, or a prepared test tree) after `./hull-core.sh --hull-setup`:
 #   bash tests/smoke-macos.sh [--command <path>] [--checkout <dir>] [--machine <name>] [--output <file>]
 #
-# Uses a single Podman Machine lease (launcher/macos/machine.py) so all cases
-# share one running VM and release it cleanly on exit. Creates only disposable
-# directories beside the checkout and removes temporary host and guest data
+# The checkout is the product tree, never the monorepo checkout. Uses a single
+# Podman Machine lease (launcher/macos/machine.py) so all cases share one
+# running VM and release it cleanly on exit. Creates only disposable
+# directories beside the product tree and removes temporary host and guest data
 # afterwards without modifying operator configuration or existing skills.
 # Compatible with macOS system Bash 3.2+.
 set -euo pipefail
@@ -16,7 +18,7 @@ usage() {
 Usage: bash tests/smoke-macos.sh [options]
 
 Options:
-  --checkout <dir>   Path to the hull-core checkout (default: parent of tests/)
+  --checkout <dir>   Path to the hull-core product tree (default: parent of tests/)
   --command <path>   Launcher command to invoke (default: <checkout>/hull-core.sh)
   --machine <name>   Podman Machine name (default: HULL_CORE_MACOS_MACHINE or hull)
   --output <file>    Path to save the smoke report (default: ${TMPDIR:-/tmp}/hull-core-smoke-macos.txt)
@@ -66,6 +68,11 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
+if [ -f "$checkout/tools/assemble.py" ] && [ -d "$checkout/products" ]; then
+    printf 'smoke-macos: %s is the monorepo checkout, not a product tree; assemble one with: python3 -I tools/assemble.py build <name> --output <dir>\n' "$checkout" >&2
+    exit 2
+fi
+
 if [ -z "$command_path" ]; then
     command_path="$checkout/hull-core.sh"
 fi
@@ -83,7 +90,7 @@ for tool in python3 podman mktemp base64; do
 done
 
 if [ ! -f "$checkout/VERSION" ] || [ ! -f "$checkout/launcher/macos/machine.py" ]; then
-    printf 'smoke-macos: %s does not look like a hull-core checkout.\n' "$checkout" >&2
+    printf 'smoke-macos: %s does not look like a hull-core product tree; assemble one with: python3 -I tools/assemble.py build <name> --output <dir>\n' "$checkout" >&2
     exit 2
 fi
 

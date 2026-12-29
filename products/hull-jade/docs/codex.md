@@ -116,7 +116,7 @@ cannot update itself inside a session, because the image root is read-only.
 3. Check `codex --version` in the image and that `openspec` is absent, then
    rerun `tests/test_image_pins.py` and the adoption checklist's runner modes.
 4. Record the tested version, digest and results with the date in
-   `docs/validation/hull-jade.md`.
+   `docs/validation/README.md`.
 
 ## Network profile
 

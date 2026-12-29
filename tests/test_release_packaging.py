@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -265,10 +266,11 @@ class ReleasePackagingTests(unittest.TestCase):
 
     def test_missing_repository_only_source_target_fails(self):
         repo = build_synthetic_repo(self.base, extra_files={
-            'README.md': '# Product\n\n[Missing](docs/validation.md)\n',
+            'README.md': '# Product\n\n[Missing](docs/validation/README.md)\n',
         })
         commit_source(repo)
-        (repo / 'docs/validation.md').write_text('# Validation outside the source commit\n', encoding='utf-8')
+        (repo / 'docs/validation').mkdir()
+        (repo / 'docs/validation/README.md').write_text('# Validation outside the source commit\n', encoding='utf-8')
         run = subprocess.run(
             [sys.executable, '-I', '-B', str(PACKAGER_PATH), '--root', str(repo),
              '--output-dir', str(self.base / 'missing-source-out')],
@@ -276,7 +278,7 @@ class ReleasePackagingTests(unittest.TestCase):
         )
         self.assertNotEqual(run.returncode, 0, run.stdout)
         self.assertIn('README.md', run.stderr)
-        self.assertIn('docs/validation.md', run.stderr)
+        self.assertIn('docs/validation/README.md', run.stderr)
 
     def test_gitless_checkout_packages_without_repository_links(self):
         repo = build_synthetic_repo(self.base)
@@ -343,8 +345,8 @@ class ReleasePackagingTests(unittest.TestCase):
 
     def test_gitless_export_uses_explicit_source_identity(self):
         repo = build_synthetic_repo(self.base, extra_files={
-            'README.md': '# Product\n\n[Validation](docs/validation.md).\n',
-            'docs/validation.md': '# Validation\n',
+            'README.md': '# Product\n\n[Validation](docs/validation/README.md).\n',
+            'docs/validation/README.md': '# Validation\n',
         })
         revision = 'a' * 40
         result = packager.package_release(
@@ -353,7 +355,7 @@ class ReleasePackagingTests(unittest.TestCase):
         )
         with zipfile.ZipFile(result['zipfile']) as zf:
             readme = zf.read(f'{PROFILE.name}-v1.0.0/README.md').decode()
-        self.assertIn(f'https://github.com/example/project/blob/{revision}/docs/validation.md', readme)
+        self.assertIn(f'https://github.com/example/project/blob/{revision}/docs/validation/README.md', readme)
 
     def test_invalid_archive_links_fail_with_referrer_and_destination(self):
         bad_links = ('missing.md', 'docs/missing-guide.md', 'docs/product-guide.md#absent-heading',
@@ -694,92 +696,245 @@ class ArchiveSelfCheckTests(unittest.TestCase):
 
 
 class SmokeRecordTests(unittest.TestCase):
-    """The operator smoke record (--check-smoke, --report-smoke)."""
+    """The schema 2 operator smoke record (--record-smoke, --check-smoke, --report-smoke)."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix='hull-smoke-', dir=test_setting('TEST_TMPDIR'))
         self.addCleanup(self.tmp.cleanup)
         self.repo = build_synthetic_repo(Path(self.tmp.name))
         self.candidate = commit_source(self.repo)
+        self.name = packager.read_profile_name(self.repo)
+        self.digest = packager.functional_digest(self.repo)
 
     def git(self, *args):
         subprocess.run(['git', '-c', 'user.email=packaging@example.invalid', '-c', 'user.name=Packaging Test',
                         '-c', 'commit.gpgsign=false', *args], cwd=self.repo, check=True, capture_output=True)
 
     def run_entry(self, **changes):
-        entry = {'arch': 'x86_64', 'commit': self.candidate, 'date': '2026-12-13', 'operator': 'operator',
-                 'host': 'synthetic host', 'tests': {'setup': 'pass', 'version': 'pass', 'session': 'pass'}}
+        entry = {'commit': self.candidate, 'date': '2026-12-13', 'functional_sha256': self.digest,
+                 'host': 'synthetic host', 'operator': 'operator',
+                 'tests': {'setup': 'pass', 'version': 'pass', 'session': 'pass'}, 'version': '1.0.0'}
         entry.update(changes)
         return entry
 
-    def record(self, runs, version='1.0.0'):
-        (self.repo / 'release-smoke.json').write_text(json.dumps({'version': version, 'runs': runs}) + '\n')
-        self.git('add', 'release-smoke.json')
-        self.git('commit', '-qm', 'Record smoke')
+    def record_data(self, products=None):
+        if products is None:
+            products = {self.name: {'x86_64': self.run_entry(), 'aarch64': self.run_entry()}}
+        return {'products': products, 'schema': 2}
 
-    def valid_runs(self):
-        return [self.run_entry(), self.run_entry(arch='aarch64')]
+    def record(self, data, message='Record smoke'):
+        (self.repo / 'release-smoke.json').write_text(packager.canonical_smoke_record(data), encoding='utf-8')
+        self.git('add', 'release-smoke.json')
+        self.git('commit', '-qm', message)
 
     def cli(self, *args):
         return subprocess.run([sys.executable, '-I', '-B', str(PACKAGER_PATH), '--root', str(self.repo), *args],
                               capture_output=True, text=True, check=False)
 
-    def test_valid_record_is_accepted(self):
+    def test_canonical_writer_and_record_smoke(self):
+        run = self.run_entry(host='hôte', operator='op')
+        run_file = Path(self.tmp.name) / 'run.json'
+        run_file.write_text(json.dumps(run, ensure_ascii=False) + '\n', encoding='utf-8')
+        result = self.cli('--record-smoke', self.name, 'x86_64', str(run_file))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        record_path = self.repo / 'release-smoke.json'
+        expected = json.dumps({'products': {self.name: {'x86_64': run}}, 'schema': 2},
+                              indent=2, sort_keys=True, ensure_ascii=True) + '\n'
+        self.assertEqual(record_path.read_text(encoding='utf-8'), expected)
+        self.assertEqual(record_path.read_bytes(), expected.encode('utf-8'))
+        self.assertIn(b'\\u00f4', record_path.read_bytes())
+        result = self.cli('--record-smoke', self.name, 'aarch64', str(run_file))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(record_path.read_text())['products'][self.name].keys(),
+                         {'x86_64', 'aarch64'})
+
+    def test_record_smoke_refuses_bad_run_and_unknown_product(self):
+        run_file = Path(self.tmp.name) / 'bad.json'
+        run_file.write_text('{"tests": {}}\n', encoding='utf-8')
+        for args, needle in (
+            (('--record-smoke', self.name, 'x86_64', str(run_file)), 'missing field'),
+            (('--record-smoke', 'ghost', 'x86_64', str(run_file)), 'unknown product'),
+            (('--record-smoke', self.name, 'arm64', str(run_file)), 'unknown architecture'),
+        ):
+            with self.subTest(args=args):
+                result = self.cli(*args)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(needle, result.stderr)
+        self.assertFalse((self.repo / 'release-smoke.json').exists())
+
+    def test_valid_record_is_accepted_and_report_ready(self):
         private_operator = 'sentinel-mailbox@invalid-contact.demo'
-        private_date = 'private-date-placeholder'
-        self.record([self.run_entry(operator=private_operator, date=private_date),
-                     self.run_entry(arch='aarch64')])
+        data = self.record_data({self.name: {
+            'x86_64': self.run_entry(operator=private_operator),
+            'aarch64': self.run_entry(),
+        }})
+        self.record(data)
         run = self.cli('--check-smoke', 'v1.0.0')
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn(f'x86_64: confirmed at {self.candidate}', run.stdout)
-        self.assertIn('aarch64: confirmed at', run.stdout)
+        self.assertIn(f'{self.name} x86_64: confirmed at {self.candidate}', run.stdout)
+        self.assertIn(f'{self.name} aarch64: confirmed at {self.candidate}', run.stdout)
         self.assertNotIn(private_operator, run.stdout + run.stderr)
-        self.assertNotIn(private_date, run.stdout + run.stderr)
         report = self.cli('--report-smoke')
-        self.assertEqual((report.returncode, report.stdout), (0, 'release-smoke.json confirms v1.0.0\n'))
+        self.assertEqual(report.returncode, 0, report.stderr)
+        self.assertIn(f'{self.name} x86_64: ready ({self.candidate})', report.stdout)
+        self.assertIn(f'{self.name} aarch64: ready ({self.candidate})', report.stdout)
 
-    def test_invalid_records_are_rejected_with_reasons(self):
-        cases = {
-            'version': (self.valid_runs(), '1.0.1', 'does not record version 1.0.0'),
-            'architecture': ([self.run_entry()], '1.0.0', 'aarch64: no run recorded'),
-            'check': ([self.run_entry(), self.run_entry(arch='aarch64', tests={'setup': 'pass', 'version': 'pass',
-                                                                                'session': 'fail'})],
-                      '1.0.0', 'lacks a pass for session'),
-            'operator': ([self.run_entry(operator=' '), self.run_entry(arch='aarch64')], '1.0.0',
-                         'x86_64: run without operator'),
-            'date': ([self.run_entry(), self.run_entry(arch='aarch64', date=None)], '1.0.0', 'run without date'),
-            'short commit': ([self.run_entry(commit=self.candidate[:12]), self.run_entry(arch='aarch64')], '1.0.0',
-                             'run without a full commit ID'),
-            'not ancestor': ([self.run_entry(commit='0' * 40), self.run_entry(arch='aarch64')], '1.0.0',
-                             'is not an ancestor of HEAD'),
-        }
-        for label, (runs, version, message) in cases.items():
-            with self.subTest(label=label):
-                self.git('reset', '-q', '--hard', self.candidate)
-                self.record(runs, version)
-                run = self.cli('--check-smoke', 'v1.0.0')
-                self.assertEqual(run.returncode, 1, run.stdout)
-                self.assertIn(message, run.stderr)
-                report = self.cli('--report-smoke')
-                self.assertEqual(report.returncode, 0, report.stderr)
-                self.assertIn('note: ', report.stdout)
-                self.assertIn(message, report.stdout)
+    def test_unchanged_digest_accepts_an_older_recorded_version(self):
+        self.record(self.record_data({self.name: {
+            'x86_64': self.run_entry(version='0.9.0'), 'aarch64': self.run_entry(version='0.9.0')}}))
+        run = self.cli('--check-smoke', 'v1.0.0')
+        self.assertEqual(run.returncode, 0, run.stderr)
 
-    def test_change_after_the_candidate_is_rejected(self):
-        self.record(self.valid_runs())
-        (self.repo / 'LICENSE').write_text('MIT License, changed\n')
-        self.git('commit', '-qam', 'Change after smoke')
+    def test_payload_change_is_stale_with_reason_per_architecture(self):
+        self.record(self.record_data())
+        core = self.repo / 'launcher/core.sh'
+        core.write_text(core.read_text() + '\n# changed after smoke\n')
+        self.git('add', 'launcher/core.sh')
+        self.git('commit', '-qm', 'Change payload after smoke')
         run = self.cli('--check-smoke', 'v1.0.0')
         self.assertEqual(run.returncode, 1)
-        self.assertIn('predates changes to LICENSE', run.stderr)
+        self.assertIn(f'{self.name} x86_64: functional_sha256 is stale', run.stderr)
+        self.assertIn(f'{self.name} aarch64: functional_sha256 is stale', run.stderr)
+        report = self.cli('--report-smoke')
+        self.assertEqual(report.returncode, 0, report.stderr)
+        self.assertIn(f'{self.name} x86_64: stale (', report.stdout)
+        self.assertIn(f'{self.name} aarch64: stale (', report.stdout)
 
-    def test_missing_record_is_only_reported(self):
+    def test_missing_or_failed_run_is_rejected_and_reported(self):
+        self.record(self.record_data({self.name: {
+            'x86_64': self.run_entry(tests={'setup': 'pass', 'version': 'pass', 'session': 'fail'})}}))
+        run = self.cli('--check-smoke', 'v1.0.0')
+        self.assertEqual(run.returncode, 1)
+        self.assertIn(f'{self.name} x86_64: lacks a pass for session', run.stderr)
+        self.assertIn(f'{self.name} aarch64: missing run', run.stderr)
+        report = self.cli('--report-smoke')
+        self.assertEqual(report.returncode, 0, report.stderr)
+        self.assertIn(f'{self.name} x86_64: failing (lacks a pass for session)', report.stdout)
+        self.assertIn(f'{self.name} aarch64: missing (no run recorded)', report.stdout)
+
+    def test_missing_field_short_commit_and_bad_values_are_rejected(self):
+        cases = {
+            'missing field': self.run_entry(host=''),
+            'key missing': {k: v for k, v in self.run_entry().items() if k != 'date'},
+            'short commit': self.run_entry(commit='abc123'),
+            'bad digest': self.run_entry(functional_sha256='0' * 63),
+            'bad date': self.run_entry(date='2026-13-40'),
+            'bad status': self.run_entry(tests={'setup': 'pass', 'version': 'maybe', 'session': 'pass'}),
+        }
+        for label, entry in cases.items():
+            with self.subTest(label=label):
+                self.git('reset', '-q', '--hard', self.candidate)
+                self.record(self.record_data({self.name: {'x86_64': entry, 'aarch64': self.run_entry()}}))
+                run = self.cli('--check-smoke', 'v1.0.0')
+                self.assertEqual(run.returncode, 1, run.stdout)
+                self.assertIn(f'{self.name} x86_64:', run.stderr)
+
+    def test_record_unknown_product_and_schema_1_are_rejected(self):
+        unknown = self.record_data({self.name: {'x86_64': self.run_entry(), 'aarch64': self.run_entry()},
+                                    'ghost-product': {'x86_64': self.run_entry(), 'aarch64': self.run_entry()}})
+        self.record(unknown)
+        run = self.cli('--check-smoke', 'v1.0.0')
+        self.assertEqual(run.returncode, 1)
+        self.assertIn('ghost-product: unknown product', run.stderr)
+        report = self.cli('--report-smoke')
+        self.assertEqual(report.returncode, 0)
+        self.assertIn('ghost-product x86_64: failing (unknown product)', report.stdout)
+        self.git('reset', '-q', '--hard', self.candidate)
+        old = {'version': '1.0.0', 'runs': []}
+        (self.repo / 'release-smoke.json').write_text(json.dumps(old) + '\n')
+        self.git('add', 'release-smoke.json')
+        self.git('commit', '-qm', 'Old schema')
+        run = self.cli('--check-smoke', 'v1.0.0')
+        self.assertEqual(run.returncode, 1)
+        self.assertIn('schema 2', run.stderr)
+        report = self.cli('--report-smoke')
+        self.assertEqual(report.returncode, 0)
+        self.assertIn('schema 2', report.stdout)
+
+    def test_missing_or_malformed_record_note_and_exit_zero(self):
         report = self.cli('--report-smoke')
         self.assertEqual(report.returncode, 0, report.stderr)
         self.assertIn('note: missing required file', report.stdout)
         run = self.cli('--check-smoke', 'v1.0.0')
         self.assertEqual(run.returncode, 1)
         self.assertIn('release-smoke.json', run.stderr)
+        (self.repo / 'release-smoke.json').write_text('{bad json\n')
+        report = self.cli('--report-smoke')
+        self.assertEqual(report.returncode, 0, report.stderr)
+        self.assertIn('note: invalid JSON', report.stdout)
+
+    def test_not_ancestor_commit_is_rejected(self):
+        entry = self.run_entry(commit='0' * 40)
+        self.record(self.record_data({self.name: {'x86_64': entry, 'aarch64': self.run_entry()}}))
+        run = self.cli('--check-smoke', 'v1.0.0')
+        self.assertEqual(run.returncode, 1)
+        self.assertIn('is not an ancestor of HEAD', run.stderr)
+
+    def test_extract_notes_with_fixture_changelog_lists_shared_and_product_entries(self):
+        root = Path(self.tmp.name) / 'monorepo'
+        root.mkdir()
+        shutil.copytree(REPO_ROOT / 'products', root / 'products',
+                        ignore=shutil.ignore_patterns('__pycache__'))
+        (root / 'tools').mkdir()
+        shutil.copy2(REPO_ROOT / 'tools/assemble.py', root / 'tools/assemble.py')
+        shutil.copy2(REPO_ROOT / 'Containerfile.base', root / 'Containerfile.base')
+        product = packager.load_assembler(root).list_products(root)[0]
+        (root / 'CHANGELOG.md').write_text(
+            '# Changelog\n\n## [1.3.0] - 2026-12-29\n\n### Added\n\n'
+            f'- Shared launcher change.\n- **{product}**: Product migration.\n', encoding='utf-8')
+        notes = packager.build_release_notes(root, '1.3.0')
+        self.assertIn('Shared launcher change.', notes)
+        self.assertIn(f'**{product}**: Product migration.', notes)
+        self.assertIn('### Pinned runtime components', notes)
+        for name in packager.load_assembler(root).list_products(root):
+            self.assertIn(f'`{name}`', notes)
+        self.assertIn('Base image:', notes)
+        self.assertEqual(notes.count('- Base image:'), 1)
+
+    def test_extract_notes_lists_products_and_pins_in_the_monorepo(self):
+        notes = packager.build_release_notes(REPO_ROOT, '1.2.0')
+        self.assertIn('### Pinned runtime components', notes)
+        self.assertIn('Base image:', notes)
+        self.assertEqual(notes.count('- Base image:'), 1)
+        for name in packager.product_names(REPO_ROOT):
+            self.assertIn(f'`{name}`', notes)
+        self.assertIn('shell only', notes)
+        self.assertRegex(notes, r'`[A-Z][A-Z0-9_]*_VERSION`')
+        self.assertIn('Harness CLI (`.version`): `1.12.0`', notes)
+
+
+class WorkflowTests(unittest.TestCase):
+    """The family release and monorepo CI workflows."""
+
+    def test_release_workflow_publishes_family_release(self):
+        text = (REPO_ROOT / '.github/workflows/release.yml').read_text(encoding='utf-8')
+        names = packager.load_assembler(REPO_ROOT).list_products(REPO_ROOT)
+        for name in names:
+            self.assertNotIn(name, text)
+        self.assertNotIn('/hull', text)
+        for needle in ('--check-smoke "$tag"', '--product all', '--verify-archives dist',
+                       '--extract-notes "$version"', 'Hull $tag', "subject-path: 'dist/*'",
+                       '--tag "$tag" --output-dir dist', 'sha256sum -c SHA256SUMS'):
+            self.assertIn(needle, text)
+        uses = re.findall(r'(?m)^\s*uses:\s*(\S+)', text)
+        self.assertTrue(uses)
+        for action in uses:
+            if action.startswith('./'):
+                continue
+            self.assertRegex(action, r'^[^@]+@[0-9a-f]{40}$')
+
+    def test_ci_workflow_covers_monorepo_products(self):
+        text = (REPO_ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+        names = packager.load_assembler(REPO_ROOT).list_products(REPO_ROOT)
+        for name in names:
+            self.assertNotIn(name, text)
+        self.assertNotIn('if [ -f tools/render_docs.py ]', text)
+        self.assertNotIn('dist-dry', text)
+        self.assertNotIn('agent/profile.json', text)
+        for needle in ('--report-smoke', '--product all', '--verify-archives',
+                       'LC_ALL=C sort -c -k2,2', 'smoke_candidate_tests.ps1',
+                       'python3 -I tools/render_docs.py --check', 'python3 -I tools/product-tests.py --product all'):
+            self.assertIn(needle, text)
 
 
 if __name__ == '__main__':

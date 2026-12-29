@@ -70,20 +70,19 @@ class ProductPackagingTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def test_hull_core_product_matches_default_packaging(self):
-        default_out = self.base / 'default-out'
+    def test_hull_core_product_packages_from_its_definition(self):
         product_out = self.base / 'product-out'
-        packager.package_release(self.checkout, default_out, source_date_epoch=EPOCH,
-                                 source_repository=REPOSITORY, source_revision=REVISION)
         result = packager.package_release(self.checkout, product_out, product='hull-core',
                                           source_date_epoch=EPOCH, source_repository=REPOSITORY,
                                           source_revision=REVISION)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]['name'], 'hull-core')
-        self.assertEqual(sorted(path.name for path in default_out.iterdir()),
-                         sorted(path.name for path in product_out.iterdir()))
-        for name in sorted(path.name for path in default_out.iterdir()):
-            self.assertEqual((default_out / name).read_bytes(), (product_out / name).read_bytes(), name)
+        version = (self.checkout / 'VERSION').read_text(encoding='utf-8').strip()
+        self.assertEqual(sorted(path.name for path in product_out.iterdir()),
+                         sorted(['SHA256SUMS', f'hull-core-v{version}.tar.gz', f'hull-core-v{version}.zip']))
+        names = archive_names(product_out / f'hull-core-v{version}.tar.gz')
+        self.assertIn(f'hull-core-v{version}/hull-core.sh', names)
+        self.assertIn(f'hull-core-v{version}/help/main.txt', names)
 
     def test_product_all_packages_root_and_fixture_products(self):
         output = self.base / 'all-out'
@@ -120,14 +119,15 @@ class ProductPackagingTests(unittest.TestCase):
         archive_digests = {result['name']: result['functional_sha256'] for result in verified}
         tree_hashes = dict(packager.product_functional_hashes(self.checkout, 'all'))
         self.assertEqual(archive_digests, tree_hashes)
-        self.assertEqual(archive_digests['hull-core'], packager.functional_digest(self.checkout, 'hull-core'))
+        self.assertEqual(archive_digests['hull-core'],
+                         dict(packager.product_functional_hashes(self.checkout, 'all'))['hull-core'])
         run = run_cli('--verify-archives', str(output))
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         for name in names:
             self.assertIn(f'Functional digest: {name} {archive_digests[name]}', run.stdout)
 
     def test_product_mode_options_functional_hash_and_refusals(self):
-        digest = packager.functional_digest(self.checkout, 'hull-core')
+        digest = dict(packager.product_functional_hashes(self.checkout, 'hull-core'))['hull-core']
         run = run_cli('--root', str(self.checkout), '--product', 'hull-core', '--functional-hash')
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(run.stdout.strip(), f'hull-core {digest}')
@@ -178,7 +178,41 @@ class ProductPackagingTests(unittest.TestCase):
         self.assertIn('--product requires --output-dir or --functional-hash', run.stderr)
 
 
-    def test_agent_guide_links_its_product_validation_record(self):
+    def test_monorepo_packaging_rules_and_check_version(self):
+        refused = self.base / 'refused-out'
+        for args in (['--root', str(self.checkout), '--output-dir', str(refused)],
+                     ['--root', str(self.checkout), '--functional-hash']):
+            with self.subTest(args=args):
+                run = run_cli(*args)
+                self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+                self.assertIn('--product', run.stderr)
+                self.assertFalse(refused.exists())
+        version = (self.checkout / 'VERSION').read_text(encoding='utf-8').strip()
+        ok = run_cli('--root', str(self.checkout), '--check-version')
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        self.assertIn(version, ok.stdout)
+        built = self.base / 'rules-tree'
+        packager.load_assembler(self.checkout).build('hull-core', built, root=self.checkout)
+        tree_hash = run_cli('--root', str(built / 'hull-core'), '--functional-hash')
+        self.assertEqual(tree_hash.returncode, 0, tree_hash.stderr)
+        self.assertTrue(tree_hash.stdout.startswith('hull-core '))
+        fragment = self.checkout / 'products/fixture-agent/Containerfile.agent'
+        original = fragment.read_bytes()
+        try:
+            fragment.write_text('FROM example\n', encoding='utf-8')
+            broken = run_cli('--root', str(self.checkout), '--check-version')
+            self.assertEqual(broken.returncode, 1, broken.stdout + broken.stderr)
+            self.assertIn('fixture-agent', broken.stderr)
+        finally:
+            fragment.write_bytes(original)
+
+    def test_repository_only_uses_the_validation_prefix(self):
+        for path in ('docs/validation/README.md', 'docs/validation/archive/hull-amber.md',
+                     'docs/validation/v1.3.md', 'AGENTS.md', 'release-smoke.json'):
+            self.assertTrue(packager.repository_only(path), path)
+        self.assertFalse(packager.repository_only('docs/validation-other.md'))
+
+    def test_agent_guide_links_the_validation_index(self):
         output = self.base / 'cobalt-record-out'
         results = packager.package_release(
             self.checkout, output, product='hull-cobalt', source_date_epoch=EPOCH,
@@ -187,7 +221,7 @@ class ProductPackagingTests(unittest.TestCase):
         version = (self.checkout / 'VERSION').read_text(encoding='utf-8').strip()
         tar_path = output / f'hull-cobalt-v{version}.tar.gz'
         prefix = f'hull-cobalt-v{version}/'
-        source = f'https://github.com/{REPOSITORY}/blob/{REVISION}/docs/validation/hull-cobalt.md'
+        source = f'https://github.com/{REPOSITORY}/blob/{REVISION}/docs/validation/README.md'
         with tarfile.open(tar_path, 'r:gz') as tar:
             names = [member.name for member in tar.getmembers() if member.isreg()]
             contents = {name[len(prefix):]: tar.extractfile(name).read().decode('utf-8')
@@ -195,21 +229,21 @@ class ProductPackagingTests(unittest.TestCase):
         self.assertFalse(any('/docs/validation/' in name for name in names), names)
         for rel in ('README.md', 'docs/antigravity.md', 'docs/security.md', 'docs/macos.md'):
             self.assertIn(source, contents[rel], rel)
-            self.assertNotIn('](validation/hull-cobalt.md', contents[rel], rel)
-        self.assertIn('docs/validation/hull-cobalt.md', contents['docs/setup.md'])
-        self.assertIn('docs/validation/hull-cobalt.md', contents['help/main.txt'])
-        self.assertIn('docs/validation/hull-cobalt.md', contents['docs/antigravity.md'])
+            self.assertNotIn('](validation/README.md', contents[rel], rel)
+        self.assertIn('docs/validation/README.md', contents['docs/setup.md'])
+        self.assertIn('docs/validation/README.md', contents['help/main.txt'])
+        self.assertIn('docs/validation/README.md', contents['docs/antigravity.md'])
 
-    def test_missing_product_validation_record_fails_and_names_referrer_and_destination(self):
+    def test_missing_validation_index_fails_and_names_referrer_and_destination(self):
         checkout = copy_checkout(self.base / 'missing-record-checkout')
-        (checkout / 'docs/validation/hull-cobalt.md').unlink()
+        (checkout / 'docs/validation/README.md').unlink()
         output = self.base / 'missing-record-out'
         with self.assertRaises(packager.PackagingError) as raised:
             packager.package_release(
                 checkout, output, product='hull-cobalt', source_date_epoch=EPOCH,
                 source_repository=REPOSITORY, source_revision=REVISION)
         message = str(raised.exception)
-        self.assertIn('validation/hull-cobalt.md', message)
+        self.assertIn('docs/validation/README.md', message)
         self.assertTrue('README.md' in message or 'docs/antigravity.md' in message, message)
         self.assertEqual(list(output.iterdir()) if output.exists() else [], [])
 

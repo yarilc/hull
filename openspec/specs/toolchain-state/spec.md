@@ -148,45 +148,36 @@ The launch-time conflict error SHALL carry the wrapper prefix and SHALL give, fo
 - **WHEN** `check` runs on a recipe with an unreachable archive URL
 - **THEN** no network request is made, no library or lock is created, no container starts, and only the recipe content is judged
 
-### Requirement: Family reserved-path table
-The shared code SHALL list every family product's configuration directory, shared directories, `cache_dirs`, `scratch_dirs`, and possible `agent_mounts` destinations, including products that declare such paths. A reference test SHALL compare the table with every present sibling and fail on a difference, an unlisted sibling, or a stale adoption-pending entry.
-
-#### Scenario: Wrapper adds a shared directory
-- **WHEN** a sibling wrapper's profile gains a shared directory that the table does not list
-- **THEN** the reference test fails, naming the product and the path
-
-#### Scenario: Wrapper adds a cache or scratch directory
-- **WHEN** a sibling wrapper's profile gains a `cache_dirs` or `scratch_dirs` entry that the table does not list
-- **THEN** the reference test fails, naming the product and the path
-
-#### Scenario: A sibling product's paths are reserved
-- **WHEN** a schema 3 recipe from any wrapper declares a state path overlapping one of a sibling product's configuration, shared, cache, or mount paths
-- **THEN** the recipe check fails naming the product and that path
-
-#### Scenario: Unlisted sibling
-- **WHEN** a Hull sibling with a valid profile is present beside the reference but absent from the table
-- **THEN** the reference test fails naming that sibling and the table
-
-#### Scenario: A product moves off the bundled OpenSpec release
-- **WHEN** a product's manifest no longer pins the release that bundled OpenSpec and its checkout still declares `.config/openspec`
-- **THEN** the reference test fails, naming the product and the path, because no adoption-pending entry covers it
-
-#### Scenario: Sibling products transition off an earlier tag onto four-class storage paths
-- **WHEN** a sibling product pins a tag after the recorded adoption tag and its checkout still declares a path that the table does not list for it
-- **THEN** the reference test fails, naming the product and the path, because no adoption-pending entry covers it
-
-#### Scenario: Adoption-pending entry follows the product's pin
-- **WHEN** an adoption-pending entry names a product, a path kind, a path and a reference tag, and the product's checkout differs from the table only by that path
-- **THEN** the reference test passes while the product's manifest pins that tag
-- **AND** once the manifest pins another tag, the same difference fails the test, naming the product and the path
-
-#### Scenario: Sibling checkout absent
-- **WHEN** the reference test runs without a sibling checkout
-- **THEN** it skips that product with a message and still checks the others
-
 ### Requirement: Removing a toolchain keeps its state
 `--hull-toolchain remove` and an `add` that replaces a toolchain SHALL NOT delete or change its host state directories. Documentation SHALL state where the data lives and how to delete it by hand.
 
 #### Scenario: Remove and re-add
 - **WHEN** an operator removes toolchain `openspec` and later adds it again
 - **THEN** the next session finds the configuration it had before the removal
+
+### Requirement: Family reserved-path table matches the product definitions
+The shared code SHALL list every family product's configuration directory, shared directories, `cache_dirs`, `scratch_dirs` and possible `agent_mounts` destinations. A monorepo test SHALL compare the table with every product definition under `products/`, and fail on a difference, on a product that the table does not list, or on a listed product without a definition.
+
+#### Scenario: Product adds a shared directory
+- **WHEN** a product definition's profile gains a shared directory that the table does not list
+- **THEN** the test fails, naming the product and the path
+
+#### Scenario: Product adds a cache or scratch directory
+- **WHEN** a product definition's profile gains a `cache_dirs` or `scratch_dirs` entry that the table does not list
+- **THEN** the test fails, naming the product and the path
+
+#### Scenario: Another product's paths are reserved
+- **WHEN** a schema 3 recipe declares a state path overlapping one of another product's configuration, shared, cache or mount paths
+- **THEN** the recipe check fails naming the product and that path
+
+#### Scenario: Unlisted product
+- **WHEN** a product definition is added without a table entry
+- **THEN** the test fails, naming the product and the table
+
+#### Scenario: Table entry without a definition
+- **WHEN** the table lists a product that `products/` does not define
+- **THEN** the test fails, naming the product
+
+#### Scenario: Former wrapper checkouts present
+- **WHEN** checkouts of the former wrapper repositories are present beside the monorepo
+- **THEN** the test reads none of them

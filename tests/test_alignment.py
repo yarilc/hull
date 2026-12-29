@@ -18,13 +18,12 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # Alignment checks the checkout itself: its shared files, its wrapper and its image.
-from sandbox_profile import PROFILE as FIXTURE_PROFILE, REAL_PROFILE as PROFILE, REAL_ROOT as ROOT
+from sandbox_profile import PROFILE as FIXTURE_PROFILE, REAL_PROFILE as PROFILE, REAL_ROOT as ROOT, REPOSITORY as REPO_ROOT
 import agent_profile
-import spec_alignment
 
 SHARED_DIRECTORIES = ('.github', 'network', 'setup', 'launcher')
 SHARED_TESTS = (
-    'tests/sandbox_profile.py', 'tests/engine_runtime_cases.py', 'tests/common_runtime_cases.py', 'tests/test_alignment.py', 'tests/spec_alignment.py', 'tests/test_agent_profile.py',
+    'tests/sandbox_profile.py', 'tests/engine_runtime_cases.py', 'tests/common_runtime_cases.py', 'tests/test_alignment.py', 'tests/test_agent_profile.py',
     'tests/test_network_policy.py', 'tests/test_mux.py', 'tests/test_tls_client_hello.py',
     'tests/test_tls_proxy.py', 'tests/test_platform.py', 'tests/test_qualification.py',
     'tests/test_guard.py', 'tests/test_setup.py', 'tests/test_network_feasibility.py',
@@ -38,8 +37,6 @@ SHARED_TESTS = (
     'tests/fixtures/shell-agent/profile.json', 'tests/fixtures/shell-agent/policies/default.json',
     'tests/fixtures/agent/launcher.sh', 'tests/fixtures/shell-agent/launcher.sh', 'tests/fake_podman.py',
     # The fixtures' agent help and its rendered files: a wrapper has no renderer to produce them.
-    # Enumerated literally so tools/propagate.py can read this inventory from a tag
-    # with ast.literal_eval; a comprehension here breaks shared_set on that tag.
     'tests/fixtures/agent/help.txt',
     'tests/fixtures/agent/help/main.txt', 'tests/fixtures/agent/help/toolchain.txt',
     'tests/fixtures/agent/help/mirror.txt', 'tests/fixtures/agent/help/acl.txt',
@@ -57,21 +54,17 @@ SHARED_TESTS = (
     'tests/systemd-sample.x86_64.Containerfile', 'tests/systemd-sample.aarch64.Containerfile',
 )
 FIXTURE_FILES = 'tests/fixtures/'
-MANIFEST_FILE = 'openspec/reference-requirements.json'
-EXCEPTIONS_FILE = 'openspec/reference-exceptions.json'
-REFERENCE_COPY = 'tests/test_reference_copy.py'
-CLASSES_FILE = 'tools/spec-classes.json'
 SKIPPED_PARTS = ('__pycache__', 'bin')
 # The privacy policy must exclude the family guidance file named by the
 # packaging contract. Allow only the reviewed declaration in that checker.
 ALLOWED = frozenset({
     ('.github/scripts/privacy.py',
-     'REPOSITORY_RECORDS = frozenset({"docs/validation.md", "AGENTS.md", "CL'
+     'REPOSITORY_RECORDS = frozenset({"docs/validation' + '.md", "AGENTS.md", "CL'
      'AUDE.md", "release-smoke.json"})'),
 })
 # The family reserved-path table (toolchain-state, design D6) must name every
 # product and its home paths, which are agent identifiers. It is the one shared
-# file the identifier scan skips; FamilyTableAlignment guards its content.
+# file the identifier scan skips; tests/test_products.py guards its content.
 FAMILY_TABLE = 'setup/family-paths.json'
 UNSCANNED = frozenset({FAMILY_TABLE})
 NEUTRAL = ('/opt/hull-egress', '/run/hull-egress', 'hull-egress-guard')
@@ -97,40 +90,20 @@ def shared_files(root):
         yield root / name
 
 
-def local_product_identifiers(root):
-    """Identifiers of local product definitions, except the checkout's own product."""
-    identifiers = set()
+def product_identifiers(root):
+    """Identifiers of every product definition under products/."""
     root = Path(root)
-    own_name = None
-    own_path = root / agent_profile.PROFILE
-    if own_path.is_file():
-        try:
-            own_name = json.loads(own_path.read_text()).get('name')
-        except (OSError, ValueError, AttributeError):
-            own_name = None
+    identifiers = set()
     products = root / 'products'
     if not products.is_dir():
-        return identifiers
+        return []
     for path in sorted(products.glob('*/' + agent_profile.PROFILE)):
-        if path.parent.parent.name == own_name:
-            continue
         try:
             value = json.loads(path.read_text()).get('identifiers', [])
         except (OSError, ValueError, AttributeError):
             continue
         if isinstance(value, list):
             identifiers.update(item for item in value if isinstance(item, str))
-    return identifiers
-
-
-def sibling_identifiers(root):
-    """Identifiers of sibling wrapper checkouts and other local products."""
-    root = Path(root)
-    identifiers = local_product_identifiers(root)
-    for path in sorted(root.parent.glob('*/' + agent_profile.PROFILE)):
-        if path.parent.parent.resolve() != root.resolve():
-            # Only the identifiers: a sibling on another tag may not validate against this checkout's rules.
-            identifiers.update(json.loads(path.read_text())['identifiers'])
     return sorted(identifiers)
 
 
@@ -217,376 +190,11 @@ def carriage_returns(root):
     return found
 
 
-# Map (product, kind, path) to the exact reference tag that allows the difference.
-# Remove the entry when the product adopts a later tag.
-ADOPTION_PENDING = {}
-
-
-def product_on_legacy_pin(checkout, pin):
-    manifest = checkout / 'tests/test_reference_copy.py'
-    if not manifest.is_file():
-        return False
-    match = re.search(r"^REFERENCE_TAG = '([^']+)'$", manifest.read_text(), re.M)
-    return bool(match and match.group(1) == pin)
-
-
-MOUNT_DESTINATION = re.compile(r'\$\{?(?:home|AGENT_HOME)\}?/([^:"\s}]+)')
-
-
-def product_paths(root):
-    """The (kind, home path) pairs a checkout or product definition declares."""
-    native = json.loads((root / agent_profile.PROFILE).read_text())['native']
-    found = {('config', native['config_home'])} | {('shared_dirs', path) for path in native['shared_dirs']}
-    found |= {('cache_dirs', item['path']) for item in native.get('cache_dirs', ())}
-    found |= {('scratch_dirs', path) for path in native.get('scratch_dirs', ())}
-    for name in ('agent/launcher.sh', 'agent/hooks.sh'):
-        path = root / name
-        if not path.is_file():
-            continue
-        for line in path.read_text().splitlines():
-            if 'agent_mount_specs' in line:
-                found |= {('agent_mounts', path) for path in MOUNT_DESTINATION.findall(line)}
-    return found
-
-
-def checkout_spec_problems(root, profile):
-    """Problems of the checkout's spec alignment: a wrapper's manifest comparison or the reference's titles."""
-    root = Path(root)
-    if (root / REFERENCE_COPY).is_file():
-        manifest_path = root / MANIFEST_FILE
-        if not manifest_path.is_file():
-            return [f'{root.name}: {MANIFEST_FILE} is missing']
-        try:
-            manifest = spec_alignment.load_manifest(manifest_path)
-            exceptions = spec_alignment.load_exceptions(root / EXCEPTIONS_FILE)
-            departures = spec_alignment.compare_checkout(root, profile, manifest, exceptions)
-        except spec_alignment.SpecAlignmentError as error:
-            return [f'{root.name}: {error}']
-        problems = []
-        for departure in departures:
-            subject = departure.capability + (f': {departure.requirement}' if departure.requirement else '')
-            problems.append(f'{root.name}: {departure.kind}: {subject}')
-        return problems
-    try:
-        classes = spec_alignment.parse_classes(json.loads((root / CLASSES_FILE).read_text()))
-        specs = spec_alignment.read_specs(root / 'openspec/specs')
-    except (OSError, ValueError, spec_alignment.SpecAlignmentError) as error:
-        return [f'{root.name}: {CLASSES_FILE}: {error}']
-    problems = []
-    for capability in sorted(capability for capability, kind in classes.items() if kind == 'product'):
-        if capability not in specs:
-            problems.append(f'{root.name}: {capability}: no main spec')
-            continue
-        _, duplicates = spec_alignment.normalized_requirements(specs[capability], profile)
-        for title in sorted(set(duplicates)):
-            problems.append(f'{root.name}: {capability}: duplicate requirement title {title!r}')
-    return problems
-
-
-def family_differences(root, own_name, table, pending):
-    """Compare the family table with the checkouts and product definitions present.
-
-    Returns (differences, skipped products, pending entries in use).
-    """
-    root = Path(root)
-    differences, skipped, used = [], [], set()
-    seen = set()
-    for product, listed in sorted(table.items()):
-        sources = []
-        if product == own_name:
-            sources.append(root)
-        else:
-            sibling = root.parent / product
-            if (sibling / agent_profile.PROFILE).is_file():
-                sources.append(sibling)
-            definition = root / 'products' / product
-            if product != own_name and (definition / agent_profile.PROFILE).is_file():
-                sources.append(definition)
-        if not sources:
-            skipped.append(product)
-            continue
-        expected = {('config', listed['config'])} | {
-            (kind, path) for kind in ('shared_dirs', 'cache_dirs', 'scratch_dirs', 'agent_mounts')
-            for path in listed.get(kind, ())
-        }
-        for checkout in sources:
-            declared = product_paths(checkout)
-            for kind, path in sorted(expected ^ declared):
-                entry = (product, kind, path)
-                if entry in pending and product_on_legacy_pin(checkout, pending[entry]):
-                    used.add(entry)
-                    continue
-                where = 'declared by the checkout but missing from' if (kind, path) in declared else \
-                    'listed in but not declared by the checkout, compared with'
-                message = f'{product}: {kind} {path} is {where} {FAMILY_TABLE}'
-                if message not in seen:
-                    seen.add(message)
-                    differences.append(message)
-    # A Hull sibling with a valid profile must be in the table: otherwise a new
-    # wrapper's reserved paths silently escape toolchain conflict detection.
-    profile_paths = list(sorted(root.parent.glob('*/' + agent_profile.PROFILE)))
-    products_dir = root / 'products'
-    if products_dir.is_dir():
-        profile_paths.extend(sorted(products_dir.glob('*/' + agent_profile.PROFILE)))
-    for path in profile_paths:
-        name = path.parents[1].name
-        if name in table or name == own_name:
-            continue
-        try:
-            profile = json.loads(path.read_text())
-            # A checkout beside this one or a local product definition is a
-            # family product only when its profile names the directory.
-            if profile.get('name') != name or not isinstance(profile.get('native', {}).get('config_home'), str):
-                continue
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
-        message = f'{name} has a profile but is missing from {FAMILY_TABLE}'
-        if message not in seen:
-            seen.add(message)
-            differences.append(message)
-    if own_name not in table:
-        differences.append(f'{own_name} is missing from {FAMILY_TABLE}')
-    return differences, skipped, used
-
-
-class FamilyTableAlignment(unittest.TestCase):
-    """toolchain-state, "Family reserved-path table": the table matches every product checkout present."""
-
-    def test_family_table_matches_the_products(self):
-        table = json.loads((ROOT / FAMILY_TABLE).read_text())['products']
-        differences, skipped, used = family_differences(ROOT, PROFILE.name, table, ADOPTION_PENDING)
-        for product in skipped:
-            print(f'{FAMILY_TABLE}: skipped {product}, no checkout beside this one', file=sys.stderr)
-        for entry in sorted(used):
-            print(f'{FAMILY_TABLE}: pending for {entry[0]}: {entry[2]} ({ADOPTION_PENDING[entry]})', file=sys.stderr)
-        self.assertEqual(differences, [])
-        # Only the reference publishes the table, so only there a stale entry fails.
-        if (ROOT / 'tools/propagate.py').is_file():
-            stale = sorted(entry for entry in ADOPTION_PENDING
-                           if entry not in used and entry[0] not in skipped and
-                           product_on_legacy_pin(ROOT.parent / entry[0], ADOPTION_PENDING[entry]))
-            self.assertEqual(stale, [], 'remove these ADOPTION_PENDING entries: the products no longer need them')
-
-    def test_family_differences_are_reported(self):
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory)
-
-            def checkout(name, config, shared=(), mounts=(), cache=(), scratch=()):
-                (base / name / 'agent').mkdir(parents=True, exist_ok=True)
-                native = {'config_home': config, 'shared_dirs': list(shared)}
-                if cache:
-                    native['cache_dirs'] = [{'path': item, 'exec': False} for item in cache]
-                if scratch:
-                    native['scratch_dirs'] = list(scratch)
-                (base / name / agent_profile.PROFILE).write_text(json.dumps({'name': name, 'native': native}))
-                specs = ' '.join(f'"ro:/src:$home/{path}"' for path in mounts)
-                (base / name / 'agent/launcher.sh').write_text(f'agent_mounts() {{\n    agent_mount_specs=({specs})\n}}\n')
-            table = {'one': {'config': '.one', 'shared_dirs': ['.cache/one'], 'cache_dirs': ['.local/share/one-cache'],
-                             'scratch_dirs': ['.local/share/one/log'], 'agent_mounts': ['.npm']},
-                     'two': {'config': '.two', 'shared_dirs': [], 'cache_dirs': [], 'scratch_dirs': [], 'agent_mounts': []},
-                     'three': {'config': '.three', 'shared_dirs': [], 'cache_dirs': [], 'scratch_dirs': [], 'agent_mounts': []}}
-            checkout('one', '.one', ['.cache/one'], ['.npm'], ['.local/share/one-cache'], ['.local/share/one/log'])
-            checkout('two', '.two', ['.local/share/two'])
-            differences, skipped, used = family_differences(base / 'one', 'one', table, {})
-            self.assertEqual(skipped, ['three'])
-            self.assertEqual(differences, [f'two: shared_dirs .local/share/two is declared by the checkout but '
-                                           f'missing from {FAMILY_TABLE}'])
-            self.assertEqual(used, set())
-            pending = {('two', 'shared_dirs', '.local/share/two'): 'hull-ref-1'}
-            (base / 'two/tests').mkdir()
-            (base / 'two/tests/test_reference_copy.py').write_text("REFERENCE_TAG = 'hull-ref-1'\n")
-            self.assertEqual(family_differences(base / 'one', 'one', table, pending)[0::2],
-                             ([], set(pending)))
-            checkout('two', '.two', ['.local/share/two'], cache=['.cache/two'], scratch=['.local/state/two-tmp'])
-            guest_diffs = family_differences(base / 'one', 'one', table, pending)[0]
-            self.assertEqual(guest_diffs, [
-                f'two: cache_dirs .cache/two is declared by the checkout but missing from {FAMILY_TABLE}',
-                f'two: scratch_dirs .local/state/two-tmp is declared by the checkout but missing from {FAMILY_TABLE}',
-            ])
-            checkout('two', '.two', ['.local/share/two'])
-            table['one']['agent_mounts'] = []
-            self.assertIn('one: agent_mounts .npm is declared by the checkout',
-                          family_differences(base / 'one', 'one', table, pending)[0][0])
-            table['one']['agent_mounts'] = ['.npm', '.gitconfig']
-            self.assertIn('one: agent_mounts .gitconfig is listed in but not declared',
-                          family_differences(base / 'one', 'one', table, pending)[0][0])
-            self.assertEqual(family_differences(base / 'one', 'four', table, pending)[0][-1],
-                             f'four is missing from {FAMILY_TABLE}')
-
-    def test_unlisted_sibling_is_reported(self):
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory)
-
-            def checkout(name, config):
-                (base / name / 'agent').mkdir(parents=True, exist_ok=True)
-                (base / name / agent_profile.PROFILE).write_text(json.dumps(
-                    {'name': name, 'native': {'config_home': config, 'shared_dirs': []}}))
-                (base / name / 'agent/launcher.sh').write_text(
-                    'agent_mounts() {\n    agent_mount_specs=()\n}\n')
-
-            checkout('one', '.one')
-            checkout('two', '.two')
-            table = {'one': {'config': '.one', 'shared_dirs': [], 'agent_mounts': []}}
-            differences, _, _ = family_differences(base / 'one', 'one', table, {})
-            self.assertEqual(differences, [f'two has a profile but is missing from {FAMILY_TABLE}'])
-
-    def test_unlisted_product_definition_is_reported(self):
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory)
-            (base / 'agent').mkdir(parents=True)
-            (base / agent_profile.PROFILE).write_text(json.dumps(
-                {'name': 'one', 'native': {'config_home': '.one', 'shared_dirs': []}}))
-            (base / 'agent/launcher.sh').write_text('agent_mount_specs=()\n')
-            for name, config in (('two', '.two'), ('three', '.three')):
-                (base / 'products' / name / 'agent').mkdir(parents=True)
-                (base / 'products' / name / agent_profile.PROFILE).write_text(json.dumps(
-                    {'name': name, 'native': {'config_home': config, 'shared_dirs': []}}))
-            table = {'one': {'config': '.one', 'shared_dirs': []}}
-            differences, _, _ = family_differences(base, 'one', table, {})
-            self.assertIn(f'two has a profile but is missing from {FAMILY_TABLE}', differences)
-            self.assertIn(f'three has a profile but is missing from {FAMILY_TABLE}', differences)
-
-    def test_product_definitions_are_checked_without_sibling_checkouts(self):
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory)
-            (base / 'agent').mkdir(parents=True)
-            (base / agent_profile.PROFILE).write_text(json.dumps(
-                {'name': 'one', 'native': {'config_home': '.one', 'shared_dirs': []}}))
-            (base / 'agent/launcher.sh').write_text('agent_mount_specs=()\n')
-            for name, config, shared in (('one', '.one', []), ('two', '.two', ['.cache/two'])):
-                if name == 'one':
-                    directory_path = base
-                else:
-                    directory_path = base / 'products' / name
-                    (directory_path / 'agent').mkdir(parents=True)
-                (directory_path / agent_profile.PROFILE).write_text(json.dumps(
-                    {'name': name, 'native': {'config_home': config, 'shared_dirs': shared}}))
-                if name != 'one':
-                    (directory_path / 'agent/hooks.sh').write_text('agent_mount_specs=()\n')
-            table = {'one': {'config': '.one', 'shared_dirs': []},
-                     'two': {'config': '.two', 'shared_dirs': []}}
-            differences, skipped, used = family_differences(base, 'one', table, {})
-            self.assertEqual(skipped, [])
-            self.assertEqual(used, set())
-            self.assertEqual(differences, [
-                f'two: shared_dirs .cache/two is declared by the checkout but missing from {FAMILY_TABLE}'])
-            (base / 'products/two/agent/profile.json').write_text(json.dumps(
-                {'name': 'two', 'native': {'config_home': '.two', 'shared_dirs': []}}))
-            self.assertEqual(family_differences(base, 'one', table, {})[0], [])
-            (base / 'products/one/agent').mkdir(parents=True)
-            (base / 'products/one/agent/profile.json').write_text(json.dumps(
-                {'name': 'one', 'native': {'config_home': '.wrong', 'shared_dirs': []}}))
-            self.assertEqual(family_differences(base, 'one', table, {})[0], [])
-
-    def test_local_product_definitions_supply_sibling_identifiers(self):
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory) / 'own'
-            base.mkdir()
-            (base / 'agent').mkdir(parents=True)
-            (base / agent_profile.PROFILE).write_text(json.dumps(
-                {'name': 'own', 'native': {'config_home': '.own', 'shared_dirs': []},
-                 'identifiers': ['ownidentifier']}))
-            (base / 'products/own/agent').mkdir(parents=True)
-            (base / 'products/own/agent/profile.json').write_text(json.dumps(
-                {'name': 'own', 'identifiers': ['ownidentifier']}))
-            (base / 'products/other/agent').mkdir(parents=True)
-            (base / 'products/other/agent/profile.json').write_text(json.dumps(
-                {'name': 'other', 'identifiers': ['otheridentifier']}))
-            self.assertEqual(sibling_identifiers(base), ['otheridentifier'])
-
-    def test_injected_identifier_is_reported_without_sibling_checkouts(self):
-        marker = 'injected' + 'identifier'
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory) / 'own'
-            base.mkdir()
-            for shared in (*SHARED_DIRECTORIES, 'tests'):
-                shutil.copytree(ROOT / shared, base / shared, ignore=shutil.ignore_patterns('__pycache__'))
-            (base / 'agent').mkdir()
-            (base / 'agent/profile.json').write_text(json.dumps(
-                {'name': 'own', 'identifiers': ['ownidentifier']}))
-            (base / 'products/other/agent').mkdir(parents=True)
-            (base / 'products/other/agent/profile.json').write_text(json.dumps(
-                {'name': 'other', 'identifiers': [marker]}))
-            (base / 'network/session.py').write_text(
-                (base / 'network/session.py').read_text() + '\n# ' + marker.title() + ' literal\n')
-            found = violations(base, sibling_identifiers(base))
-            self.assertEqual(len(found), 1, found)
-            self.assertTrue(found[0].startswith('network/session.py:'))
-
-    def test_pending_exception_follows_the_legacy_pin(self):
-        table = {'one': {'config': '.one'}}
-        pending = {
-            ('one', 'shared_dirs', '.local/share/one'): 'hull-ref-1',
-            ('one', 'agent_mounts', '.cache/one'): 'hull-ref-1',
-        }
-        with tempfile.TemporaryDirectory() as directory:
-            checkout = Path(directory) / 'one'
-            (checkout / 'agent').mkdir(parents=True)
-            native = {'config_home': '.one', 'shared_dirs': ['.local/share/one']}
-            (checkout / agent_profile.PROFILE).write_text(json.dumps({'name': 'one', 'native': native}))
-            (checkout / 'agent/launcher.sh').write_text('agent_mount_specs=("ro:/src:$home/.cache/one")\n')
-            manifest = checkout / 'tests/test_reference_copy.py'
-            manifest.parent.mkdir()
-            manifest.write_text("REFERENCE_TAG = 'hull-ref-1'\n")
-            self.assertEqual(family_differences(checkout, 'one', table, pending),
-                             ([], [], set(pending)))
-
-            expected = [
-                f'one: agent_mounts .cache/one is declared by the checkout but missing from {FAMILY_TABLE}',
-                f'one: shared_dirs .local/share/one is declared by the checkout but missing from {FAMILY_TABLE}',
-            ]
-            manifest.write_text("REFERENCE_TAG = 'hull-ref-2'\n")
-            self.assertEqual(family_differences(checkout, 'one', table, pending), (expected, [], set()))
-
-            manifest.unlink()
-            self.assertFalse(product_on_legacy_pin(checkout, 'hull-ref-1'))
-            self.assertEqual(family_differences(checkout, 'one', table, pending), (expected, [], set()))
-
-    def test_opal_paths_conflict_from_another_wrapper(self):
-        # Build the sibling's names from parts: shared files contain no agent identifier.
-        opal = 'hull-' + 'opal'
-        config = '.' + 'rovo' + 'dev'
-        shared = '.config/acli'
-        cache = '.local/share/acli'
-        table = json.loads((ROOT / FAMILY_TABLE).read_text())['products']
-        self.assertEqual(table[opal], {'config': config, 'shared_dirs': [shared], 'cache_dirs': [cache],
-                                       'scratch_dirs': [], 'agent_mounts': []})
-        setup_dir = str(ROOT / 'setup')
-        sys.path.insert(0, setup_dir)
-        try:
-            import toolchains
-        finally:
-            sys.path.remove(setup_dir)
-        reserved = toolchains.family_paths()
-        for path, owner in ((config, 'the configuration directory of ' + opal),
-                            (shared, 'a shared directory of ' + opal),
-                            (cache, 'a guest cache directory of ' + opal),
-                            ('.agents', 'the reserved global skills mount (.agents)')):
-            with self.subTest(path=path):
-                recipe = {'name': 'kit', 'version': '1', 'state': [path + '/child']}
-                conflicts = toolchains.state_conflicts(recipe, reserved=reserved)
-                self.assertIn((path + '/child', path, owner), conflicts)
-                with self.assertRaisesRegex(Exception, re.escape(owner)):
-                    toolchains.refuse_conflicts(recipe, conflicts)
-
-    def test_family_table_is_the_only_unscanned_file(self):
-        self.assertEqual(UNSCANNED, {FAMILY_TABLE})
-        with tempfile.TemporaryDirectory() as directory:
-            copy = Path(directory)
-            (copy / 'setup').mkdir()
-            (copy / FAMILY_TABLE).write_text('{"products": {"agentname": {}}}\n')
-            (copy / 'setup/other.json').write_text('{"products": {"agentname": {}}}\n')
-            for name in SHARED_TESTS:
-                (copy / name).parent.mkdir(parents=True, exist_ok=True)
-                (copy / name).write_text('')
-            self.assertEqual(violations(copy, ['agentname']), ['setup/other.json:1: {"products": {"agentname": {}}}'])
-
-
 class LineEndings(unittest.TestCase):
     """Scripts also run from Windows checkouts, where Git may convert LF to CRLF."""
 
     def test_repository_text_files_have_no_carriage_return(self):
-        self.assertEqual([], carriage_returns(ROOT))
+        self.assertEqual([], carriage_returns(REPO_ROOT))
 
     def test_carriage_return_is_detected(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -600,13 +208,13 @@ class LineEndings(unittest.TestCase):
 
 class SharedComponentAlignment(unittest.TestCase):
     def test_neutral_names_stay_outside_the_wrapper_prefix(self):
-        self.assertEqual(neutral_collisions(ROOT, PROFILE.env_prefix), [])
+        self.assertEqual(neutral_collisions(REPO_ROOT, PROFILE.env_prefix), [])
 
     def test_neutral_collision_is_detected(self):
         with tempfile.TemporaryDirectory() as directory:
             copy = Path(directory)
             for name in (*SHARED_DIRECTORIES, 'tests'):
-                shutil.copytree(ROOT / name, copy / name, ignore=shutil.ignore_patterns('__pycache__'))
+                shutil.copytree(REPO_ROOT / name, copy / name, ignore=shutil.ignore_patterns('__pycache__'))
             target = copy / 'network/control.py'
             prefix = 'HULL' + '_COLLIDING'  # kept apart so this file does not collide itself
             self.assertEqual(neutral_collisions(copy, prefix), [])
@@ -614,7 +222,7 @@ class SharedComponentAlignment(unittest.TestCase):
             self.assertEqual(neutral_collisions(copy, prefix), [prefix + '_CASE'])
 
     def test_shared_tests_do_not_read_the_checkout_profile(self):
-        self.assertEqual(real_profile_readers(ROOT), [])
+        self.assertEqual(real_profile_readers(REPO_ROOT), [])
 
     def test_checkout_imports_the_shared_engine_cases(self):
         self.assertEqual(engine_runtime_case_problems(ROOT), [])
@@ -669,13 +277,37 @@ class SharedComponentAlignment(unittest.TestCase):
             self.assertEqual(real_profile_readers(copy), ['tests/test_session.py'])
 
     def test_shared_components_contain_no_agent_identifiers(self):
-        self.assertEqual(violations(ROOT, PROFILE.identifiers), [])
+        self.assertEqual(violations(REPO_ROOT, PROFILE.identifiers), [])
 
-    def test_shared_components_contain_no_sibling_identifiers(self):
-        identifiers = sibling_identifiers(ROOT)
-        if not identifiers:
-            self.skipTest('no sibling wrapper checkout next to this one')
-        self.assertEqual(violations(ROOT, identifiers), [])
+    def test_shared_components_contain_no_product_identifiers(self):
+        identifiers = product_identifiers(REPO_ROOT)
+        self.assertTrue(identifiers)
+        self.assertEqual(violations(REPO_ROOT, identifiers), [])
+
+    def test_product_definitions_supply_every_identifier(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            for name, marker in (('one', 'oneidentifier'), ('two', 'twoidentifier')):
+                (base / 'products' / name / 'agent').mkdir(parents=True)
+                (base / 'products' / name / 'agent/profile.json').write_text(json.dumps(
+                    {'name': name, 'identifiers': [marker]}))
+            self.assertEqual(product_identifiers(base), ['oneidentifier', 'twoidentifier'])
+
+    def test_injected_identifier_is_reported(self):
+        marker = 'injected' + 'identifier'
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / 'own'
+            base.mkdir()
+            for shared in (*SHARED_DIRECTORIES, 'tests'):
+                shutil.copytree(REPO_ROOT / shared, base / shared, ignore=shutil.ignore_patterns('__pycache__'))
+            (base / 'products/other/agent').mkdir(parents=True)
+            (base / 'products/other/agent/profile.json').write_text(json.dumps(
+                {'name': 'other', 'identifiers': [marker]}))
+            (base / 'network/session.py').write_text(
+                (base / 'network/session.py').read_text() + '\n# ' + marker.title() + ' literal\n')
+            found = violations(base, product_identifiers(base))
+            self.assertEqual(len(found), 1, found)
+            self.assertTrue(found[0].startswith('network/session.py:'))
 
     def test_scan_detects_an_injected_identifier(self):
         for name in ('network/control.py', 'launcher/windows/core.ps1', 'launcher/windows/bootstrap.sh',
@@ -684,7 +316,7 @@ class SharedComponentAlignment(unittest.TestCase):
             with self.subTest(file=name), tempfile.TemporaryDirectory() as directory:
                 copy = Path(directory)
                 for shared in (*SHARED_DIRECTORIES, 'tests'):
-                    shutil.copytree(ROOT / shared, copy / shared, ignore=shutil.ignore_patterns('__pycache__'))
+                    shutil.copytree(REPO_ROOT / shared, copy / shared, ignore=shutil.ignore_patterns('__pycache__'))
                 target = copy / name
                 target.write_text(target.read_text() + '\n# ' + PROFILE.identifiers[0].title() + ' literal\n')
                 found = violations(copy, PROFILE.identifiers)
@@ -692,13 +324,25 @@ class SharedComponentAlignment(unittest.TestCase):
                 self.assertTrue(found[0].startswith(name + ':'))
 
     def test_fixture_identifiers_stay_in_the_fixtures(self):
-        found = [line for line in violations(ROOT, FIXTURE_PROFILE.identifiers)
+        found = [line for line in violations(REPO_ROOT, FIXTURE_PROFILE.identifiers)
                  if not line.startswith(FIXTURE_FILES)]
         self.assertEqual(found, [])
 
     def test_shared_test_inventory_exists(self):
         for name in SHARED_TESTS:
-            self.assertTrue((ROOT / name).is_file(), name)
+            self.assertTrue((REPO_ROOT / name).is_file(), name)
+
+    def test_family_table_is_the_only_unscanned_file(self):
+        self.assertEqual(UNSCANNED, {FAMILY_TABLE})
+        with tempfile.TemporaryDirectory() as directory:
+            copy = Path(directory)
+            (copy / 'setup').mkdir()
+            (copy / FAMILY_TABLE).write_text('{"products": {"agentname": {}}}\n')
+            (copy / 'setup/other.json').write_text('{"products": {"agentname": {}}}\n')
+            for name in SHARED_TESTS:
+                (copy / name).parent.mkdir(parents=True, exist_ok=True)
+                (copy / name).write_text('')
+            self.assertEqual(violations(copy, ['agentname']), ['setup/other.json:1: {"products": {"agentname": {}}}'])
 
 
 # Derived variables that shared code reads itself; the launcher only documents them.
@@ -711,8 +355,8 @@ INTERNAL = ('QUALIFICATION_INPUT', 'ENGINE_IMAGE')
 PROVIDER_ONLY = ('NETWORK_PROFILE', 'NETWORK_POLICY', 'NETWORK_RUNTIME_DIR', 'EGRESS_IMAGE')
 ENTRY_SOURCE = 'source "$wrapper_dir/launcher/core.sh" "$wrapper_dir/agent/launcher.sh" "$@"'
 # The thin PowerShell entry <name>.ps1: the same text in every wrapper.
-POWERSHELL_ENTRY = '''# Thin Windows entry: identical in every wrapper. The shared shim
-# (launcher/windows/core.ps1) does everything with this wrapper's profile;
+POWERSHELL_ENTRY = '''# Thin Windows entry: shared by every product. The shared shim
+# (launcher/windows/core.ps1) does everything with this product's profile;
 # see docs/launcher-contract.md (Windows entry).
 Set-StrictMode -Version 3
 $ErrorActionPreference = 'Stop'
@@ -970,306 +614,6 @@ class LauncherConsistency(unittest.TestCase):
         self.assertEqual(legacy.findall(self.core), [])
         self.assertEqual(legacy.findall(self.image), [])
 
-class SpecAlignmentMechanics(unittest.TestCase):
-    """wrapper-spec-alignment, comparison mechanics on fixture profiles and synthetic specs."""
-
-    CAPABILITY = 'sample-capability'
-    FAMILY = 'sample-family'
-    OWN = 'sample-own'
-
-    def setUp(self):
-        self.profile = FIXTURE_PROFILE
-        self.other_profile = agent_profile.load(ROOT / 'tests/fixtures/shell-agent/profile.json')
-
-    @staticmethod
-    def requirement(title, text='The reference rule.', then='the check passes'):
-        return (f'### Requirement: {title}\n{text}\n\n'
-                f'#### Scenario: Check\n- **WHEN** the check runs\n- **THEN** {then}\n')
-
-    @staticmethod
-    def spec(*blocks):
-        return '# Capability\n\n' + '\n'.join(block.rstrip('\n') + '\n\n' for block in blocks)
-
-    def manifest_of(self, specs, classes=None, tag='hull-ref-2', commit='a' * 40):
-        classes = classes or {capability: 'product' for capability in specs}
-        return spec_alignment.build_manifest(specs, self.profile, classes, tag, commit)
-
-    @staticmethod
-    def exception(capability, requirement, kind, reference, reason='Reviewed departure.'):
-        return {'capability': capability, 'requirement': requirement, 'kind': kind,
-                'reference': reference, 'reason': reason}
-
-    def exceptions(self, *entries):
-        return spec_alignment.parse_exceptions({'schema': 1, 'exceptions': list(entries)})
-
-    def test_requirement_blocks_stop_at_the_next_requirement_or_section(self):
-        text = ('# Capability\n\n### Requirement: First\nFirst text.\n\n#### Scenario: A\n- **WHEN** x\n\n'
-                '### Requirement: Second\nSecond text.\n\n#### Scenario: B\n- **THEN** y\n\n'
-                '## Notes\nOut of scope.\n')
-        requirements = spec_alignment.parse_requirements(text)
-        self.assertEqual([requirement.title for requirement in requirements], ['First', 'Second'])
-        self.assertIn('First text.', requirements[0].block)
-        self.assertNotIn('Second text.', requirements[0].block)
-        self.assertIn('Second text.', requirements[1].block)
-        self.assertNotIn('Out of scope.', requirements[1].block)
-
-    def test_profile_values_become_placeholders_and_generic_prefix_does_too(self):
-        profile = self.profile
-        text = (f'{profile.label_namespace} {profile.env_prefix}_NETWORK {profile.wrapper} '
-                f'{profile.name} {profile.display_name} {profile.name.title()} <P>_CA')
-        self.assertEqual(spec_alignment.normalize(text, profile),
-                         '<LABELS> <PREFIX>_NETWORK <WRAPPER> <NAME> <DISPLAY> <TITLE> <PREFIX>_CA')
-
-    def test_same_rule_under_another_products_names_and_wrapping_has_one_digest(self):
-        agent = self.profile
-        shell = self.other_profile
-        agent_text = (f'### Requirement: Rule for {agent.name}\n'
-                      f'{agent.name} uses {agent.env_prefix}_NETWORK and {agent.display_name}.\n\n'
-                      f'#### Scenario: Start\n'
-                      f'- **WHEN** {agent.env_prefix} launches {agent.wrapper}\n'
-                      f'- **THEN** {agent.name} stays ready.\n')
-        shell_text = (f'### Requirement: Rule for {shell.name}\n'
-                      f'{shell.name} uses {shell.env_prefix}_NETWORK and {shell.display_name}.\n\n'
-                      f'#### Scenario: Start\n'
-                      f'- **WHEN** {shell.env_prefix} launches {shell.wrapper}\n'
-                      f'- **THEN** {shell.name} stays ready.\n')
-        wrapped = agent_text.replace('uses ', 'uses\n  ').replace(' and ', '\n and\n\n')
-        normalized = spec_alignment.normalize(agent_text, agent)
-        self.assertEqual(normalized, spec_alignment.normalize(shell_text, shell))
-        self.assertEqual(normalized, spec_alignment.normalize(wrapped, agent))
-        self.assertEqual(spec_alignment.digest(normalized),
-                         spec_alignment.digest(spec_alignment.normalize(shell_text, shell)))
-
-    def test_product_name_inside_a_longer_word_is_kept(self):
-        display = self.profile.display_name
-        prefix = self.profile.env_prefix
-        self.assertEqual(spec_alignment.normalize(
-            f'Pipeline {display}ware x{display} Pre{display} {display}', self.profile),
-            f'Pipeline {display}ware x{display} Pre{display} <DISPLAY>')
-        self.assertEqual(spec_alignment.normalize(f'x{prefix} {prefix}_NETWORK', self.profile),
-                         f'x{prefix} <PREFIX>_NETWORK')
-
-    def test_digest_is_the_sha256_of_the_normalized_block(self):
-        self.assertEqual(spec_alignment.NORMALIZATION, 1)
-        self.assertEqual(spec_alignment.digest('abc'),
-                         'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
-
-    def test_changed_scenario_changes_the_digest_and_is_reported_different(self):
-        reference = self.spec(self.requirement('Rule'))
-        changed = self.spec(self.requirement('Rule', then='the scenario changed'))
-        manifest = self.manifest_of({self.CAPABILITY: reference})
-        changed_block = spec_alignment.normalize(
-            spec_alignment.parse_requirements(changed)[0].block, self.profile)
-        self.assertNotEqual(manifest['product'][self.CAPABILITY]['Rule'],
-                            spec_alignment.digest(changed_block))
-        self.assertEqual(spec_alignment.compare_specs({self.CAPABILITY: changed}, self.profile, manifest),
-                         [spec_alignment.Departure(self.CAPABILITY, 'Rule', 'different')])
-
-    def test_manifest_builder_and_writer_are_sorted_and_deterministic(self):
-        specs = {
-            'cap-b': self.spec(self.requirement('Zeta')),
-            'cap-a': self.spec(self.requirement('Beta'), self.requirement('Alpha')),
-            self.FAMILY: self.spec(self.requirement('Family rule')),
-        }
-        classes = {'cap-b': 'product', 'cap-a': 'product', self.FAMILY: 'family'}
-        manifest = spec_alignment.build_manifest(specs, self.profile, classes, 'hull-ref-9', 'c' * 40)
-        self.assertEqual(list(manifest), ['schema', 'normalization', 'tag', 'commit', 'family', 'product'])
-        self.assertEqual(manifest['family'], [self.FAMILY])
-        self.assertEqual(list(manifest['product']), ['cap-a', 'cap-b'])
-        self.assertEqual(list(manifest['product']['cap-a']), ['Alpha', 'Beta'])
-        self.assertEqual(manifest['product']['cap-a']['Alpha'],
-                         spec_alignment.digest(spec_alignment.normalize(
-                             self.requirement('Alpha'), self.profile)))
-        text = spec_alignment.manifest_text(manifest)
-        self.assertTrue(text.endswith('\n'))
-        parsed = spec_alignment.parse_manifest(json.loads(text))
-        self.assertEqual(parsed, manifest)
-        self.assertEqual(spec_alignment.manifest_text(parsed), text)
-
-    def test_read_specs_and_compare_checkout_use_the_specs_directory(self):
-        specs = {self.CAPABILITY: self.spec(self.requirement('Rule'))}
-        manifest = self.manifest_of(specs)
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            spec = root / 'openspec/specs' / self.CAPABILITY / 'spec.md'
-            spec.parent.mkdir(parents=True)
-            spec.write_text(specs[self.CAPABILITY])
-            self.assertEqual(spec_alignment.read_specs(root / 'openspec/specs'), specs)
-            self.assertEqual(spec_alignment.compare_checkout(root, self.profile, manifest), [])
-            self.assertEqual(spec_alignment.read_specs(root / 'missing'), {})
-
-    def test_reviewed_variant_is_accepted_with_its_manifest_digest(self):
-        reference = {self.CAPABILITY: self.spec(self.requirement('Rule'))}
-        manifest = self.manifest_of(reference)
-        reference_digest = manifest['product'][self.CAPABILITY]['Rule']
-        wrapper = {self.CAPABILITY: self.spec(self.requirement('Rule', text='Its own text.'))}
-        self.assertEqual(spec_alignment.compare_specs(wrapper, self.profile, manifest),
-                         [spec_alignment.Departure(self.CAPABILITY, 'Rule', 'different')])
-        entries = self.exceptions(self.exception(self.CAPABILITY, 'Rule', 'variant', reference_digest))
-        self.assertEqual(spec_alignment.compare_specs(wrapper, self.profile, manifest, entries), [])
-
-    def test_reference_text_changed_after_review_makes_the_exception_stale(self):
-        reference = {self.CAPABILITY: self.spec(self.requirement('Rule'))}
-        manifest = self.manifest_of(reference)
-        reviewed = manifest['product'][self.CAPABILITY]['Rule']
-        entries = self.exceptions(self.exception(self.CAPABILITY, 'Rule', 'variant', reviewed))
-        wrapper = {self.CAPABILITY: self.spec(self.requirement('Rule', text='Its own text.'))}
-        changed = self.manifest_of({self.CAPABILITY: self.spec(self.requirement('Rule', text='New rule.'))})
-        departures = spec_alignment.compare_specs(wrapper, self.profile, changed, entries)
-        self.assertIn(spec_alignment.Departure(self.CAPABILITY, 'Rule', 'stale-exception'), departures)
-        self.assertIn(spec_alignment.Departure(self.CAPABILITY, 'Rule', 'different'), departures)
-
-    def test_omitted_exception_accepts_absence_and_refuses_a_carried_requirement(self):
-        reference = {self.CAPABILITY: self.spec(
-            self.requirement('Kept'), self.requirement('Omitted'))}
-        manifest = self.manifest_of(reference)
-        digest_of_omitted = manifest['product'][self.CAPABILITY]['Omitted']
-        wrapper = {self.CAPABILITY: self.spec(self.requirement('Kept'))}
-        self.assertEqual(spec_alignment.compare_specs(wrapper, self.profile, manifest),
-                         [spec_alignment.Departure(self.CAPABILITY, 'Omitted', 'missing')])
-        entries = self.exceptions(self.exception(self.CAPABILITY, 'Omitted', 'omitted', digest_of_omitted))
-        self.assertEqual(spec_alignment.compare_specs(wrapper, self.profile, manifest, entries), [])
-        carried = {self.CAPABILITY: self.spec(self.requirement('Kept'), self.requirement('Omitted'))}
-        self.assertIn(spec_alignment.Departure(self.CAPABILITY, 'Omitted', 'omitted-present'),
-                      spec_alignment.compare_specs(carried, self.profile, manifest, entries))
-
-    def test_wrapper_check_reports_missing_different_and_extra_requirements(self):
-        reference = {self.CAPABILITY: self.spec(
-            self.requirement('Kept'), self.requirement('Missing'), self.requirement('Different'))}
-        manifest = self.manifest_of(reference)
-        wrapper = {self.CAPABILITY: self.spec(
-            self.requirement('Kept'), self.requirement('Different', text='Changed wrapper text.'),
-            self.requirement('Extra'))}
-        departures = spec_alignment.compare_specs(wrapper, self.profile, manifest)
-        for departure in (spec_alignment.Departure(self.CAPABILITY, 'Missing', 'missing'),
-                          spec_alignment.Departure(self.CAPABILITY, 'Different', 'different'),
-                          spec_alignment.Departure(self.CAPABILITY, 'Extra', 'extra')):
-            self.assertIn(departure, departures)
-        self.assertEqual(len(departures), 3)
-
-    def test_wrapper_check_reports_missing_product_and_family_capabilities(self):
-        reference = {self.CAPABILITY: self.spec(self.requirement('Rule')),
-                     self.FAMILY: self.spec(self.requirement('Family rule'))}
-        manifest = self.manifest_of(reference, {self.CAPABILITY: 'product', self.FAMILY: 'family'})
-        wrapper = {self.FAMILY: self.spec(self.requirement('Family rule'))}
-        self.assertEqual(spec_alignment.compare_specs(wrapper, self.profile, manifest), [
-            spec_alignment.Departure(self.CAPABILITY, None, 'missing-capability'),
-            spec_alignment.Departure(self.FAMILY, None, 'family-capability'),
-        ])
-
-    def test_wrapper_own_capability_is_not_compared(self):
-        reference = {self.CAPABILITY: self.spec(self.requirement('Rule'))}
-        manifest = self.manifest_of(reference)
-        wrapper = {self.CAPABILITY: reference[self.CAPABILITY],
-                   self.OWN: self.spec(self.requirement('Own rule'))}
-        self.assertEqual(spec_alignment.compare_specs(wrapper, self.profile, manifest), [])
-
-    def test_stale_and_unknown_exceptions_are_reported(self):
-        reference = {self.CAPABILITY: self.spec(self.requirement('Rule'))}
-        manifest = self.manifest_of(reference)
-        entries = self.exceptions(
-            self.exception(self.CAPABILITY, 'Rule', 'variant', '0' * 64),
-            self.exception(self.CAPABILITY, 'Ghost', 'omitted', '0' * 64),
-        )
-        departures = spec_alignment.compare_specs(reference, self.profile, manifest, entries)
-        self.assertIn(spec_alignment.Departure(self.CAPABILITY, 'Rule', 'stale-exception'), departures)
-        self.assertIn(spec_alignment.Departure(self.CAPABILITY, 'Ghost', 'unknown-exception'), departures)
-
-    def test_unneeded_variant_exception_is_reported(self):
-        reference = {self.CAPABILITY: self.spec(self.requirement('Rule'))}
-        manifest = self.manifest_of(reference)
-        entries = self.exceptions(self.exception(
-            self.CAPABILITY, 'Rule', 'variant', manifest['product'][self.CAPABILITY]['Rule']))
-        self.assertEqual(spec_alignment.compare_specs(reference, self.profile, manifest, entries),
-                         [spec_alignment.Departure(self.CAPABILITY, 'Rule', 'unneeded-exception')])
-
-    def test_manifest_of_another_normalization_is_refused_with_both_versions(self):
-        manifest = self.manifest_of({self.CAPABILITY: self.spec(self.requirement('Rule'))})
-        manifest['normalization'] = 2
-        with self.assertRaisesRegex(spec_alignment.SpecAlignmentError, r'2.*1'):
-            spec_alignment.compare_specs({self.CAPABILITY: self.spec(self.requirement('Rule'))},
-                                         self.profile, manifest)
-
-    def test_malformed_exception_file_is_refused_and_names_the_entry(self):
-        with self.assertRaisesRegex(spec_alignment.SpecAlignmentError, r'lacks a non-empty reason'):
-            spec_alignment.parse_exceptions({'schema': 1, 'exceptions': [
-                {'capability': self.CAPABILITY, 'requirement': 'Rule', 'kind': 'variant',
-                 'reference': 'a' * 64, 'reason': '  '}]})
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            self.assertEqual(spec_alignment.load_exceptions(root / 'missing.json'), [])
-            malformed = root / 'reference-exceptions.json'
-            malformed.write_text('{not json')
-            with self.assertRaisesRegex(spec_alignment.SpecAlignmentError, 'reference-exceptions.json'):
-                spec_alignment.load_exceptions(malformed)
-            malformed.write_text(json.dumps({'schema': 1, 'exceptions': [
-                self.exception(self.CAPABILITY, 'Rule', 'variant', 'a' * 64, reason='')]}))
-            with self.assertRaisesRegex(spec_alignment.SpecAlignmentError, r'Rule.*lacks a non-empty reason'):
-                spec_alignment.load_exceptions(malformed)
-
-
-    def test_wrapper_checkout_requires_manifest_and_lists_departures(self):
-        spec = self.spec(self.requirement('Rule'))
-        manifest = self.manifest_of({self.CAPABILITY: spec})
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / REFERENCE_COPY).parent.mkdir()
-            (root / REFERENCE_COPY).write_text('# wrapper reference copy manifest\n')
-            problems = checkout_spec_problems(root, self.profile)
-            self.assertEqual(len(problems), 1, problems)
-            self.assertIn(MANIFEST_FILE + ' is missing', problems[0])
-
-            spec_path = root / 'openspec/specs' / self.CAPABILITY / 'spec.md'
-            spec_path.parent.mkdir(parents=True)
-            spec_path.write_text(spec)
-            (root / MANIFEST_FILE).write_text(spec_alignment.manifest_text(manifest))
-            self.assertEqual(checkout_spec_problems(root, self.profile), [])
-
-            spec_path.write_text(self.spec(self.requirement('Rule', text='Wrapper text.')))
-            problems = checkout_spec_problems(root, self.profile)
-            self.assertEqual(len(problems), 1, problems)
-            for text in ('different', self.CAPABILITY, 'Rule'):
-                self.assertIn(text, problems[0])
-
-            spec_path.write_text(spec)
-            (root / EXCEPTIONS_FILE).write_text('{not json')
-            problems = checkout_spec_problems(root, self.profile)
-            self.assertEqual(len(problems), 1, problems)
-            self.assertIn(EXCEPTIONS_FILE, problems[0])
-
-            (root / EXCEPTIONS_FILE).unlink()
-            manifest['normalization'] = 2
-            (root / MANIFEST_FILE).write_text(spec_alignment.manifest_text(manifest))
-            problems = checkout_spec_problems(root, self.profile)
-            self.assertEqual(len(problems), 1, problems)
-            for text in ('2', '1', 'normalization'):
-                self.assertIn(text, problems[0])
-
-    def test_reference_checkout_requires_unique_titles_in_product_capabilities(self):
-        duplicate = self.spec(self.requirement('Rule'), self.requirement('Rule'))
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / 'tools').mkdir()
-            (root / CLASSES_FILE).write_text(json.dumps({
-                'schema': 1, 'product': [self.CAPABILITY, 'missing-capability'], 'family': [self.FAMILY]}))
-            for capability in (self.CAPABILITY, self.FAMILY):
-                path = root / 'openspec/specs' / capability / 'spec.md'
-                path.parent.mkdir(parents=True)
-                path.write_text(duplicate)
-            problems = checkout_spec_problems(root, self.profile)
-            self.assertTrue(any(self.CAPABILITY in problem and 'duplicate requirement title' in problem
-                                and 'Rule' in problem for problem in problems), problems)
-            self.assertTrue(any('missing-capability' in problem and 'no main spec' in problem
-                                for problem in problems), problems)
-            self.assertFalse([problem for problem in problems if self.FAMILY in problem])
-
-
-class SpecAlignmentCheckout(unittest.TestCase):
-    """The checkout spec check run by test_alignment in the reference and in a wrapper."""
-
-    def test_checkout_specs_are_aligned(self):
-        problems = checkout_spec_problems(ROOT, PROFILE)
-        self.assertEqual(problems, [], '\n'.join(problems))
 
 
 if __name__ == '__main__':

@@ -1,6 +1,6 @@
 # Working practices
 
-Updated: 2026-12-27
+Updated: 2026-12-29
 
 How the user wants work done, beyond the "Family workspace" block of
 `AGENTS.md`.
@@ -121,36 +121,36 @@ How the user wants work done, beyond the "Family workspace" block of
     no longer than it is on `main`. To add a rule to a requirement near the
     limit, add a new requirement instead.
 
-## Releases and adoptions
+## Releases, smoke tests and records
 
-These come in addition to `hull-core` `docs/propagation.md`.
+These come in addition to `docs/release-cycles.md`, `docs/propagation.md` and
+`docs/validation/README.md`.
 
-- **Maintenance updates** (`define-two-cycle-process`, D3): commit the edits
-  with their changelog entries when applicable, commit the validation record,
-  then merge with `--no-ff` using `Merge <subject>`.
-- **Wrapper spec deltas:** start from the wrapper's own requirement text.
-  - Build each MODIFIED block with a three-way merge: the wrapper's text, the
-    old reference text and the new reference text, with the product prefix and
-    name substituted.
-  - Resolve conflicts by applying the reference's sentence edits to the
-    wrapper's wording.
-  - Apply the deltas directly to the wrapper's main specs and name each
-    transcribed change and capability in the adoption record
-    (`define-two-cycle-process`, D4).
-- **Adoption commits, in order:**
-  1. "Adopt hull-ref-N";
-  2. the CI-equivalent packaging dry-run on that commit;
-  3. "Record the hull-ref-N adoption";
-  4. the `--no-ff` merge;
-  5. "Synchronize family parity" on `main`. In this commit, the wrapper's Real
-     enforcement sentence links to the record commit.
-- **Reference archive:** commit it on the release branch after a fast-forward
-  to `main`, then merge with `--no-ff`.
-- **Rendered docs:** a wrapper renders its docs with the renderer of its
-  adopted tag: `render_docs.py --check --target ../<wrapper> --tag <tag>`.
-  `--tag <tag>` only sets the footer's tag string; `render_docs.py` reads
-  `docs/templates/` from `--templates` (the current checkout by default), so
-  checking an older tag requires templates from that tag.
+- **Maintenance updates:** commit the edits with their changelog entries when
+  applicable, state the verification in the commit message, then merge with
+  `--no-ff` using `Merge <subject>`. A planned change keeps its verification in
+  `verification.md` in the change directory.
+- **Product release:** one version `X.Y.Z` for all seven products. The
+  `CHANGELOG.md` in `hull-core` is the family changelog; product-specific
+  entries start with the bold product name, and a shared change has no prefix.
+  Set `VERSION`, move `[Unreleased]` to `[X.Y.Z]`, run the candidate smoke
+  helpers on `x86_64` and `aarch64`, and commit only `release-smoke.json` on
+  top of the candidate commit.
+- **Gate and tag:** push `main` only when the user asks, require a passing
+  `verify` job on the exact candidate commit, then publish the annotated
+  `vX.Y.Z` tag. The release workflow packages, attests and publishes the family
+  release; verify it with `tools/verify-published-release.py`.
+- **Record:** release evidence and update-check admission tables belong in
+  `docs/validation/vX.Y.md`, following `docs/validation/README.md`. A change
+  writes only `verification.md` in its change directory; nothing is committed
+  only to record a CI result.
+- **Host follow-up:** host runs come after the tags, on WSL and the macOS
+  Podman Machine with `tools/release-run.sh vX.Y.Z`, and on Windows PowerShell
+  5.1 with `tools/windows-validate.ps1` against a product tree. List pending
+  runs in the release record, then record each result by host.
+- **Rendered docs:** product documents render from `docs/templates/` with
+  `tools/render_docs.py --check`; edit the template or the product notes, not
+  a rendered copy.
 
 ## Toolchain kits
 

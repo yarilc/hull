@@ -24,7 +24,7 @@ the approved routes; an extension, tool or runtime package install needing one
 fails while the session and its restrictions stay unchanged. Mirror and
 provider sessions read packages only through approved dependency mirrors;
 extensions needing other endpoints install in an unrestricted session.
-`docs/validation/hull-quartz.md` records the checked cases.
+`docs/validation/README.md` records the checked cases.
 
 On Linux, Pi reads `~/.pi` in shared mode. On desktop Podman Machines the
 shared default is `hull-quartz/config` under the verified host sandbox root;

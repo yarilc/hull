@@ -1,11 +1,14 @@
-# End-to-end host smoke test for hull-core on Windows (PowerShell 5.1 and 7).
+# End-to-end host smoke test for a hull-core product tree on Windows (PowerShell 5.1 and 7).
 #
-# Run on a Windows host after `.\hull-core.ps1 --hull-setup` (or `--hull-install`):
-#   .\tests\smoke-windows.ps1 [-Checkout <dir>] [-Command <path>] [-Machine <name>] [-Output <file>]
+# Run on a Windows host in a hull-core product tree (assembled or extracted
+# from a release archive, or a prepared test tree) after `.\hull-core.ps1
+# --hull-setup` (or `--hull-install`):
+#   .\tests\smoke-windows.ps1 [-Checkout <product tree>] [-Command <path>] [-Machine <name>] [-Output <file>]
 #
-# Uses a single Podman Machine lease (launcher/windows/machine.ps1) so all cases
-# share one running WSL Podman machine and release it cleanly on exit. Creates
-# only disposable folders beside the checkout and removes temporary host and
+# The checkout is the product tree, never the monorepo checkout. Uses a single
+# Podman Machine lease (launcher/windows/machine.ps1) so all cases share one
+# running WSL Podman machine and release it cleanly on exit. Creates only
+# disposable folders beside the product tree and removes temporary host and
 # guest data afterwards without modifying operator configuration or existing
 # skills.
 # ASCII only: Windows PowerShell 5.1 reads files without a BOM as ANSI.
@@ -19,10 +22,16 @@ Set-StrictMode -Version 3
 $ErrorActionPreference = 'Stop'
 
 $Checkout = (Resolve-Path -LiteralPath $Checkout).ProviderPath
+$assembler = [IO.Path]::Combine($Checkout, 'tools', 'assemble.py')
+$definitions = [IO.Path]::Combine($Checkout, 'products')
+if ((Test-Path -LiteralPath $assembler) -and (Test-Path -LiteralPath $definitions)) {
+    [Console]::Error.WriteLine('smoke-windows: ' + $Checkout + ' is the monorepo checkout, not a product tree; assemble one with: python3 -I tools/assemble.py build <name> --output <dir>')
+    exit 2
+}
 $versionPath = [IO.Path]::Combine($Checkout, 'VERSION')
 $machineHelper = [IO.Path]::Combine($Checkout, 'launcher', 'windows', 'machine.ps1')
 if (-not [IO.File]::Exists($versionPath) -or -not [IO.File]::Exists($machineHelper)) {
-    [Console]::Error.WriteLine('smoke-windows: ' + $Checkout + ' does not look like a hull-core checkout.')
+    [Console]::Error.WriteLine('smoke-windows: ' + $Checkout + ' does not look like a hull-core product tree; assemble one with: python3 -I tools/assemble.py build <name> --output <dir>')
     exit 2
 }
 

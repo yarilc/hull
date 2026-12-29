@@ -22,7 +22,7 @@ Once a change of the sandbox family is applied, its tasks SHALL be carried out a
 - **THEN** no task runs a command on the machine itself, outside the session, and a check that needs the machine is listed in the follow-up after closure
 
 ### Requirement: Unavailable checks do not block closure
-A check the working session cannot run, or one that fails because of the session's environment, SHALL be recorded in `docs/validation.md` with its reason and SHALL move to the follow-up after closure. It SHALL NOT block the change's closure. A failure caused by the change itself SHALL be fixed in the change.
+A check the working session cannot run, or one that fails because of the session's environment, SHALL be recorded with its reason in the change's `verification.md`, or in a maintenance update's commit message, and SHALL move to the follow-up after closure. It SHALL NOT block the change's closure. A failure caused by the change itself SHALL be fixed in the change.
 
 #### Scenario: No engine in the session
 - **WHEN** the session has no container engine and a task names a runtime mode
@@ -48,7 +48,7 @@ A check on another environment SHALL be allowed only as a spike, while a change 
 - **THEN** the question is listed in the follow-up after closure, and no task waits for its answer
 
 ### Requirement: Follow-up after closure
-Runs on other environments SHALL come after the change closes. `tasks.md` SHALL list them as plain bullets under "Follow-up after closure", never as checkboxes. The validation record SHALL list each one as pending, and later its result, or the release whose host runs covered it. A defect they find SHALL be fixed by a new change; the closed change SHALL NOT be reopened.
+Runs on other environments SHALL come after the change closes. `tasks.md` SHALL list them as plain bullets under "Follow-up after closure", never as checkboxes. The release record of the next release SHALL list each one as pending, and later its result or the host run that covered it. A defect they find SHALL be fixed by a new change; the closed change SHALL NOT be reopened.
 
 #### Scenario: Windows check in the tasks
 - **WHEN** a change needs a Windows PowerShell 5.1 check
@@ -56,45 +56,27 @@ Runs on other environments SHALL come after the change closes. `tasks.md` SHALL 
 
 #### Scenario: Follow-up passes
 - **WHEN** a follow-up run passes on the lab host
-- **THEN** its result is added to the change's or the tag's section of `docs/validation.md`, and its pending entry is resolved
+- **THEN** its result is added to the next release's record in `docs/validation/`, and its pending entry is resolved
 
 #### Scenario: Release covers the host runs
-- **WHEN** a tag's pending follow-up is a runner mode on WSL or on the macOS Podman Machine, and a later release's host runs pass
-- **THEN** the tag's pending entry resolves to that release's section, without a run of its own
+- **WHEN** a change's pending follow-up is a runner mode on WSL or on the macOS Podman Machine, and the release's host runs pass
+- **THEN** the pending entry resolves to those host runs, without a run of its own
 
 #### Scenario: Follow-up finds a defect
 - **WHEN** a follow-up run finds a defect
 - **THEN** a new change fixes it, and the closed change's artifacts are unchanged
 
-### Requirement: Guidelines reach every agent
-Each of the seven repositories (`hull-core`, `hull-amber`, `hull-jade`, `hull-slate`, `hull-quartz`, `hull-cobalt`, `hull-opal`) SHALL state this rule in `AGENTS.md`, in a section named "Change workflow and validation environments", whose text SHALL be the same in all seven. Each SHALL have a `CLAUDE.md` that holds only the import `@AGENTS.md`.
-
-#### Scenario: Claude session in a repository
-- **WHEN** a Claude session works in one of the seven repositories
-- **THEN** it loads that repository's `AGENTS.md` through `CLAUDE.md`
-
-#### Scenario: Guidelines edited
-- **WHEN** a maintainer changes a repository's guidelines
-- **THEN** only `AGENTS.md` changes, and `CLAUDE.md` still holds only `@AGENTS.md`
-
-#### Scenario: No conflicting guideline
-- **WHEN** a maintainer reads `AGENTS.md` in any of the seven repositories
-- **THEN** no line asks for another environment within a change, and the Windows PowerShell 5.1 check, sessions opened on other hosts and operator checks with real accounts are named as follow-up after closure
-
-#### Scenario: Same section in every repository
-- **WHEN** the section's text changes in one repository
-- **THEN** the same change makes the same edit in the other six, and the seven section bodies have one SHA-256
-
 ### Requirement: Verification comes from the selector
-A reference change's verification task SHALL name `python3 -I tools/select-tests.py` and run what it prints, instead of a hand-written list of suites. The change's record SHALL keep the selector's output with the map's digest, one result per command, the unavailable checks with their reason and the follow-up, and SHALL cite another section instead of copying it.
+A change's verification task SHALL name `python3 -I tools/select-tests.py` and run what it prints, instead of a hand-written list of suites. The change's `verification.md`, in its change directory, SHALL keep the selector's output with the map's digest, one result per command, the unavailable checks with their reason and the follow-up. The change SHALL write no prose record under `docs/validation/`.
 
 #### Scenario: Tasks of a reference change
-- **WHEN** a reference change's `tasks.md` is written
+- **WHEN** a change's `tasks.md` is written
 - **THEN** its verification task names the selector, and lists no suite the selector would not print
 
 #### Scenario: Record of a closed change
-- **WHEN** a change's record is written in `docs/validation.md`
-- **THEN** it holds the selector's output and `map sha256`, the result of each printed command, and references to other sections rather than copies of them
+- **WHEN** a change closes
+- **THEN** its `verification.md` holds the selector's output and `map sha256` and the result of each printed command
+- **AND** the change adds nothing under `docs/validation/` except pending follow-up entries in the next release's record
 
 ### Requirement: Independent checks run in parallel on faster models
 An agent that can start subagents SHALL run independent checks of a change in parallel on a faster model. Which model is the agent's own choice, named in its own instructions or memory; the guidelines and this spec name none. Independent checks include separate runner modes, unit runs in different images, and log summaries. The agent SHALL verify a subagent's report before recording it, and the record SHALL name the parallel load of checks that shared an engine.
@@ -125,3 +107,18 @@ The reference's runtime suites SHALL name each run's workspace uniquely, so that
 #### Scenario: Cleanup check beside another run
 - **WHEN** the runtime suite checks that its session left no container, while another run's session container exists on the engine
 - **THEN** the check passes, because it matches only its own workspace's names
+
+### Requirement: Guidelines reach every agent session
+The monorepo's `AGENTS.md` SHALL state this rule in a section named "Change workflow and validation environments", outside the family workspace block. The monorepo SHALL have a `CLAUDE.md` that holds only the import `@AGENTS.md`.
+
+#### Scenario: Claude session in the monorepo
+- **WHEN** a Claude session works in the monorepo
+- **THEN** it loads `AGENTS.md` through `CLAUDE.md`
+
+#### Scenario: Guidelines edited
+- **WHEN** a maintainer changes the guidelines
+- **THEN** only `AGENTS.md` changes, and `CLAUDE.md` still holds only `@AGENTS.md`
+
+#### Scenario: No conflicting guideline
+- **WHEN** a maintainer reads `AGENTS.md`
+- **THEN** no line asks for another environment within a change, and the Windows PowerShell 5.1 checks, sessions opened on other hosts and operator checks with real accounts are named as follow-up after closure

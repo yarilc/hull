@@ -1,6 +1,6 @@
 # Image inputs are pinned. Update them only through the maintenance procedure in
 # docs/claude.md ("Updating pinned image inputs") and record the result in
-# docs/validation/hull-amber.md. CLAUDE_CODE_VERSION must equal agent/policies/default.json `tested.cli`.
+# docs/validation/README.md. CLAUDE_CODE_VERSION must equal agent/policies/default.json `tested.cli`.
 ARG CLAUDE_CODE_VERSION=2.1.352
 
 ENV CLAUDE_CONFIG_DIR=/hull-home/.claude \

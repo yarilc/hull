@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Verify published GitHub Releases of Hull products and toolchain kits.
 
-Usage: python3 -I tools/verify-published-release.py [--owner OWNER] [--kit] [--dest DIR] TAG REPO...
+Usage:
+  python3 -I tools/verify-published-release.py [--repo OWNER/NAME] [--dest DIR] TAG
+  python3 -I tools/verify-published-release.py --kit [--owner OWNER] [--dest DIR] TAG REPO...
 
 Reference-only, for the operator's host after publication (docs/propagation.md).
 For each repository it:
@@ -36,6 +38,7 @@ PACKAGER = REFERENCE / '.github/scripts/package_release.py'
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*')
 TAG = re.compile(r'v[0-9]+\.[0-9]+\.[0-9]+(?:[+-][A-Za-z0-9.-]+)?')
 GITHUB_REMOTE = re.compile(r'(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([^/]+)/[^/]+')
+GITHUB_SLUG_REMOTE = re.compile(r'(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*?)(?:\.git)?/?$')
 GH_TIMEOUT = 600
 
 
@@ -57,6 +60,22 @@ def default_owner(checkout):
     if not match or not NAME.fullmatch(match[1]):
         raise VerifyError(f'cannot read a GitHub owner from the origin remote of {checkout}; use --owner')
     return match[1]
+
+
+def origin_slug(checkout):
+    """Return OWNER/NAME from the checkout's GitHub origin remote."""
+    result = subprocess.run(['git', 'remote', 'get-url', 'origin'], cwd=checkout, capture_output=True, text=True)
+    match = GITHUB_SLUG_REMOTE.fullmatch(result.stdout.strip()) if result.returncode == 0 else None
+    if not match:
+        raise VerifyError(f'cannot read a GitHub repository from the origin remote of {checkout}; use --repo')
+    return match[1]
+
+
+def canonical_slug(github, requested):
+    full_name = github.run('repository', 'api', f'repos/{requested}', '--jq', '.full_name').strip()
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*', full_name):
+        raise VerifyError(f'repository: gh returned an invalid full_name {full_name!r}')
+    return full_name
 
 
 class GitHub:
@@ -130,23 +149,90 @@ def verify_repository(github, packager, owner, repo, tag, kit, directory):
             f'release {release.get("url")}; assets in {directory}')
 
 
+def verify_family_release(github, packager, slug, tag, directory):
+    """Verify one published family release; return the summary line or raise VerifyError."""
+    try:
+        assembler = packager.load_assembler(REFERENCE)
+        names = assembler.list_products(REFERENCE)
+    except (packager.PackagingError, OSError) as error:
+        raise VerifyError(f'products: {error}') from None
+    if not names:
+        raise VerifyError('products: no product definitions found')
+    expected = {'SHA256SUMS'}
+    for name in names:
+        expected.add(f'{name}-{tag}.tar.gz')
+        expected.add(f'{name}-{tag}.zip')
+    release = github.json('release', 'release', 'view', tag, '--repo', slug, '--json', 'url,tagName,assets')
+    actual = {asset.get('name') for asset in release.get('assets') or []}
+    if release.get('tagName') != tag or actual != expected:
+        missing, extra = sorted(expected - actual), sorted(actual - expected)
+        raise VerifyError(f'assets: missing {", ".join(missing) or "none"}; unexpected {", ".join(extra) or "none"}')
+    commit = github.tag_commit(slug, tag)
+    directory.mkdir(parents=True, exist_ok=True)
+    github.run('download', 'release', 'download', tag, '--repo', slug, '--dir', str(directory))
+    downloaded = {path.name for path in directory.iterdir()}
+    if downloaded != expected:
+        raise VerifyError(f'download: got {", ".join(sorted(downloaded))}')
+    try:
+        pairs = packager.read_release_assets(directory)
+    except packager.PackagingError as error:
+        raise VerifyError(f'checksums: {error}') from None
+    expected_stems = {f'{name}-{tag}' for name in names}
+    stems = {pair[0] for pair in pairs}
+    if stems != expected_stems or len(pairs) != len(names):
+        missing = sorted(expected_stems - stems)
+        extra = sorted(stems - expected_stems)
+        raise VerifyError(f'checksums: missing {", ".join(missing) or "none"}; '
+                          f'unexpected {", ".join(extra) or "none"}')
+    workflow = f'{slug}/.github/workflows/release.yml'
+    for stem, tarball, zipball in pairs:
+        for archive in (tarball, zipball):
+            github.run(f'attestation of {archive.name}', 'attestation', 'verify', str(archive),
+                       '--repo', slug, '--signer-workflow', workflow)
+    try:
+        results = packager.verify_archives(directory)
+    except packager.PackagingError as error:
+        raise VerifyError(f'self-check: {error}') from None
+    if len(results) != len(names):
+        raise VerifyError(f'self-check: expected {len(names)} archive pairs, found {len(results)}')
+    return (f'{slug} {tag}: OK ({len(results)} products, self-check passed); tag commit {commit}; '
+            f'release {release.get("url")}; assets in {directory}')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Verify published GitHub Releases of Hull products and kits.')
-    parser.add_argument('--owner', help="GitHub owner (default: the owner of this checkout's origin remote)")
-    parser.add_argument('--kit', action='store_true', help='the repositories are toolchain kits: run nothing')
+    parser.add_argument('--repo', help='repository OWNER/NAME for a family release (default: origin)')
+    parser.add_argument('--owner', help="GitHub owner for a kit release (default: origin's owner)")
+    parser.add_argument('--kit', action='store_true', help='kit release mode: run nothing from the archives')
     parser.add_argument('--dest', help='new directory for the downloads (default: ./release-verify-<tag>-<time>)')
     parser.add_argument('tag', help='release tag, vX.Y.Z')
-    parser.add_argument('repos', nargs='+', metavar='REPO', help='repository names, for example hull-amber')
+    parser.add_argument('repos', nargs='*', metavar='REPO', help='kit repository names in --kit mode')
     args = parser.parse_args(argv)
     try:
         if not TAG.fullmatch(args.tag):
             raise VerifyError(f'invalid tag {args.tag!r}; expected vX.Y.Z')
+        if args.kit:
+            if args.repo:
+                raise VerifyError('--repo cannot be combined with --kit')
+            if not args.repos:
+                raise VerifyError('--kit requires at least one repository name')
+        else:
+            if args.repos:
+                raise VerifyError('family mode takes no repository names; use --kit for individual repositories')
+            if args.owner:
+                raise VerifyError('--owner is only for --kit; use --repo for a family release')
         for repo in args.repos:
             if not NAME.fullmatch(repo):
                 raise VerifyError(f'invalid repository name {repo!r}')
-        owner = args.owner or default_owner(REFERENCE)
-        if not NAME.fullmatch(owner):
-            raise VerifyError(f'invalid owner {owner!r}')
+        if args.repo and not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*', args.repo):
+            raise VerifyError(f'invalid repository {args.repo!r}; expected OWNER/NAME')
+        requested = args.repo if not args.kit else None
+        if args.kit:
+            owner = args.owner or default_owner(REFERENCE)
+            if not NAME.fullmatch(owner):
+                raise VerifyError(f'invalid owner {owner!r}')
+        else:
+            requested = requested or origin_slug(REFERENCE)
         program = shutil.which('gh')
         if not program:
             raise VerifyError('gh is required to download releases and verify attestations; install it and log in')
@@ -157,10 +243,20 @@ def main(argv=None):
         return 2
     github = GitHub(program)
     packager = load_packager()
+    if not args.kit:
+        try:
+            slug = canonical_slug(github, requested)
+            print(f'Resolved repository: {slug}', flush=True)
+            print(verify_family_release(github, packager, slug, args.tag, dest), flush=True)
+            return 0
+        except VerifyError as error:
+            print(f'{requested} {args.tag}: FAILED {error}', flush=True)
+            print(f'FAILED: {requested}', file=sys.stderr)
+            return 1
     failed = []
     for repo in args.repos:
         try:
-            print(verify_repository(github, packager, owner, repo, args.tag, args.kit, dest / repo), flush=True)
+            print(verify_repository(github, packager, owner, repo, args.tag, True, dest / repo), flush=True)
         except VerifyError as error:
             failed.append(repo)
             print(f'{owner}/{repo} {args.tag}: FAILED {error}', flush=True)

@@ -1,4 +1,5 @@
 """Reference-only static checks for the seven product definitions (design D10)."""
+import ast
 import importlib.util
 import json
 import os
@@ -31,6 +32,7 @@ REFERENCE_PRODUCTS = ('hull-amber', 'hull-cobalt', 'hull-core', 'hull-jade', 'hu
                       'hull-quartz', 'hull-slate')
 FAMILY_FILES = ('LICENSE', 'VERSION', 'CHANGELOG.md', 'docs/network-contract.md',
                 'setup/family-paths.json')
+FAMILY_TABLE = 'setup/family-paths.json'
 README_LIMIT = 160
 LINK = re.compile(r'\[[^\]]+\]\(([^)]+)\)')
 MOUNT = re.compile(r'\$\{?(?:home|AGENT_HOME)\}?/([^:"\s}]+)')
@@ -72,27 +74,108 @@ def copy_checkout(source, target):
     source, target = Path(source), Path(target)
     target.mkdir(parents=True)
     ignore = shutil.ignore_patterns('__pycache__', 'bin')
-    for name in ('launcher', 'network', 'setup', 'products'):
+    for name in ('launcher', 'network', 'setup', 'products', 'entry'):
         shutil.copytree(source / name, target / name, ignore=ignore)
     shutil.copytree(source / 'docs/templates', target / 'docs/templates', ignore=ignore)
     (target / 'docs').mkdir(parents=True, exist_ok=True)
     if (source / 'docs/validation').is_dir():
         shutil.copytree(source / 'docs/validation', target / 'docs/validation', ignore=ignore)
-    if (source / 'docs/validation.md').is_file():
-        shutil.copy2(source / 'docs/validation.md', target / 'docs/validation.md')
-    (target / 'agent').mkdir(parents=True, exist_ok=True)
     (target / 'tools').mkdir(parents=True, exist_ok=True)
-    for rel in ('hull-core.sh', 'hull-core.ps1', 'LICENSE', 'VERSION', 'CHANGELOG.md',
-                'Containerfile.base', 'docs/network-contract.md', 'agent/profile.json',
-                'agent/readme-notes.md', 'agent/setup-notes.md', 'agent/help.txt',
-                'agent/policies/default.json', 'agent/launcher.sh',
-                'tools/assemble.py', 'tools/render_docs.py'):
+    for rel in ('LICENSE', 'VERSION', 'CHANGELOG.md', 'Containerfile.base',
+                'docs/network-contract.md', 'tools/assemble.py', 'tools/render_docs.py'):
         src = source / rel
         if src.is_file():
             place = target / rel
             place.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, place)
     return target
+
+
+def product_runtime_class_problems(root):
+    problems = []
+    directory = Path(root) / 'tests/products'
+    if not directory.is_dir():
+        return problems
+    for path in sorted(directory.rglob('*.py')):
+        rel = path.relative_to(root).as_posix()
+        try:
+            tree = ast.parse(path.read_text(encoding='utf-8'))
+        except (OSError, SyntaxError) as error:
+            problems.append(f'{rel}: cannot read: {error}')
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef) and node.name in ('SessionEngineTests', 'CommonRuntimeTests'):
+                problems.append(f'{rel}: defines its own {node.name}; import the shared class')
+    return problems
+
+
+def parity_kits(root=ROOT):
+    spec = importlib.util.spec_from_file_location('products_parity', Path(root) / 'tools/parity.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.KITS
+
+
+def kit_template_urls(root=ROOT):
+    template = (Path(root) / 'docs/templates/toolchains.md.tmpl').read_text(encoding='utf-8')
+    urls = {}
+    for kit in parity_kits(root):
+        match = re.search(rf'^\| \[`{re.escape(kit)}`\]\((https://[^)\s]+)\)', template, re.M)
+        if not match:
+            raise ValueError(f'toolchains template has no link to kit {kit}')
+        urls[kit] = match.group(1)
+    return urls
+
+
+def landing_page_problems(root=ROOT, text=None):
+    root = Path(root)
+    readme = (root / 'README.md').read_text(encoding='utf-8') if text is None else text
+    lines = readme.splitlines()
+    problems = []
+    for name in load_assembler(root).list_products(root):
+        profile = profile_of(root, name)
+        row = next((line for line in lines if line.startswith(f'| `{name}` |')), None)
+        if row is None:
+            problems.append(f'README.md: missing product row for {name}')
+            continue
+        if f'| {profile.display_name} |' not in row:
+            problems.append(f'README.md: {name} row does not name display name {profile.display_name}')
+        if profile.harness and f'| {profile.harness["name"]} |' not in row:
+            problems.append(f'README.md: {name} row does not name harness {profile.harness["name"]}')
+        if f'`{name}-vX.Y.Z.tar.gz`' not in row or f'`{name}-vX.Y.Z.zip`' not in row:
+            problems.append(f'README.md: {name} row does not name both archives')
+    urls = kit_template_urls(root)
+    for kit in parity_kits(root):
+        if f'[{kit}]({urls[kit]})' not in readme:
+            problems.append(f'README.md: missing link to kit {kit}')
+    return problems
+
+
+def shared_launcher_problems(root, trees):
+    root = Path(root)
+    problems = []
+    for directory in ('launcher/windows', 'launcher/macos'):
+        expected = {rel: data for rel, (_, data) in read_tree(root / directory).items()}
+        prefix = directory + '/'
+        for name in sorted(trees):
+            actual = {rel[len(prefix):]: data for rel, (_, data) in trees[name].items()
+                      if rel.startswith(prefix)}
+            for rel in sorted(set(expected) | set(actual)):
+                path = prefix + rel
+                if rel not in actual:
+                    problems.append(f'{name}: missing {path}')
+                elif rel not in expected:
+                    problems.append(f'{name}: unexpected {path}')
+                elif actual[rel] != expected[rel]:
+                    problems.append(f'{name}: {path} differs from the monorepo shared file')
+    for name in sorted(trees):
+        for target, entry in ((f'{name}.sh', 'entry/hull.sh'), (f'{name}.ps1', 'entry/hull.ps1')):
+            expected = (root / entry).read_bytes()
+            if target not in trees[name]:
+                problems.append(f'{name}: missing {target}')
+            elif trees[name][target][1] != expected:
+                problems.append(f'{name}: {target} differs from {entry}')
+    return problems
 
 
 def profile_of(root, name):
@@ -307,11 +390,14 @@ def help_problems(root, name, tree):
 
 def family_table_problems(root, trees):
     problems = []
-    table = json.loads((Path(root) / 'setup/family-paths.json').read_text(encoding='utf-8')).get('products', {})
-    names = sorted(tree_name for tree_name in trees)
-    if sorted(table) != names:
-        problems.append('setup/family-paths.json: family table: lists ' + ', '.join(sorted(table))
-                        + ' instead of ' + ', '.join(names))
+    table = json.loads((Path(root) / FAMILY_TABLE).read_text(encoding='utf-8')).get('products', {})
+    names = sorted(trees)
+    for name in names:
+        if name not in table:
+            problems.append(f'{name}: family table: products/ defines it but {FAMILY_TABLE} does not list it')
+    for name in sorted(table):
+        if name not in trees:
+            problems.append(f'{name}: family table: {FAMILY_TABLE} lists a product that products/ does not define')
     for name in names:
         if name not in table:
             continue
@@ -331,7 +417,7 @@ def family_table_problems(root, trees):
         for key, value in expected.items():
             listed = table[name].get(key)
             if listed != value:
-                problems.append(f'{name}: family table: {key} is {listed!r}, profile declares {value!r}')
+                problems.append(f'{name}: family table: {key} is {listed!r}, definition declares {value!r}')
     return problems
 
 
@@ -352,7 +438,7 @@ def recipe_problems(root, name, tree):
         problems.append(f'{name}: composed recipe: {violation}')
     for violation in workdir_violations(recipe):
         problems.append(f'{name}: composed recipe: {violation}')
-    reference = json.loads((Path(root) / 'agent/profile.json').read_text(encoding='utf-8'))['name']
+    reference = load_assembler(root).REFERENCE_PRODUCT
     if name != reference:
         for number, line in enumerate(fragment.splitlines(), 1):
             if line.lstrip().startswith('#'):
@@ -397,7 +483,8 @@ def definition_problems(root, name, tree):
 class ProductRecipeTests(unittest.TestCase):
     def setUp(self):
         self.base = (ROOT / 'Containerfile.base').read_text()
-        self.recipe = (ROOT / 'Containerfile').read_text()
+        assembler = load_assembler(ROOT)
+        self.recipe = assembler.product_tree(assembler.REFERENCE_PRODUCT, ROOT)['Containerfile'][1].decode('utf-8')
 
     def test_base_holds_the_only_from_and_fragments_obey_their_rules(self):
         self.assertEqual(violations(self.base), [])
@@ -501,6 +588,99 @@ class StaticProductTests(unittest.TestCase):
     def test_family_table_matches_every_product(self):
         self.assertEqual(family_table_problems(ROOT, self.trees), [])
 
+    def test_family_table_mutations_name_product_and_path(self):
+        cases = {
+            'shared_dirs': ('.cache/hull-amber-extra',
+                            lambda native: native['shared_dirs'].append('.cache/hull-amber-extra')),
+            'cache_dirs': ('.local/share/hull-amber-cache',
+                           lambda native: native.setdefault('cache_dirs', []).append(
+                               {'path': '.local/share/hull-amber-cache', 'exec': False})),
+            'scratch_dirs': ('.local/state/hull-amber-scratch',
+                             lambda native: native.setdefault('scratch_dirs', []).append(
+                                 '.local/state/hull-amber-scratch')),
+        }
+        for key, (path, mutate) in cases.items():
+            with self.subTest(key=key):
+                copy = copy_checkout(ROOT, self.base / ('family-' + key))
+                profile_path = copy / 'products/hull-amber/agent/profile.json'
+                data = json.loads(profile_path.read_text(encoding='utf-8'))
+                mutate(data['native'])
+                profile_path.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+                problems = family_table_problems(copy, self.trees)
+                self.assertTrue(any('hull-amber' in item and path in item for item in problems), problems)
+
+    def test_family_table_reports_unlisted_and_missing_definitions(self):
+        copy = copy_checkout(ROOT, self.base / 'family-ghost')
+        shutil.copytree(copy / 'products/hull-amber', copy / 'products/hull-ghost')
+        profile_path = copy / 'products/hull-ghost/agent/profile.json'
+        data = json.loads(profile_path.read_text(encoding='utf-8'))
+        data['name'] = 'hull-ghost'
+        profile_path.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+        names = load_assembler(copy).list_products(copy)
+        trees = dict(self.trees)
+        trees['hull-ghost'] = self.trees['hull-amber']
+        problems = family_table_problems(copy, {name: trees[name] for name in names})
+        self.assertTrue(any('hull-ghost' in item and FAMILY_TABLE in item and 'does not list' in item
+                            for item in problems), problems)
+
+        table_path = copy / FAMILY_TABLE
+        table = json.loads(table_path.read_text(encoding='utf-8'))
+        table['products']['hull-ghost'] = table['products']['hull-amber']
+        table_path.write_text(json.dumps(table, indent=2) + '\n', encoding='utf-8')
+        problems = family_table_problems(copy, self.trees)
+        self.assertTrue(any('hull-ghost' in item and 'does not define' in item for item in problems), problems)
+
+    def test_family_table_ignores_former_wrapper_checkouts(self):
+        workspace = self.base / 'family-wrappers'
+        copy = copy_checkout(ROOT, workspace / 'hull-core')
+        wrapper = workspace / 'hull-amber' / 'agent'
+        wrapper.mkdir(parents=True)
+        (wrapper / 'profile.json').write_text(json.dumps(
+            {'name': 'hull-amber', 'native': {'config_home': '.wrong', 'shared_dirs': ['.wrong']}}))
+        self.assertEqual(family_table_problems(copy, self.trees), [])
+
+    def test_product_runtime_files_do_not_define_shared_classes(self):
+        self.assertEqual(product_runtime_class_problems(ROOT), [])
+        with tempfile.TemporaryDirectory(prefix='hull-product-runtime-', dir=test_setting('TEST_TMPDIR')) as temp:
+            copy = Path(temp)
+            target = copy / 'tests/products/hull-amber/test_runtime_agent.py'
+            target.parent.mkdir(parents=True)
+            target.write_text('import unittest\n\nclass SessionEngineTests(unittest.TestCase):\n    pass\n')
+            self.assertEqual(product_runtime_class_problems(copy),
+                             ['tests/products/hull-amber/test_runtime_agent.py: defines its own '
+                              'SessionEngineTests; import the shared class'])
+
+    def test_landing_page_lists_products_and_kits(self):
+        self.assertEqual(landing_page_problems(ROOT), [])
+        text = (ROOT / 'README.md').read_text(encoding='utf-8')
+        missing = next(line for line in text.splitlines() if line.startswith('| `hull-quartz` |'))
+        problems = landing_page_problems(ROOT, text.replace(missing + '\n', '', 1))
+        self.assertTrue(any('hull-quartz' in item for item in problems), problems)
+        kit = 'go-toolchain'
+        kit_line = next(line for line in text.splitlines() if line.startswith(f'- [{kit}]('))
+        problems = landing_page_problems(ROOT, text.replace(kit_line + '\n', '', 1))
+        self.assertTrue(any(f'missing link to kit {kit}' in item for item in problems), problems)
+
+    def test_monorepo_reference_tree_is_built_and_removed(self):
+        checkout = copy_checkout(ROOT, self.base / 'reference-checkout')
+        shutil.copytree(ROOT / 'tests', checkout / 'tests',
+                        ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+        tmp = self.base / 'reference-tmp'
+        tmp.mkdir(mode=0o700)
+        env = os.environ | {'HULL_TEST_TMPDIR': str(tmp), 'PYTHONDONTWRITEBYTECODE': '1'}
+        code = ("import sys; sys.path.insert(0, 'tests'); import sandbox_profile; "
+                "print(sandbox_profile.REAL_PROFILE.name); print(sandbox_profile.REAL_ROOT); "
+                "print((sandbox_profile.REAL_ROOT / 'tests/test_wrapper.py').is_file()); "
+                "print((sandbox_profile.REAL_ROOT / 'tests/products').exists())")
+        result = subprocess.run([sys.executable, '-B', '-c', code], cwd=checkout, env=env,
+                                capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[0], 'hull-core')
+        self.assertTrue(Path(lines[1]).is_relative_to(tmp.resolve()))
+        self.assertEqual(lines[2:], ['True', 'False'])
+        self.assertFalse(Path(lines[1]).exists())
+
 
 class RealProductIsolationTests(unittest.TestCase):
     @classmethod
@@ -519,7 +699,7 @@ class RealProductIsolationTests(unittest.TestCase):
     def test_seven_real_trees_stay_isolated(self):
         definitions = {name: set(definition_files(ROOT, name)) for name in self.names}
         profiles = {name: profile_of(ROOT, name) for name in self.names}
-        reference = json.loads((ROOT / 'agent/profile.json').read_text(encoding='utf-8'))['name']
+        reference = self.assembler.REFERENCE_PRODUCT
         agent_products = [name for name in self.names if name != reference]
         for own in self.names:
             tree = self.trees[own]
@@ -543,6 +723,21 @@ class RealProductIsolationTests(unittest.TestCase):
                         for value in values:
                             self.assertNotIn(value.lower(), lowered,
                                              f'{own}/{rel} names {other} as {value}')
+
+    def test_shared_launchers_and_entries_match_the_monorepo(self):
+        self.assertEqual(shared_launcher_problems(ROOT, self.trees), [])
+        mutated = {name: dict(files) for name, files in self.trees.items()}
+        name, shim = 'hull-amber', 'launcher/windows/core.ps1'
+        mode, data = mutated[name][shim]
+        mutated[name][shim] = (mode, data[:-1] + bytes([data[-1] ^ 1]))
+        problems = shared_launcher_problems(ROOT, mutated)
+        self.assertIn(f'{name}: {shim} differs from the monorepo shared file', problems)
+        mutated = {name: dict(files) for name, files in self.trees.items()}
+        entry = f'{name}.sh'
+        mode, data = mutated[name][entry]
+        mutated[name][entry] = (mode, data + b'\n')
+        problems = shared_launcher_problems(ROOT, mutated)
+        self.assertIn(f'{name}: {entry} differs from entry/hull.sh', problems)
 
     def test_changing_one_real_definition_leaves_the_others_unchanged(self):
         before = self.base / 'before'
@@ -646,6 +841,85 @@ class ProductMutationTests(unittest.TestCase):
         tree = assembler.product_tree('hull-quartz', self.checkout)
         problems = readme_length_problems('hull-quartz', tree)
         self.assert_named(problems, 'hull-quartz', 'README length')
+
+
+
+
+class FamilyReservedPathsTests(unittest.TestCase):
+    """A schema 3 recipe cannot declare state that overlaps another product's paths."""
+
+    def test_another_products_paths_are_reserved(self):
+        product = 'hull-' + 'opal'
+        config = '.' + 'rovo' + 'dev'
+        shared = '.config/acli'
+        cache = '.local/share/acli'
+        table = json.loads((ROOT / FAMILY_TABLE).read_text(encoding='utf-8'))['products']
+        self.assertEqual(table[product], {'config': config, 'shared_dirs': [shared], 'cache_dirs': [cache],
+                                          'scratch_dirs': [], 'agent_mounts': []})
+        setup_dir = str(ROOT / 'setup')
+        sys.path.insert(0, setup_dir)
+        try:
+            import toolchains
+        finally:
+            sys.path.remove(setup_dir)
+        reserved = toolchains.family_paths()
+        for path, owner in ((config, 'the configuration directory of ' + product),
+                            (shared, 'a shared directory of ' + product),
+                            (cache, 'a guest cache directory of ' + product),
+                            ('.agents', 'the reserved global skills mount (.agents)')):
+            with self.subTest(path=path):
+                recipe = {'name': 'kit', 'version': '1', 'state': [path + '/child']}
+                conflicts = toolchains.state_conflicts(recipe, reserved=reserved)
+                self.assertIn((path + '/child', path, owner), conflicts)
+                with self.assertRaisesRegex(Exception, re.escape(owner)):
+                    toolchains.refuse_conflicts(recipe, conflicts)
+
+
+AGENT_CAPABILITY_PREFIX = 'agent-'
+
+
+def agent_capability_problems(product_names, reference_name, capability_names):
+    """Products other than the reference need their agent-* capability, and vice versa."""
+    products = set(product_names)
+    capabilities = set(capability_names)
+    problems = []
+    for product in sorted(products - {reference_name}):
+        capability = AGENT_CAPABILITY_PREFIX + product
+        if capability not in capabilities:
+            problems.append(f'product {product} has no {capability} capability')
+    for capability in sorted(name for name in capabilities if name.startswith(AGENT_CAPABILITY_PREFIX)):
+        product = capability[len(AGENT_CAPABILITY_PREFIX):]
+        if product not in products:
+            problems.append(f'capability {capability} names no product {product} in products/')
+    return problems
+
+
+class AgentCapabilities(unittest.TestCase):
+    """wrapper-spec-alignment, "Agent capabilities stay in the monorepo"."""
+
+    def capabilities(self):
+        self.specs = ROOT / 'openspec/specs'
+        return {path.parent.name for path in self.specs.glob('*/spec.md')}
+
+    def products(self):
+        return set(load_assembler(ROOT).list_products(ROOT))
+
+    def test_real_agent_capabilities_match_products(self):
+        reference = load_assembler(ROOT).REFERENCE_PRODUCT
+        self.assertEqual(agent_capability_problems(self.products(), reference, self.capabilities()), [])
+
+    def test_product_without_its_capability_is_named(self):
+        problems = agent_capability_problems({'hull-core', 'example'}, 'hull-core', {'agent-hull-core'})
+        self.assertTrue(any('example' in problem and 'agent-example' in problem for problem in problems),
+                        problems)
+
+    def test_capability_without_its_product_is_named(self):
+        problems = agent_capability_problems({'hull-core'}, 'hull-core', {'agent-example'})
+        self.assertTrue(any('agent-example' in problem for problem in problems), problems)
+
+    def test_matching_product_and_capability_pass(self):
+        self.assertEqual(
+            agent_capability_problems({'hull-core', 'example'}, 'hull-core', {'agent-example'}), [])
 
 
 if __name__ == '__main__':

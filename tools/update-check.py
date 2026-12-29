@@ -8,10 +8,10 @@ Usage:
 Scope: repeat --group products|kits, --repo NAME and --input ID as needed.
 Values within one option are alternatives; different options are combined.
 
-Reference-only: this tool lives in hull-core and is never copied. It reads
-the checkouts beside this one (the workspace, or DIR) and never writes to
-them. tools/update-inputs.json declares every pinned upstream input of the
-family, with the locations that hold its pin.
+Reference-only: this tool lives in the monorepo checkout and is never copied.
+It reads that checkout and the kit checkouts beside it (the workspace, or
+DIR) and never writes to them. tools/update-inputs.json declares every pinned
+upstream input of the family, with the locations that hold its pin.
 
 inventory reads each declared location offline and prints each input with
 its owner's pins. It also scans the tracked files of the checkouts in scope
@@ -225,6 +225,7 @@ def validate_inventory(data):
         require(isinstance(names, list) and all(relative_path(name) and '/' not in name for name in names),
                 'repository names must be single paths')
         repos.extend(names)
+    require(len(repositories['products']) == 1, 'products must name one repository')
     require(len(repos) == len(set(repos)), 'duplicate repository names')
     sources = data.get('sources')
     require(isinstance(sources, dict), 'sources must be an object')
@@ -315,8 +316,14 @@ def select_inventory(data, args):
     return entries, locations, repos
 
 
-def git(workspace, repo, *args):
-    path = workspace / repo
+def checkout_directory(workspace, data, repo):
+    """The checkout of a logical repository: the tool's own for products, workspace for kits."""
+    if repo in data['repositories']['products']:
+        return ROOT
+    return Path(workspace) / repo
+
+
+def git(path, *args):
     try:
         result = subprocess.run(['git', '-C', os.fspath(path), *args], capture_output=True, check=True)
     except FileNotFoundError as exc:
@@ -326,24 +333,24 @@ def git(workspace, repo, *args):
     return result.stdout
 
 
-def tracked_files(workspace, repo):
-    location = workspace / repo
-    top = os.fsdecode(git(workspace, repo, 'rev-parse', '--show-toplevel')).rstrip('\n')
-    require(Path(top).resolve() == location.resolve(), f'{location}: expected a Git checkout')
-    paths = os.fsdecode(git(workspace, repo, 'ls-files', '-z')).split('\0')
+def tracked_files(location):
+    top = os.fsdecode(git(location, 'rev-parse', '--show-toplevel')).rstrip('\n')
+    require(Path(top).resolve() == Path(location).resolve(), f'{location}: expected a Git checkout')
+    paths = os.fsdecode(git(location, 'ls-files', '-z')).split('\0')
     return sorted(set(paths) - {''})
 
 
-def read_tracked(workspace, repo, path):
-    file = workspace / repo / path
-    if not file.is_file() or file.is_symlink() or not file.resolve().is_relative_to((workspace / repo).resolve()):
+def read_tracked(location, path):
+    location = Path(location)
+    file = location / path
+    if not file.is_file() or file.is_symlink() or not file.resolve().is_relative_to(location.resolve()):
         return None
     try:
         text = file.read_text(encoding='utf-8')
     except UnicodeDecodeError:
         return None
     except OSError as exc:
-        raise InventoryError(f'{repo}/{path}: {exc}') from exc
+        raise InventoryError(f'{location.name}/{path}: {exc}') from exc
     return text if '\0' not in text else None
 
 
@@ -400,8 +407,9 @@ def find_location(text, loc, label, *, required):
 
 def scan_inventory(data, workspace, args):
     entries, locations, scan_repos = select_inventory(data, args)
-    tracked = {repo: tracked_files(workspace, repo)
-               for repo in sorted(scan_repos | {loc['repo'] for _, loc in locations})}
+    directories = {repo: checkout_directory(workspace, data, repo)
+                   for repo in sorted(scan_repos | {loc['repo'] for _, loc in locations})}
+    tracked = {repo: tracked_files(directories[repo]) for repo in directories}
     selected_paths = {(loc['repo'], loc['path']) for _, loc in locations}
     known_locations = defaultdict(list)
     for entry in data['inputs']:
@@ -422,7 +430,7 @@ def scan_inventory(data, workspace, args):
             scan = repo in scan_repos and not any(fnmatchcase(path, glob) for glob in skip_files)
             if not scan and (repo, path) not in selected_paths:
                 continue
-            text = read_tracked(workspace, repo, path)
+            text = read_tracked(directories[repo], path)
             if text is None:
                 continue
             covered = []
@@ -1646,6 +1654,7 @@ def run_check(args, transport, environ):
     report = {
         'check_time': fmt(now), 'boundary': fmt(now - WINDOW), 'scope': scope_text(args),
         'inventory': os.fspath(args.inventory), 'inventory_sha256': inventory_sha256,
+        'product_repo': data['repositories']['products'][0],
         'commit': hull_commit(args.inventory),
         'sources': [SOURCE_NAMES[kind] for kind in sorted(client.queried)],
         'inputs': inputs, 'gaps': gaps, 'support': support_report([row['input'] for row in rows], now),
@@ -1740,7 +1749,7 @@ def print_draft(report, entries):
     print(f'- **Check time:** {report["check_time"]}. A release counts as 36 hours old when it was published '
           f'by {report["boundary"]}. Times are UTC.')
     print(f'- **Scope:** {report["scope"]}.')
-    print(f'- **Inventory:** `{INVENTORY}`, SHA-256 `{report["inventory_sha256"]}`, at `hull-core` commit '
+    print(f'- **Inventory:** `{INVENTORY}`, SHA-256 `{report["inventory_sha256"]}`, at `{report["product_repo"]}` commit '
           f'`{report["commit"]}`.')
     print(f'- **Sources queried:** {", ".join(report["sources"]) or "none"}.')
     print('- Digests are shortened to 12 hexadecimal digits, except the candidates\'.')

@@ -1,18 +1,21 @@
 """Shared test view of the agent profiles; shared tests use no agent literals.
 
 Module-level tests of the shared components run against a fixed, agent-neutral
-fixture profile, so they behave the same in every wrapper. Shared modules load
-their profile at import time from ``<root>/agent/profile.json``, so this module
-builds a private fixture root once per test process (copies of ``network/``,
-``setup/``, ``tests/`` and the per-wrapper build inputs, plus the fixture
-``agent/``) and puts its ``network/`` first on ``sys.path``. Production code
-never reads the fixture; no variable or argument selects it.
+fixture profile, so they behave the same in every product tree. Shared modules
+load their profile at import time from ``<root>/agent/profile.json``, so this
+module builds a private fixture root once per test process (copies of
+``network/``, ``setup/``, ``tests/`` and the per-wrapper build inputs, plus the
+fixture ``agent/``) and puts its ``network/`` first on ``sys.path``. Production
+code never reads the fixture; no variable or argument selects it.
 
-Tests that launch the checkout's own wrapper use ``REAL_ROOT``,
-``REAL_PROFILE`` and ``REAL_WRAPPER`` instead, because each wrapper hard-codes
-its own variable names.
+Tests that launch the checkout's own product use ``REAL_ROOT``,
+``REAL_PROFILE`` and ``REAL_WRAPPER`` instead, because each product hard-codes
+its own variable names. In the monorepo checkout, which holds no product at
+its root, ``REAL_ROOT`` is the reference product assembled once per process
+into a private temporary tree.
 """
 import atexit
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -20,8 +23,8 @@ import shutil
 import sys
 import tempfile
 
-REAL_ROOT = Path(__file__).resolve().parents[1]
-FIXTURES = REAL_ROOT / 'tests/fixtures'
+REPOSITORY = Path(__file__).resolve().parents[1]
+FIXTURES = REPOSITORY / 'tests/fixtures'
 # The provider fixture (two methods, approval bypass, agent variables) and the
 # shell fixture (no methods, no approval bypass, empty policy profiles).
 AGENT_FIXTURE = FIXTURES / 'agent'
@@ -34,9 +37,63 @@ def test_setting(name, default=None):
     return os.environ.get('HULL_' + name, default)
 
 
-def _real_wrapper_name():
-    """The checkout's entry script name, read without importing its profile module."""
-    return json.loads((REAL_ROOT / 'agent/profile.json').read_text())['wrapper']
+def copy_tree(source, destination, *, ignore=None, symlinks=False):
+    """Copy a tree with directories, mode-preserving files and optional symlinks."""
+    source = Path(source)
+    destination = Path(destination)
+    names = sorted(os.listdir(source))
+    skipped = set(ignore(source, names)) if ignore is not None else set()
+    os.makedirs(destination, exist_ok=True)
+    for name in names:
+        if name in skipped:
+            continue
+        src = source / name
+        dst = destination / name
+        if src.is_symlink() and symlinks:
+            os.symlink(os.readlink(src), dst)
+        elif src.is_dir():
+            copy_tree(src, dst, ignore=ignore, symlinks=symlinks)
+        else:
+            shutil.copy(src, dst)
+
+
+def _reference_root():
+    if (REPOSITORY / 'agent/profile.json').is_file():
+        return REPOSITORY
+    path = REPOSITORY / 'tools/assemble.py'
+    spec = importlib.util.spec_from_file_location('sandbox_profile_assemble', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    parent = test_setting('TEST_STATE_ROOT') or test_setting('TEST_TMPDIR') or tempfile.gettempdir()
+    Path(parent).mkdir(parents=True, exist_ok=True)
+    holder = Path(tempfile.mkdtemp(prefix='hull-reference-tree-', dir=parent))
+    try:
+        module.build(module.REFERENCE_PRODUCT, holder, root=REPOSITORY)
+        tree = holder / module.REFERENCE_PRODUCT
+        tests = REPOSITORY / 'tests'
+        if tests.is_dir():
+            def ignore(directory, entries):
+                ignored = {'__pycache__'}
+                if Path(directory).resolve() == tests.resolve():
+                    ignored.add('products')
+                return [entry for entry in entries if entry in ignored or entry.endswith('.pyc')]
+            copy_tree(tests, tree / 'tests', ignore=ignore, symlinks=True)
+    except BaseException:
+        shutil.rmtree(holder, ignore_errors=True)
+        raise
+    atexit.register(shutil.rmtree, holder, True)
+    return tree
+
+
+REAL_ROOT = _reference_root()
+
+
+def _real_entry_path():
+    shared = REPOSITORY / 'entry/hull.sh'
+    if shared.is_file():
+        return shared
+    wrapper = json.loads((REAL_ROOT / 'agent/profile.json').read_text())['wrapper']
+    return REAL_ROOT / wrapper
 
 
 def fixture_root(fixture=AGENT_FIXTURE, parent=None):
@@ -48,22 +105,21 @@ def fixture_root(fixture=AGENT_FIXTURE, parent=None):
     parent = parent or test_setting('TEST_STATE_ROOT') or test_setting('TEST_TMPDIR')
     root = Path(tempfile.mkdtemp(prefix='hull-fixture-', dir=parent)).resolve()
     for name in ('network', 'setup', 'tests', 'launcher'):
-        if (REAL_ROOT / name).is_dir():
-            shutil.copytree(REAL_ROOT / name, root / name, ignore=SKIPPED)
+        if (REPOSITORY / name).is_dir():
+            copy_tree(REPOSITORY / name, root / name, ignore=SKIPPED)
     # The fixture's rendered help (tests/test_render_docs.py keeps it current) is
     # the per-wrapper `help/` of the root, as the renderer writes it for a wrapper.
-    shutil.copytree(fixture, root / 'agent', ignore=shutil.ignore_patterns('help'))
-    shutil.copytree(fixture / 'help', root / 'help')
+    copy_tree(fixture, root / 'agent', ignore=shutil.ignore_patterns('help'))
+    copy_tree(fixture / 'help', root / 'help')
     for name in ('Containerfile', '.containerignore', 'VERSION'):
-        if (REAL_ROOT / name).exists():
-            shutil.copyfile(REAL_ROOT / name, root / name)
+        source = REAL_ROOT / name
+        if source.exists():
+            shutil.copyfile(source, root / name)
     sys.path.insert(0, str(root / 'network'))
     import agent_profile
     sys.path.pop(0)
     profile = agent_profile.load(root / agent_profile.PROFILE)
-    # The thin entry script is identical in every wrapper, so the fixture runs
-    # the checkout's own; before the shared core exists it cannot launch.
-    entry = REAL_ROOT / _real_wrapper_name()
+    entry = _real_entry_path()
     if (root / 'launcher/core.sh').is_file() and 'launcher/core.sh' in entry.read_text():
         shutil.copyfile(entry, root / profile.wrapper)
     else:

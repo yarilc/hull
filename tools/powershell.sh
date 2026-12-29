@@ -126,9 +126,11 @@ foreach ($file in @($env:PS_FILES -split "`n" | Where-Object { $_ })) {
         [Console]::Out.WriteLine(("{0}:{1}:{2}: {3}: {4}" -f $file, $finding.Line, $finding.Column, $finding.RuleName, $finding.Message))
     }
 }
-if (Test-Path -LiteralPath "tests/windows/shim_tests.ps1") {
-    & pwsh -NoProfile -NonInteractive -File "tests/windows/shim_tests.ps1"
-    if ($LASTEXITCODE -ne 0) { $failed = $true }
+foreach ($testFile in @("tests/windows/shim_tests.ps1", "tests/windows/smoke_candidate_tests.ps1")) {
+    if (Test-Path -LiteralPath $testFile) {
+        & pwsh -NoProfile -NonInteractive -File $testFile
+        if ($LASTEXITCODE -ne 0) { $failed = $true }
+    }
 }
 if ($failed) { exit 1 }
 '

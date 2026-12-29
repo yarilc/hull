@@ -6,26 +6,15 @@ Validate the end-to-end dependency mirror delta across native Linux (Rocky Linux
 
 ## Requirements
 
-### Requirement: Profile-driven delta validation across all wrappers
-`tools/mirror-validate.sh` and `tools/mirror-validate.ps1` SHALL read `<checkout>/agent/profile.json` and run the dependency mirror delta matrix against `hull-core` or any sibling agent wrapper checkout. When `native.command` is not `bash`, session commands SHALL pass `--hull-shell` before `-c`.
-
-#### Scenario: Reference shell checkout
-- **WHEN** the operator runs `tools/mirror-validate.sh` or `tools/mirror-validate.ps1` against `hull-core`
-- **THEN** the validator derives the wrapper name, environment prefix, and direct shell invocation without `--hull-shell`
-
-#### Scenario: Agent wrapper checkout
-- **WHEN** the operator runs either validator against a sibling wrapper checkout such as `hull-amber` or `hull-jade`
-- **THEN** the validator uses that wrapper's name, environment prefix, and `--hull-shell` before `-c`, and enables `provider` + `/mirror/` coexistence checks when the wrapper declares authentication methods
-
 ### Requirement: Static build-context preflight
-Before launching sessions, both validators SHALL inspect the target checkout and fail a dedicated preflight case if `Containerfile` or `.containerignore` omits `network/revisions.py`, or if `network/.containerignore` omits any `mirror*.py` module copied by `network/Containerfile`. Preflight SHALL NOT require bundled `setup/mirror-catalog/` files.
+Before launching sessions, both validators SHALL inspect the target product tree and fail a dedicated preflight case if `Containerfile` or `.containerignore` omits `network/revisions.py`, or if `network/.containerignore` omits any `mirror*.py` module copied by `network/Containerfile`. Preflight SHALL NOT require bundled `setup/mirror-catalog/` files.
 
 #### Scenario: Missing revisions entry in a wrapper checkout
-- **WHEN** a wrapper checkout adopts the shared mirror files without adding `network/revisions.py` to its `Containerfile` or `.containerignore`
+- **WHEN** a product tree's `Containerfile` or `.containerignore` lacks `network/revisions.py`, as in a tree edited by hand
 - **THEN** the build-context preflight case reports `RESULT FAIL` naming the missing entry
 
 #### Scenario: Checkout without bundled mirror catalog passes preflight
-- **WHEN** a validator runs against a checkout whose `setup/mirror-catalog/` directory has been removed and whose `Containerfile`, `.containerignore`, and `network/.containerignore` are aligned
+- **WHEN** a validator runs against a product tree whose `setup/mirror-catalog/` directory has been removed and whose `Containerfile`, `.containerignore`, and `network/.containerignore` are aligned
 - **THEN** the build-context preflight case reports `RESULT PASS`
 
 ### Requirement: Host mirror library CLI validation without operator side effects
@@ -86,3 +75,22 @@ Both validators SHALL print one `RESULT PASS|FAIL|SKIP <case>: <detail>` line pe
 #### Scenario: Failing check in the middle
 - **WHEN** one case fails while earlier and later checks can still execute
 - **THEN** the remaining independent cases still run, the summary lists every `RESULT` line with totals, and the validator exits nonzero
+
+### Requirement: Profile-driven delta validation of every product
+`tools/mirror-validate.sh` and `tools/mirror-validate.ps1` SHALL take a product tree, assembled or extracted from a release archive, read its `agent/profile.json` and run the dependency mirror delta matrix against it. When `native.command` is not `bash`, session commands SHALL pass `--hull-shell` before `-c`. Given the monorepo checkout, they SHALL refuse it and name the command that assembles a product.
+
+#### Scenario: Reference product tree
+- **WHEN** the operator runs either validator against an assembled or extracted `hull-core` tree
+- **THEN** the validator derives the product name, environment prefix, and direct shell invocation without `--hull-shell`
+
+#### Scenario: Agent product tree
+- **WHEN** the operator runs either validator against an assembled or extracted `hull-amber` or `hull-jade` tree
+- **THEN** the validator uses that product's name, environment prefix, and `--hull-shell` before `-c`, and enables the `provider` and `/mirror/` coexistence checks when the product declares authentication methods
+
+#### Scenario: Monorepo checkout given
+- **WHEN** the operator gives the monorepo checkout as the target
+- **THEN** the validator exits nonzero before any session and names `python3 -I tools/assemble.py build <name> --output <dir>`
+
+#### Scenario: Product assembled on request
+- **WHEN** the operator runs `bash tools/mirror-validate.sh --product hull-amber` from the monorepo
+- **THEN** the validator assembles `hull-amber` into a private directory and validates that tree

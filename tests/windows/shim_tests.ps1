@@ -237,12 +237,12 @@ function Write-UserPath([string]$Value, $Kind) {
 function Build-Checkout([string]$Root, [string]$Fixture) {
     $profileFile = Join-Path $source ('tests/fixtures/' + $Fixture + '/profile.json')
     $fixtureProfile = [IO.File]::ReadAllText($profileFile) | ConvertFrom-Json
-    $entries = @(Get-ChildItem -LiteralPath $source -Filter '*.ps1' -File)
-    if ($entries.Count -ne 1) { throw 'expected exactly one PowerShell entry in the checkout root' }
+    $entry = Join-Path $source 'entry/hull.ps1'
+    if (-not [IO.File]::Exists($entry)) { throw 'missing shared PowerShell entry entry/hull.ps1' }
     foreach ($part in @('launcher/windows', 'agent')) {
         [void](New-Item -ItemType Directory -Force -Path (Join-Path $Root $part))
     }
-    Copy-Item -LiteralPath $entries[0].FullName -Destination (Join-Path $Root ($fixtureProfile.name + '.ps1'))
+    Copy-Item -LiteralPath $entry -Destination (Join-Path $Root ($fixtureProfile.name + '.ps1'))
     Copy-Item -LiteralPath (Join-Path $source 'launcher/windows/core.ps1') -Destination (Join-Path $Root 'launcher/windows/core.ps1')
     Copy-Item -LiteralPath (Join-Path $source 'launcher/windows/machine.ps1') -Destination (Join-Path $Root 'launcher/windows/machine.ps1')
     Copy-Item -LiteralPath (Join-Path $source 'launcher/windows/install.ps1') -Destination (Join-Path $Root 'launcher/windows/install.ps1')

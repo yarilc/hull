@@ -145,7 +145,7 @@ boundary; the guard is never relaxed for the internal sandbox.
 
 This finding applies to the tested versions and environment. Recheck internal
 sandbox compatibility after relevant CLI or engine updates; see the evidence
-and accepted limitation in [docs/validation/hull-cobalt.md](validation/hull-cobalt.md).
+and accepted limitation in [docs/validation/README.md](validation/README.md).
 
 ## TLS GREASE ECH compatibility
 
@@ -199,7 +199,7 @@ restricted sessions, while the session and its restrictions stay unchanged:
 The guard is never relaxed for them. Work that needs another host or a named
 Unix socket runs only in an explicit `unrestricted` session, which has
 ordinary networking and no guard. No session has a D-Bus bus or a host Podman
-socket. The evidence is in [docs/validation/hull-cobalt.md](validation/hull-cobalt.md).
+socket. The evidence is in [docs/validation/README.md](validation/README.md).
 
 ## Image dependencies and project tools
 
@@ -278,7 +278,7 @@ Move a pin only to a release that the family update admission policy admits
    (`tests/test_image_pins.py` checks it), remeasure the Google hosts, rerun
    the credential-free wrapper and image-pin suites and the applicable runtime
    checks, and requalify. Verify account login manually.
-5. Record the tested versions and results with the date in `docs/validation/hull-cobalt.md`.
+5. Record the tested versions and results with the date in `docs/validation/README.md`.
 State persists across image updates; back it up separately if you need to
 restore application data as well as the executable.
 

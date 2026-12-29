@@ -167,4 +167,4 @@ runtime checks and authenticated provider checks are operator-run follow-up.
 3. Rebuild with `HULL_QUARTZ_MAINTENANCE=1 ./hull-quartz.sh --hull-build`.
 4. Rerun `--hull-setup`, or `--hull-qualify` on a manually prepared
    installation.
-5. Record the outcome in `docs/validation/hull-quartz.md`.
+5. Record the outcome in `docs/validation/README.md`.

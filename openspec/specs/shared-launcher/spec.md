@@ -6,11 +6,11 @@ Defines how every wrapper's launcher is built from one shared Bash core and a sm
 ## Requirements
 
 ### Requirement: One shared launcher core
-Every wrapper SHALL run through the shared Bash core `launcher/core.sh`, copied byte for byte from the reference tag and containing no agent identifiers. It SHALL require only Podman, GNU coreutils, and (for restricted modes, setup, qualification, and toolchains) Python 3. Project cache keying (including linked Git worktrees without `git`), guest scratch setup, mount depth sorting, and crash reconciliation SHALL stay pure Bash/coreutils.
+Every product SHALL run through the shared Bash core `launcher/core.sh`, which assembly copies unchanged into every product tree and which contains no agent identifiers. It SHALL require only Podman, GNU coreutils, and (for restricted modes, setup, qualification, and toolchains) Python 3. Project cache keying (including linked Git worktrees without `git`), guest scratch setup, mount depth sorting, and crash reconciliation SHALL stay pure Bash/coreutils.
 
 #### Scenario: Core edited in a wrapper
-- **WHEN** a wrapper's `launcher/core.sh` differs from the reference tag
-- **THEN** the reference-copy test fails naming the file
+- **WHEN** a product definition's install files name `launcher/core.sh`
+- **THEN** assembly refuses the definition, naming the path, because the core comes only from the shared directory
 
 #### Scenario: Unrestricted session without host Python
 - **WHEN** an unrestricted session with the toolchain library disabled starts on a host without Python
@@ -21,11 +21,11 @@ Every wrapper SHALL run through the shared Bash core `launcher/core.sh`, copied 
 - **THEN** `launcher/core.sh` resolves the verified main repository path, computes the SHA-256 project cache key, reconciles orphaned scratch directories, and mounts `/hull-cache` and `/hull-scratch` using only Bash and GNU coreutils
 
 ### Requirement: Thin wrapper entry script
-Each wrapper's `<name>.sh` SHALL only set the shell options, keep the invoked path, locate its directory with GNU `readlink -f` or, when readlink is missing, with the invoked path's directory, and source the core with the wrapper's `agent/launcher.sh` and its arguments. A missing readlink SHALL be reported by the core in the same order as other host-tool prerequisites, so help and setup guidance still work without it.
+Each product's `<name>.sh` SHALL be the shared `entry/hull.sh`. It SHALL only set the shell options, keep the invoked path, locate its directory with GNU `readlink -f` or, when readlink is missing, with the invoked path's directory, and source the core with the product's `agent/launcher.sh` and its arguments. A missing readlink SHALL be reported by the core in the same order as other host-tool prerequisites, so help and setup guidance still work without it.
 
 #### Scenario: Comparing two wrappers
-- **WHEN** the entry scripts of two wrappers are compared after replacing the wrapper name
-- **THEN** they are identical
+- **WHEN** the Bash entries of two assembled products are compared
+- **THEN** they are byte-identical to `entry/hull.sh`
 
 #### Scenario: Help without readlink
 - **WHEN** `--hull-help` runs on a host without readlink, Podman or timeout
@@ -83,11 +83,11 @@ The core SHALL call agent code only through the documented hooks `agent_validate
 - **AND** the core never calls the function
 
 ### Requirement: Shared launcher tests
-The core SHALL be tested by `tests/test_launcher.py` with the shared fake engine `tests/fake_podman.py`, both copied unchanged into every wrapper. The tests SHALL run the core through the thin entry script with a fixture agent part that defines every hook and one that defines none. A wrapper's own launcher tests SHALL cover only its hooks, its agent data and its real image.
+The core SHALL be tested by `tests/test_launcher.py` with the shared fake engine `tests/fake_podman.py`, which every product test tree holds unchanged. The tests SHALL run the core through the shared entry script with a fixture agent part that defines every hook and one that defines none. A product's own launcher tests SHALL cover only its hooks, its agent data and its real image.
 
 #### Scenario: Lifecycle defect fixed once
-- **WHEN** a lifecycle defect is fixed in the reference core together with a shared test
-- **THEN** every wrapper that adopts the tag receives both without editing its own files
+- **WHEN** a lifecycle defect is fixed in the core together with a shared test
+- **THEN** every product's assembled tree and test tree receive both, with no change to any product definition
 
 #### Scenario: Unknown fake engine command
 - **WHEN** the core issues an engine command the shared fake does not implement
@@ -156,32 +156,6 @@ A shared launcher test that varies launch options SHALL run each value of each o
 - **WHEN** the directives and quoting are added
 - **THEN** the shared launcher tests pass unchanged
 
-### Requirement: Shared Windows shim and bootstrap
-The shared launcher SHALL include the Windows shim `launcher/windows/core.ps1`, the installer scripts under `launcher/windows/` and the bootstrap `launcher/windows/bootstrap.sh`, copied byte for byte from the reference tag like the other shared files. None SHALL contain agent identifiers: the shim and the installer SHALL read the wrapper name, file name and variable prefix from `agent/profile.json`. Setup SHALL install the bootstrap in every release.
-
-#### Scenario: Shim edited in a wrapper
-- **WHEN** a wrapper's `launcher/windows/core.ps1` differs from the reference tag
-- **THEN** the reference-copy test fails naming the file
-
-#### Scenario: Agent-neutral shim
-- **WHEN** the alignment test scans the shim and the bootstrap
-- **THEN** neither contains the reference's name, prefix or other profile identifiers
-
-#### Scenario: Agent-neutral installer
-- **WHEN** the alignment test scans the installer scripts
-- **THEN** none contains the reference's name, prefix or other profile identifiers, and each is ASCII
-
-### Requirement: Thin PowerShell entry script
-Each wrapper SHALL provide `<name>.ps1` next to its Bash entry. It SHALL only set strict error handling and run the shared shim with its own directory, its arguments and whether it received pipeline input. The PowerShell entries of all wrappers SHALL be identical. Because propagation copies only shared directories, the adoption steps SHALL name the entry and the repository's `.gitattributes`.
-
-#### Scenario: Comparing two wrappers
-- **WHEN** the PowerShell entries of two wrappers are compared
-- **THEN** they are byte-identical and contain no agent identifier
-
-#### Scenario: Adopting the Windows entry
-- **WHEN** a wrapper adopts the reference tag that introduces the shim
-- **THEN** the propagation guide tells the operator to copy `<name>.ps1` and `.gitattributes` from the reference
-
 ### Requirement: Scripts keep LF line endings in every repository
 The reference and every wrapper SHALL carry a `.gitattributes` that checks out text files with LF line endings regardless of the user's `core.autocrlf` setting. A shared test SHALL fail when a tracked text file contains a carriage return.
 
@@ -248,18 +222,6 @@ The bootstrap SHALL be tested by shared Linux tests that run it with a fake `wsl
 - **WHEN** a change to the bootstrap drops empty arguments
 - **THEN** the shared bootstrap tests fail on Linux without Windows
 
-### Requirement: Agent-neutral macOS launcher
-The shared launcher SHALL include a macOS entry path and guest bootstrap sourced from the reference. Wrapper identity and forwarding rules SHALL come from the agent profile and shared contracts. Setup SHALL package every guest-side file required by the bootstrap in the protected release.
-
-#### Scenario: Comparing reference and wrapper launchers
-- **WHEN** a sibling adopts the macOS launcher from a reference tag
-- **THEN** the shared files match the tag byte for byte and contain no agent identifiers
-- **AND** the adoption checklist names the thin entry update and the macOS validation steps
-
-#### Scenario: Subsequent launch from another project
-- **WHEN** a managed macOS session launches from a different project after setup
-- **THEN** the guest bootstrap and Linux launcher are loaded from the protected release
-
 ### Requirement: Shared macOS entry tests
 Shared tests SHALL exercise macOS dispatch and the guest bootstrap with synthetic machine metadata and a fake transport on Linux. Tests SHALL distinguish transport behavior they simulate from observations on a real macOS host.
 
@@ -286,12 +248,10 @@ The agent profile SHALL accept an optional `harness` object with the harness's f
 - **THEN** it validates, and its rendered documentation carries no non-affiliation notice
 
 ### Requirement: Shared variables stay outside product prefixes
-
-Shared files SHALL name the variables they define with the `HULL_` prefix. No shared variable SHALL start with the environment prefix of this checkout's profile or of a sibling profile.
+Shared files SHALL name the variables they define with the `HULL_` prefix. No shared variable SHALL start with the environment prefix of any product that the monorepo defines under `products/`.
 
 #### Scenario: Shared variable inside a product prefix
-
-- **WHEN** a shared file names a variable that starts with `HULL_CORE_` or with a sibling product's prefix
+- **WHEN** a shared file names a variable that starts with `HULL_CORE_` or with another product's prefix, such as `HULL_AMBER_`
 - **THEN** the shared identifier scan reports the file and line
 
 ### Requirement: Product version reporting via --hull-version
@@ -337,3 +297,49 @@ The profile SHALL accept an optional `native.environment` object with the lists 
 #### Scenario: Profile without declared settings
 - **WHEN** a profile omits `native.environment`
 - **THEN** it loads as before, and the alignment test does not compare the agent part's fixed settings and names
+
+### Requirement: Shared PowerShell entry script
+Each product's `<name>.ps1`, next to its Bash entry, SHALL be the shared `entry/hull.ps1`. It SHALL only set strict error handling and run the shared shim with its own directory, its arguments and whether it received pipeline input. It SHALL hold no agent identifier and only ASCII.
+
+#### Scenario: Comparing two products
+- **WHEN** the PowerShell entries of two assembled products are compared
+- **THEN** they are byte-identical to `entry/hull.ps1` and contain no agent identifier
+
+#### Scenario: Shim tests use the shared entry
+- **WHEN** `bash tools/powershell.sh .` runs the shim tests
+- **THEN** their fixture checkouts copy `entry/hull.ps1` under the fixture's name
+
+### Requirement: Shared Windows shim and bootstrap in every product
+The shared launcher SHALL include the Windows shim `launcher/windows/core.ps1`, the installer scripts under `launcher/windows/` and the bootstrap `launcher/windows/bootstrap.sh`, which assembly copies byte for byte into every product tree, beside its `<name>.ps1` from `entry/hull.ps1`. None SHALL contain agent identifiers: the shim and the installer SHALL read the product name, file name and variable prefix from `agent/profile.json`. Setup SHALL install the bootstrap in every release.
+
+#### Scenario: Assembled products carry the shared shim
+- **WHEN** two products are assembled
+- **THEN** their `launcher/windows/` files are byte-identical to the monorepo's `launcher/windows/`, and their `<name>.ps1` to `entry/hull.ps1`
+
+#### Scenario: Shim named by a product definition
+- **WHEN** a product definition's install files name a path under `launcher/windows/`
+- **THEN** assembly refuses the definition, naming the path, because the shim comes only from the shared directory
+
+#### Scenario: Agent-neutral shim
+- **WHEN** the alignment test scans the shim and the bootstrap
+- **THEN** neither contains any product's name, prefix or other profile identifiers
+
+#### Scenario: Agent-neutral installer
+- **WHEN** the alignment test scans the installer scripts
+- **THEN** none contains any product's name, prefix or other profile identifiers, and each is ASCII
+
+### Requirement: Agent-neutral macOS launcher in every product
+The shared launcher SHALL include the macOS entry path and guest bootstrap under `launcher/macos/`, which assembly copies byte for byte into every product tree. Each product's `<name>.sh`, from `entry/hull.sh`, SHALL dispatch a macOS host to `launcher/macos/entry.py`. Product identity and forwarding rules SHALL come from the agent profile and shared contracts. Setup SHALL package every guest-side file required by the bootstrap in the protected release.
+
+#### Scenario: Comparing two products' macOS launchers
+- **WHEN** the macOS launchers of two assembled products are compared
+- **THEN** their `launcher/macos/` files are byte-identical to the monorepo's and contain no agent identifiers
+- **AND** their Bash entries are `entry/hull.sh`, which dispatches a Darwin host to `launcher/macos/entry.py`
+
+#### Scenario: macOS launcher change selects the Apple Silicon check
+- **WHEN** a change touches `launcher/macos/`
+- **THEN** `python3 -I tools/select-tests.py` prints `test_macos_launcher` and the manual macOS step, which verifies setup and launch of an assembled product tree on Apple Silicon
+
+#### Scenario: Subsequent launch from another project
+- **WHEN** a managed macOS session launches from a different project after setup
+- **THEN** the guest bootstrap and Linux launcher are loaded from the protected release

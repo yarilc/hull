@@ -70,20 +70,20 @@ class LegacyNames(unittest.TestCase):
         self.write('openspec/changes/archive/2026-01-01-old/proposal.md', tag + '\n')
         self.write('openspec/changes/active-change/design.md', tag + '\n')
         self.write('openspec/workspace-history/changes/2026-01-01-workspace-old/proposal.md', tag + '\n')
-        self.write('docs/validation.md', tag + '\n')
+        self.write('docs/validation/archive/hull-core.md', tag + '\n')
         self.write('CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n\n- hull names\n\n## [0.1.0] - 2026-06-30\n\n- '
                    + tag + '\n')
-        self.write('docs/network-contract.md', '| Wrapper | Contract adoption | Real enforcement |\n| --- | --- | --- |\n'
-                   f'| Claude | Adopted `{tag}` | `{tag}` modes passed |\n\nAfter the table.\n')
         result = self.run_tool()
         self.assertEqual((result.returncode, result.stdout), (0, ''), result.stderr)
 
-    def test_unreleased_changelog_and_text_after_the_table_are_scanned(self):
+    def test_validation_record_at_the_old_path_and_network_contract_are_scanned(self):
         tag = OLD['tag']
+        self.write('docs/validation' + '.md', tag + '\n')
         self.write('CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n\n- ' + tag + '\n')
         self.write('docs/network-contract.md', '| Wrapper | Contract adoption |\n| --- | --- |\n| Pi | x |\n\n' + tag + '\n')
         result = self.run_tool()
         self.assertEqual(result.returncode, 1)
+        self.assertIn('docs/validation' + '.md:1: ', result.stdout)
         self.assertIn('CHANGELOG.md:5: ', result.stdout)
         self.assertIn('docs/network-contract.md:5: ', result.stdout)
 
@@ -113,6 +113,22 @@ class LegacyNames(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout.splitlines(),
                          ['openspec/specs/container-launcher/spec.md:3: ' + OLD['option'][:12]])
+
+    def test_active_removed_delta_retires_its_main_spec_from_the_scan(self):
+        self.write('openspec/changes/retire-old/specs/legacy-cap/spec.md',
+                   '# Spec Delta\n\n## REMOVED Requirements\n\n### Requirement: Old\n')
+        self.write('openspec/specs/legacy-cap/spec.md', OLD['tag'] + '\n')
+        result = self.run_tool()
+        self.assertEqual((result.returncode, result.stdout), (0, ''), result.stderr)
+
+    def test_partial_delta_does_not_retire_its_main_spec(self):
+        self.write('openspec/changes/update-old/specs/legacy-cap/spec.md',
+                   '# Spec Delta\n\n## ADDED Requirements\n\n### Requirement: New\n\n'
+                   '## REMOVED Requirements\n\n### Requirement: Old\n')
+        self.write('openspec/specs/legacy-cap/spec.md', OLD['tag'] + '\n')
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('openspec/specs/legacy-cap/spec.md:1: ', result.stdout)
 
     def test_untracked_files_and_binary_files_are_ignored(self):
         (self.root / 'scratch.txt').write_text(OLD['reference'] + '\n')

@@ -1,5 +1,5 @@
 # Image inputs are pinned. Update them only through the maintenance procedure in
-# docs/codex.md ("Updating pinned image inputs") and record the result in docs/validation/hull-jade.md.
+# docs/codex.md ("Updating pinned image inputs") and record the result in docs/validation/README.md.
 ARG CODEX_VERSION=0.180.0
 
 ENV CODEX_HOME=/hull-home/.codex

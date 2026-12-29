@@ -1,5 +1,5 @@
 # Image inputs are pinned. Update them only through the maintenance procedure in
-# docs/opencode.md ("Updating pinned image inputs") and record the result in docs/validation/hull-slate.md.
+# docs/opencode.md ("Updating pinned image inputs") and record the result in docs/validation/README.md.
 
 # Official anomalyco/opencode v2.6.5 release archives and SHA-256 values from
 # https://github.com/anomalyco/opencode/releases/download/v2.6.5/SHA256SUMS

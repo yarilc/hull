@@ -2,18 +2,20 @@
 """Render user-facing Markdown documentation from hull-core templates.
 
 Usage:
-  python3 -I tools/render_docs.py [--target DIR] [--templates DIR] [--tag TAG] [--help-only] [--check]
+  python3 -I tools/render_docs.py [--check]
+  python3 -I tools/render_docs.py --target DIR [--templates DIR] [--check] [--help-only]
 
-Reference-only: templates live in ``hull-core/docs/templates/*.md.tmpl``
-and are never copied into sibling wrappers. Both ``hull-core`` itself
-and ``tools/propagate.py`` render target-specific documentation from those
-templates using ``<target>/agent/profile.json`` and optional
-``<target>/agent/readme-notes.md``.
+The templates live in ``docs/templates/`` of the monorepo and are never copied
+into product trees. ``--check`` without a target renders every product's
+documents in memory and writes nothing. ``--target DIR`` renders an assembled
+product tree (a directory with ``agent/profile.json``), and ``--check`` with a
+target compares the files on disk. ``--help-only`` renders only ``help/`` for
+product trees and the fixture profiles under ``tests/fixtures/``.
 
 The help templates ``docs/templates/help/<topic>.txt.tmpl`` render into the
-per-wrapper files ``<target>/help/<topic>.txt``, which every launcher entry
-prints unchanged. They carry no generated-file notice and use the static
-agent text ``<target>/agent/help.txt`` (LF, ASCII).
+``<target>/help/<topic>.txt`` files, which every launcher entry prints
+unchanged. They carry no generated-file notice and use the static agent text
+``<target>/agent/help.txt`` (LF, ASCII).
 """
 import argparse
 import importlib.util
@@ -40,6 +42,14 @@ PLACEHOLDER_RE = re.compile(r'\{\{(?!\.)([^}\r\n]+)\}\}')
 UNCLOSED_RE = re.compile(r'\{\{(?!\.)')
 MULTI_BLANK_RE = re.compile(r'\n{3,}')
 _AGENT_PROFILE = None
+
+
+def _assembler():
+    path = REFERENCE / 'tools/assemble.py'
+    spec = importlib.util.spec_from_file_location('_render_docs_assemble', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def _agent_profile():
@@ -152,8 +162,8 @@ def _help_provider(profile):
     return '\n'.join(lines) + '\n'
 
 
-def _help_tokens(profile, agent_help, product_definition=False, is_reference=False):
-    tokens = _tokens(profile, 'help', is_reference=is_reference, product_definition=product_definition)
+def _help_tokens(profile, agent_help):
+    tokens = _tokens(profile, 'help')
     agent_text = agent_help.rstrip('\n')
     tokens.update({
         'DEFAULT_MODE': profile.default_mode,
@@ -164,11 +174,10 @@ def _help_tokens(profile, agent_help, product_definition=False, is_reference=Fal
     return tokens
 
 
-def render_help(help_templates, profile, *, agent_help='', product_definition=False, is_reference=False):
+def render_help(help_templates, profile, *, agent_help='', **_ignored):
     """Render {template_name: text} -> {relative_output_path: rendered_text} for the help files."""
     check_agent_help(agent_help)
-    tokens = _help_tokens(profile, agent_help, product_definition=product_definition,
-                          is_reference=is_reference)
+    tokens = _help_tokens(profile, agent_help)
     return {help_output_path(name): render_template(name, text, tokens)
             for name, text in sorted(help_templates.items())}
 
@@ -414,47 +423,29 @@ def _windows_forwarded_creds(profile):
     return 'This profile declares no provider credential variables.'
 
 
-def _contracts_footer(is_reference, reference_tag, validation_record='docs/validation.md'):
+def _contracts_footer(validation_record):
     links = [
         '[Setup reference](docs/setup.md)',
         '[Network contract](docs/network-contract.md)',
         f'[Validation record]({validation_record})',
     ]
-    if is_reference:
-        links += [
-            '[Launcher contract](docs/launcher-contract.md)',
-            '[Propagation guide](docs/propagation.md)',
-        ]
-    line = '**Contracts & maintainers:** ' + ' · '.join(links)
-    if not is_reference and reference_tag:
-        line += f'\n\nShared components and user guides adopted from `hull-core` `{reference_tag}`.'
-    return line
+    return '**Contracts & maintainers:** ' + ' · '.join(links)
 
 
-def _validation_tokens(profile, template_name, is_reference, product_definition):
-    """Token values for the validation record link and label of a render target."""
-    product_record = product_definition and not is_reference
-    label = f'docs/validation/{profile.name}.md' if product_record else 'docs/validation.md'
-    if template_name in ('README.md.tmpl', 'help'):
-        path = label
-    else:
-        path = f'validation/{profile.name}.md' if product_record else 'validation.md'
+def _validation_tokens(profile, template_name):
+    """Token values for the validation record index link and label of a product."""
+    label = 'docs/validation/README.md'
+    path = label if template_name in ('README.md.tmpl', 'help') else 'validation/README.md'
     return {'VALIDATION_RECORD': path, 'VALIDATION_RECORD_LABEL': label}
 
 
-def _tokens(profile, template_name, *, notes='', reference_tag=None, is_reference=False,
-            product_definition=False):
+def _tokens(profile, template_name, *, notes='', **_ignored):
     ps1 = profile.name + '.ps1'
     is_shell = profile.command == 'bash'
     notes_file = SETUP_NOTES_FILE if template_name in PRODUCT_ONLY_TEMPLATES else NOTES_FILE
-    notice = (
-        f'<!-- Generated from docs/templates/{template_name} via tools/render_docs.py. '
-        f'Edit the template or {notes_file}, then rerun tools/render_docs.py. -->'
-        if is_reference
-        else f'<!-- Generated from hull-core docs/templates/{template_name}. '
-             f'Put wrapper-specific notes in {notes_file}. -->'
-    )
-    validation = _validation_tokens(profile, template_name, is_reference, product_definition)
+    notice = (f'<!-- Generated from docs/templates/{template_name} via tools/render_docs.py. '
+              f'Edit the template or {notes_file}, then rerun tools/render_docs.py. -->')
+    validation = _validation_tokens(profile, template_name)
     return {
         'GENERATED_NOTICE': notice,
         'NAME': profile.name,
@@ -485,7 +476,7 @@ def _tokens(profile, template_name, *, notes='', reference_tag=None, is_referenc
         'WORKTREE_SHELL_EXAMPLE': _worktree_shell_example(profile),
         'STATE_AND_APPROVAL_DETAILS': _state_and_approval_details(profile),
         'WINDOWS_FORWARDED_CREDS': _windows_forwarded_creds(profile),
-        'CONTRACTS_FOOTER': _contracts_footer(is_reference, reference_tag, validation['VALIDATION_RECORD']),
+        'CONTRACTS_FOOTER': _contracts_footer(validation['VALIDATION_RECORD']),
         'VALIDATION_RECORD': validation['VALIDATION_RECORD'],
         'VALIDATION_RECORD_LABEL': validation['VALIDATION_RECORD_LABEL'],
     }
@@ -675,8 +666,7 @@ def _setup_tokens(profile, slots):
     return tokens
 
 
-def render_all(templates, profile, *, notes='', reference_tag=None, is_reference=False,
-               setup_guide=False, setup_notes='', product_definition=False):
+def render_all(templates, profile, *, notes='', setup_guide=True, setup_notes='', **_ignored):
     """Render {template_name: text} -> {relative_output_path: rendered_text}."""
     if '\r' in notes:
         raise RenderError(f'{NOTES_FILE}: carriage return found; use LF line endings')
@@ -686,19 +676,24 @@ def render_all(templates, profile, *, notes='', reference_tag=None, is_reference
         if template_name in PRODUCT_ONLY_TEMPLATES and not setup_guide:
             continue
         target_rel = output_path(template_name)
-        tokens = _tokens(profile, template_name, notes=notes, reference_tag=reference_tag,
-                         is_reference=is_reference, product_definition=product_definition)
+        tokens = _tokens(profile, template_name, notes=notes)
         if template_name == 'setup.md.tmpl':
             tokens.update(_setup_tokens(profile, slots))
         outputs[target_rel] = render_template(template_name, templates[template_name], tokens)
     return outputs
 
 
-def load_target_inputs(target, with_notes=True):
+def load_target_inputs(target, with_notes=True, allow_fixture=False):
     target = Path(target).resolve()
     ap = _agent_profile()
+    profile_path = target / ap.PROFILE
+    if not profile_path.is_file() and allow_fixture and (target / 'profile.json').is_file():
+        profile_path = target / 'profile.json'
+    if not profile_path.is_file():
+        raise RenderError(f'{target}: no agent/profile.json; assemble a product first: '
+                          'python3 -I tools/assemble.py build <name> --output <dir>')
     try:
-        profile = ap.load(target / ap.PROFILE)
+        profile = ap.load(profile_path)
     except ap.ProfileError as error:
         raise RenderError(f'{target}: {error}') from None
     notes_path = target / NOTES_FILE
@@ -724,8 +719,10 @@ def load_setup_notes(target):
         raise RenderError(f'{path}: invalid UTF-8') from None
 
 
-def load_agent_help(target):
+def load_agent_help(target, allow_fixture=False):
     path = Path(target) / HELP_TEXT_FILE
+    if not path.is_file() and allow_fixture and (Path(target) / 'help.txt').is_file():
+        path = Path(target) / 'help.txt'
     if not path.is_file():
         raise RenderError(f'{path}: missing; add the static agent help text (an empty file when there is none)')
     raw = path.read_bytes()
@@ -749,25 +746,48 @@ def write_atomic(path, data, mode=0o644):
         raise
 
 
+def _render_product(root, name, templates, help_templates, help_only=False):
+    product = Path(root) / 'products' / name
+    _, profile, notes = load_target_inputs(product, with_notes=not help_only)
+    rendered = {}
+    if not help_only:
+        setup_notes = load_setup_notes(product)
+        rendered = render_all(templates, profile, notes=notes, setup_guide=True, setup_notes=setup_notes)
+    rendered.update(render_help(help_templates, profile, agent_help=load_agent_help(product)))
+    return rendered
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('--target', default=str(REFERENCE), help='repository to render docs for (default: hull-core)')
-    parser.add_argument('--templates', default=str(REFERENCE), help='reference checkout holding docs/templates/')
-    parser.add_argument('--tag', default=None, help='reference tag recorded in non-reference footers')
+    parser.add_argument('--target', default=None, help='product tree to render docs for')
+    parser.add_argument('--templates', default=str(REFERENCE), help='checkout holding docs/templates/')
     parser.add_argument('--help-only', action='store_true',
-                        help='render only help/*.txt (for the fixture profiles, which have no documentation)')
+                        help='render only help/*.txt (for fixture profiles, which have no documentation)')
     parser.add_argument('--check', action='store_true', help='fail if rendered docs differ from files on disk')
     args = parser.parse_args(argv)
     try:
         templates_root = Path(args.templates).resolve()
+        help_templates = load_help_templates(templates_root)
         templates = {} if args.help_only else load_templates_from_dir(templates_root)
-        target, profile, notes = load_target_inputs(args.target, with_notes=not args.help_only)
-        is_reference = target == templates_root
-        setup_notes = load_setup_notes(target) if is_reference and not args.help_only else ''
-        rendered = {} if args.help_only else render_all(
-            templates, profile, notes=notes, reference_tag=args.tag, is_reference=is_reference,
-            setup_guide=is_reference, setup_notes=setup_notes)
-        rendered.update(render_help(load_help_templates(templates_root), profile, agent_help=load_agent_help(target)))
+        if args.check and args.target is None:
+            names = _assembler().list_products(REFERENCE)
+            if not names:
+                raise RenderError(f'{REFERENCE}: no product definitions found')
+            for name in names:
+                try:
+                    _render_product(REFERENCE, name, templates, help_templates, help_only=args.help_only)
+                except RenderError as error:
+                    raise RenderError(f'{name}: {error}') from None
+            return 0
+        target = Path(args.target or REFERENCE).resolve()
+        target, profile, notes = load_target_inputs(target, with_notes=not args.help_only,
+                                                    allow_fixture=args.help_only)
+        if args.help_only:
+            rendered = {}
+        else:
+            setup_notes = load_setup_notes(target)
+            rendered = render_all(templates, profile, notes=notes, setup_guide=True, setup_notes=setup_notes)
+        rendered.update(render_help(help_templates, profile, agent_help=load_agent_help(target, allow_fixture=args.help_only)))
         if args.check:
             stale = []
             for rel, expected in rendered.items():

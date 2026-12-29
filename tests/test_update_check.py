@@ -26,7 +26,8 @@ CORE = 'hull-core'
 # helper, so naming each one here runs the coverage guard when it changes.
 PINNED_HELPERS = ('tests/systemd-sample.x86_64.Containerfile', 'tests/systemd-sample.aarch64.Containerfile',
                   'tests/mirror_rpm_runtime.py')
-PRODUCTS = [CORE, *(f'hull-fixture-{n}' for n in range(1, 7))]
+PRODUCTS = [CORE]
+WRAPPERS = ('hull-amber', 'hull-cobalt', 'hull-jade', 'hull-opal', 'hull-quartz', 'hull-slate')
 KIT = 'fixture-toolchain'
 DIGEST = 'sha256:' + 'a' * 64
 OLDER = 'sha256:' + 'b' * 64
@@ -71,13 +72,16 @@ class FixtureWorkspace(unittest.TestCase):
                     {'name': 'version', 'regex': r'(?<=^ARG TOOL_VERSION=)[^\s]+'},
                     {'name': 'action', 'regex': r'(?<=example/checkout@)[0-9a-f]{40}'},
                 ],
-                'skip': [{'glob': 'docs/validation.md', 'reason': 'Historical pins'}],
+                'skip': [{'glob': 'docs/validation/*', 'reason': 'Historical pins'}],
             },
             'inputs': [],
         }
         for repo in [*PRODUCTS, KIT]:
             (self.workspace / repo).mkdir()
             self.git(repo, 'init', '-q')
+        (self.workspace / CORE / 'tools').mkdir()
+        self.tool_path = self.workspace / CORE / 'tools/update-check.py'
+        shutil.copy2(TOOL, self.tool_path)
 
     def git(self, repo, *args):
         subprocess.run(['git', *args], cwd=self.workspace / repo, check=True, capture_output=True)
@@ -96,7 +100,7 @@ class FixtureWorkspace(unittest.TestCase):
     def run_inventory(self, *scope, env=None, inventory=None):
         self.save_inventory()
         return subprocess.run(
-            [sys.executable, '-I', str(TOOL), 'inventory',
+            [sys.executable, '-I', str(self.tool_path), 'inventory',
              '--workspace', str(self.workspace), '--inventory', str(inventory or self.inventory_path), *scope],
             env=env, capture_output=True, text=True, timeout=30,
         )
@@ -105,10 +109,8 @@ class FixtureWorkspace(unittest.TestCase):
 class InventoryTests(FixtureWorkspace):
     def setUp(self):
         super().setUp()
-        locations = []
-        for repo in PRODUCTS:
-            self.write(repo, 'Containerfile', f'FROM example:24@{DIGEST}\n')
-            locations.append(location(repo, 'Containerfile', 'index', IMAGE_PATTERN, repo == CORE))
+        locations = [location(CORE, 'Containerfile', 'index', IMAGE_PATTERN)]
+        self.write(CORE, 'Containerfile', f'FROM example:24@{DIGEST}\n')
         for arch, digest in [('amd64', AMD64), ('arm64', ARM64)]:
             self.write(CORE, f'tests/{arch}.py', f'IMAGE = "example@{digest}"\n')
             locations.append(location(CORE, f'tests/{arch}.py', arch, r'@(?P<pin>sha256:[0-9a-f]{64})'))
@@ -116,9 +118,9 @@ class InventoryTests(FixtureWorkspace):
             'runtime', 'products', locations,
             {'end': '2028-04-30', 'page': 'https://fixture.test/lifecycle', 'read': '2026-12-22'},
         ))
-        self.write(PRODUCTS[1], 'tool.env', 'ARG TOOL_VERSION=1.2.3\n')
+        self.write(CORE, 'tool.env', 'ARG TOOL_VERSION=1.2.3\n')
         self.inventory['inputs'].append(item(
-            'agent', 'products', [location(PRODUCTS[1], 'tool.env', 'version', VERSION_PATTERN)],
+            'agent', 'products', [location(CORE, 'tool.env', 'version', VERSION_PATTERN)],
         ))
         workflow = '.github/workflows/ci.yml'
         pattern = r'example/checkout@(?P<pin>[0-9a-f]{40})'
@@ -138,7 +140,7 @@ class InventoryTests(FixtureWorkspace):
         output = self.assert_status(self.run_inventory(), 0)
         for text in ('products', 'kits', 'runtime', 'agent', 'checkout', DIGEST, AMD64, ARM64, COMMIT,
                      '1.2.3', 'amd64', 'arm64', f'{CORE}/toolchain-kit/.github/workflows/ci.yml',
-                     f'{KIT}/.github/workflows/ci.yml', *(f'{name}/Containerfile' for name in PRODUCTS)):
+                     f'{KIT}/.github/workflows/ci.yml', f'{CORE}/Containerfile'):
             self.assertIn(text, output)
 
     def test_products_scope_accepts_absent_kit_checkout(self):
@@ -148,23 +150,37 @@ class InventoryTests(FixtureWorkspace):
         self.assertNotIn(f'{KIT}/', output)
 
     def test_repo_group_and_input_filters_combine(self):
-        output = self.assert_status(self.run_inventory('--repo', PRODUCTS[1]), 0)
+        output = self.assert_status(self.run_inventory('--repo', CORE), 0)
         self.assertIn('runtime', output)
         self.assertIn('agent', output)
-        self.assertNotIn('checkout', output)
+        self.assertIn('checkout', output)
+        self.assertNotIn(f'{KIT}/.github/workflows/ci.yml', output)
         output = self.assert_status(self.run_inventory('--input', 'agent'), 0)
         self.assertIn('1.2.3', output)
         self.assertNotIn(DIGEST, output)
         output = self.assert_status(self.run_inventory(
-            '--group', 'kits', '--group', 'products', '--repo', CORE, '--repo', PRODUCTS[1],
-            '--input', 'agent',
+            '--group', 'kits', '--group', 'products', '--repo', CORE, '--input', 'agent',
         ), 0)
         self.assertIn('1.2.3', output)
         self.assertNotIn(DIGEST, output)
         self.assertNotIn('checkout', output)
 
+    def test_checkout_named_hull_reports_the_same_inventory(self):
+        before = self.assert_status(self.run_inventory(), 0)
+        checkout = self.workspace / CORE
+        renamed = self.workspace / 'hull'
+        checkout.rename(renamed)
+        self.save_inventory()
+        result = subprocess.run(
+            [sys.executable, '-I', str(renamed / 'tools/update-check.py'), 'inventory',
+             '--workspace', str(self.workspace), '--inventory', str(self.inventory_path)],
+            capture_output=True, text=True, timeout=30,
+        )
+        after = self.assert_status(result, 0)
+        self.assertEqual(after, before)
+
     def test_unknown_scope_values_fail_before_reading_checkouts(self):
-        shutil.rmtree(self.workspace / CORE)
+        shutil.rmtree(self.workspace / KIT)
         for arg in ('--group', '--repo', '--input'):
             with self.subTest(arg=arg):
                 output = self.assert_status(self.run_inventory(arg, 'unknown-fixture'), 2)
@@ -184,22 +200,23 @@ class InventoryTests(FixtureWorkspace):
         self.assertIn(OLDER, output)
 
     def test_historical_and_untracked_pins_are_skipped(self):
-        self.write(CORE, 'docs/validation.md', f'example@{OLDER}\n')
+        self.write(CORE, 'docs/validation/archive/hull-core.md', f'example@{OLDER}\n')
         self.write(CORE, 'tests/untracked.py', f'example@{OLDER}\n', tracked=False)
         output = self.assert_status(self.run_inventory(), 0)
         self.assertNotIn(OLDER, output)
 
     def test_stale_location_is_reported(self):
-        moved = self.workspace / PRODUCTS[1] / 'tool.env'
-        moved.write_text('ARG MOVED_VERSION=1.2.3\n', encoding='utf-8')
+        self.write(CORE, 'tool.env', 'ARG MOVED_VERSION=1.2.3\n')
         output = self.assert_status(self.run_inventory(), 1)
-        self.assertIn(f'{PRODUCTS[1]}/tool.env', output)
+        self.assertIn(f'{CORE}/tool.env', output)
 
-    def test_differing_wrapper_copy_keeps_coverage_status(self):
-        self.write(PRODUCTS[1], 'Containerfile', f'FROM example:24@{OLDER}\n')
+    def test_differing_copy_keeps_coverage_status(self):
+        self.write(CORE, 'extra/Containerfile', f'FROM example:24@{OLDER}\n')
+        self.inventory['inputs'][0]['locations'].append(
+            location(CORE, 'extra/Containerfile', 'index', IMAGE_PATTERN, owner=False))
         output = self.assert_status(self.run_inventory(), 0)
         self.assertIn('Copies that differ', output)
-        self.assertIn(f'{PRODUCTS[1]}/Containerfile', output)
+        self.assertIn(f'{CORE}/extra/Containerfile', output)
         self.assertIn(OLDER, output)
         self.assertIn(DIGEST, output)
 
@@ -222,8 +239,9 @@ class InventoryTests(FixtureWorkspace):
         self.assertIn('Git', output)
 
 
-def load_tool():
-    spec = importlib.util.spec_from_file_location('hull_update_check', TOOL)
+
+def load_tool(path=None):
+    spec = importlib.util.spec_from_file_location('hull_update_check', path or TOOL)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -358,7 +376,7 @@ class FakeTransport:
 class CheckTests(FixtureWorkspace):
     def setUp(self):
         super().setUp()
-        self.tool = load_tool()
+        self.tool = load_tool(self.tool_path)
         self.answers = json.loads(ANSWERS.read_text(encoding='utf-8'))
         self.answers['GET https://api.github.com/repos/fixture-org/paged/releases?per_page=100&page=1'] = {
             'status': 200, 'headers': {}, 'json': [
@@ -686,9 +704,9 @@ class CheckTests(FixtureWorkspace):
         self.assertEqual(inputs['agent']['decision'], 'review: candidate 1.2.3')
 
     def test_copy_that_differs_is_listed(self):
-        self.write(PRODUCTS[2], 'pins/agent.env', 'PIN_AGENT_VERSION=1.1.0\n')
+        self.write(CORE, 'second/agent.env', 'PIN_AGENT_VERSION=1.1.0\n')
         self.inventory['inputs'][0]['locations'].append(
-            location(PRODUCTS[2], 'pins/agent.env', 'version', r'^PIN_AGENT_VERSION=(?P<pin>\S+)$', owner=False))
+            location(CORE, 'second/agent.env', 'version', r'^PIN_AGENT_VERSION=(?P<pin>\S+)$', owner=False))
         code, inputs, _, _ = self.run_json()
         self.assertEqual(code, 0)
         self.assertEqual(inputs['agent']['copies'][0]['pin'], '1.1.0')
@@ -726,7 +744,7 @@ class WaitExemptionTests(FixtureWorkspace):
 
     def setUp(self):
         super().setUp()
-        self.tool = load_tool()
+        self.tool = load_tool(self.tool_path)
         self.inventory['sources'] = {'github-releases': {'hosts': HOSTS['github-releases']}}
         self.inventory['scan']['patterns'] = []
         committed = json.loads((ROOT / 'tools/update-inputs.json').read_text(encoding='utf-8'))
@@ -958,12 +976,20 @@ class InventoryGuardTests(unittest.TestCase):
         self.data, _ = self.tool.load_inventory(ROOT / 'tools/update-inputs.json')
 
     def test_repository_lists_match_the_family(self):
-        products = json.loads((ROOT / 'setup/family-paths.json').read_text(encoding='utf-8'))['products']
         spec = importlib.util.spec_from_file_location('hull_parity_for_update_check', ROOT / 'tools/parity.py')
         parity = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(parity)
-        self.assertEqual(self.data['repositories']['products'], list(products))
+        self.assertEqual(self.data['repositories']['products'], ['hull-core'])
         self.assertEqual(self.data['repositories']['kits'], list(parity.KITS))
+
+    def test_no_former_wrapper_repository_remains(self):
+        for repo in WRAPPERS:
+            with self.subTest(repo=repo):
+                self.assertNotIn(repo, self.data['repositories']['products'])
+                self.assertNotIn(repo, self.data['repositories']['kits'])
+                for entry in self.data['inputs']:
+                    for loc in entry['locations']:
+                        self.assertNotEqual(loc['repo'], repo, entry['id'])
 
     def test_every_pattern_reads_a_pin(self):
         for rule in self.data['scan']['patterns']:
@@ -1014,16 +1040,18 @@ class InventoryGuardTests(unittest.TestCase):
                 self.assertEqual([(loc['repo'], loc['path']) for loc in owners], [('hull-core', path)])
                 self.assertTrue(any(loc['repo'] == 'hull-core' and loc['path'].startswith('products/')
                                     and not loc.get('owner') for loc in entry['locations']))
+                self.assertEqual({loc['repo'] for loc in entry['locations']}, {'hull-core'})
 
     @unittest.skipUnless(shutil.which('git') and (ROOT / '.git').exists(), 'needs this checkout and git')
     def test_this_checkout_is_covered(self):
         tmp = tempfile.TemporaryDirectory(prefix='update-guard-', dir=test_setting('TEST_TMPDIR'))
         self.addCleanup(tmp.cleanup)
-        (Path(tmp.name) / CORE).symlink_to(ROOT, target_is_directory=True)
         result = subprocess.run(
             [sys.executable, '-I', str(TOOL), 'inventory', '--repo', CORE, '--workspace', tmp.name],
             capture_output=True, text=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('Copies that differ\n', result.stdout)
+        self.assertEqual(result.stdout.rsplit('Copies that differ\n', 1)[1].strip(), '')
 
     @unittest.skipUnless(shutil.which('git') and (ROOT / '.git').exists(), 'needs this checkout and git')
     def test_every_location_here_selects_the_guard(self):

@@ -128,7 +128,7 @@ active when enabled; compatibility is not guaranteed and denials stop startup.
 The guard adds
 unprivileged Landlock and restrictive seccomp, preserving the OCI profile.
 New Unix services are unavailable; fixed-peer pairs may have private inert names.
-See network/README.md for packaging and docs/validation.md for measured evidence.
+See network/README.md for packaging and docs/validation/README.md for measured evidence.
 Every session container, in all network modes, drops all
 capabilities, enables no-new-privileges and receives the memory, CPU and process
 budgets whose cgroup v2 controller the rootless engine delegates (only with the

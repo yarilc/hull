@@ -6,13 +6,6 @@ Defines per-repository product versioning, deterministic release archive packagi
 
 ## Requirements
 
-### Requirement: Per-repository product version file
-Each Hull repository SHALL store its product release version in a root `VERSION` file containing a single-line semantic version (`X.Y.Z`) followed by LF. This file SHALL be per-repository, excluded from `tests/test_reference_copy.py`, and distinct from harness CLI version files such as `.version`.
-
-#### Scenario: Repository defines its own semantic version
-- **WHEN** a wrapper repository pins a `VERSION` of `1.0.0` while keeping its harness CLI version file unchanged
-- **THEN** `VERSION` is read as `1.0.0` without conflicting with reference-copy byte-identity checks or harness CLI version pins
-
 ### Requirement: Deterministic release archive packaging
 The shared release packager SHALL derive the runtime payload from `setup/common.py --manifest` plus `<name>.ps1`, `launcher/windows/*.ps1`, `LICENSE`, `README.md`, `CHANGELOG.md`, and user-facing `docs/` guides, excluding `tests/`, `openspec/`, `tools/`, and `.github/`, and emit `<name>-vX.Y.Z.tar.gz`, `<name>-vX.Y.Z.zip`, and `SHA256SUMS`.
 
@@ -51,66 +44,39 @@ The packager SHALL verify local documentation links against each archive during 
 - **WHEN** the same source inputs and timestamp are packaged twice
 - **THEN** both archive formats and their checksums are byte-for-byte reproducible and documentation link validation requires no network access
 
-### Requirement: Hardened continuous integration workflow
-Each repository SHALL ship a shared `.github/workflows/ci.yml` triggered on pushes to `main` and pull requests and callable from release verification. It SHALL make Git history and published tags available to its checks. All external GitHub Actions SHALL be pinned to full 40-character commit SHAs and use least-privilege permissions. CI SHALL run static checks, LF checks, ShellCheck, PSScriptAnalyzer, and host unit tests.
-
-#### Scenario: Pull request triggers shared CI gate
-- **WHEN** a pull request or push to `main` runs `.github/workflows/ci.yml`
-- **THEN** static checks, linters, and host unit suites run using SHA-pinned actions without requiring container runtime execution or sibling checkouts
-
-#### Scenario: Fresh checkout has the historical inventory input
-- **WHEN** `hull-core` starts CI from a fresh checkout for a pull request, push to `main`, or release verification, and the historical reference tag is published in the repository
-- **THEN** the commit selected by the event stays checked out and the host unit suite can read the tag's inventory
-
-#### Scenario: Historical reference tag is unavailable
-- **WHEN** the historical inventory check in `hull-core` cannot resolve its required Git tag to a readable tree
-- **THEN** the check fails with a diagnostic that names the exact tag and explains how to verify its presence on the remote and fetch it
-
 ### Requirement: Release gate, attestation, and publication workflow
-Each repository SHALL ship a shared `.github/workflows/release.yml` triggered on `v*.*.*` tag pushes. Before publication it SHALL verify that the tag matches `v<VERSION>` with a matching `CHANGELOG.md` section, run the CI gate, validate the operator smoke record for the tag, package the archives and run the extracted-archive self-check. It SHALL then emit `actions/attest-build-provenance` attestations for public repositories and publish the GitHub Release via `gh release create`.
+The monorepo SHALL ship `.github/workflows/release.yml`, triggered on `v*.*.*` tag pushes. Before publication it SHALL check that the tag matches `v<VERSION>` and a `CHANGELOG.md` section, run the CI gate, check the smoke record for the tag, package every product and self-check every pair. It SHALL then attest every asset and publish one GitHub Release, `Hull vX.Y.Z`, in the repository that runs it.
 
 #### Scenario: Matching version tag publishes verified GitHub Release
-- **WHEN** an annotated tag `v1.0.0` matching `VERSION` and `CHANGELOG.md` is pushed to a public Hull repository, CI passes, the smoke record is valid and the self-check passes
-- **THEN** the workflow publishes the GitHub Release with `.tar.gz`, `.zip`, `SHA256SUMS`, build provenance attestations, and release notes
+- **WHEN** an annotated tag `v1.3.0` matching `VERSION` and `CHANGELOG.md` is pushed to the public monorepo, CI passes, the smoke record is valid and the self-check passes
+- **THEN** the workflow publishes `Hull v1.3.0` with both archives of every product, one `SHA256SUMS`, build provenance attestations, and release notes with each product's pinned components
 
 #### Scenario: Mismatched tag and VERSION fails before publication
-- **WHEN** a pushed tag `v1.0.1` does not match `VERSION` (`1.0.0`) or lacks a `CHANGELOG.md` entry
+- **WHEN** a pushed tag `v1.3.1` does not match `VERSION` (`1.3.0`) or lacks a `CHANGELOG.md` entry
 - **THEN** the release workflow fails during validation and creates no GitHub Release
 
 #### Scenario: Smoke record or self-check fails before publication
 - **WHEN** a pushed tag matches `VERSION` and `CHANGELOG.md`, but its smoke record is not valid for the tag or the extracted-archive self-check fails
 - **THEN** the release workflow fails, names the reason, and creates no GitHub Release or attestation
 
-### Requirement: Repository release hygiene
-For every product release, each Hull repository SHALL provide:
-- a Keep-a-Changelog `CHANGELOG.md` section for the released version;
-- the uniform MIT copyright holder `Yari Latini Corazzini` in `LICENSE`;
-- the family parity table in `docs/network-contract.md`, identical across the repositories;
-- concise GitHub Release download guidance in the rendered `README.md`.
-
-#### Scenario: Repository is ready for a product release
-- **WHEN** a Hull repository is prepared for the product release `X.Y.Z`
-- **THEN** it passes `tools/legacy-names.py`, `tools/render_docs.py --check`, the license and changelog consistency checks and the parity table alignment
-
-#### Scenario: A product joins the family
-- **WHEN** a product is prepared for its first public release
-- **THEN** it meets the same hygiene as every other Hull repository
-- **AND** the parity tables of all repositories list it
+#### Scenario: Workflow names no repository
+- **WHEN** the repository is renamed on GitHub
+- **THEN** the workflow publishes to the renamed repository without an edit, because it reads the repository from the workflow context and names no repository or product
 
 ### Requirement: Publication uses a verified commit on main
-Each Hull repository SHALL require the GitHub Actions CI `verify` status check for merges into `main`. The product release procedure SHALL require a commit reachable from published `main` with successful CI, including the archive and checksum dry-run, before pushing its annotated `vX.Y.Z` tag.
+The monorepo SHALL require the GitHub Actions CI `verify` status check for merges into `main`. The release procedure SHALL require a commit reachable from published `main` with successful CI, including the packaging and checksum dry-run of every product, before pushing its annotated `vX.Y.Z` tag.
 
 #### Scenario: Failed CI blocks a merge into main
 - **WHEN** a pull request targets `main` and the required CI check fails
 - **THEN** GitHub blocks the merge under the branch rules
 
 #### Scenario: Product tag is ready for publication
-- **WHEN** a maintainer prepares a product tag for a commit reachable from published `main` and CI on that commit has passed, including the dry-run of archive generation and checksum verification
-- **THEN** the maintainer may push the annotated product tag and the release workflow runs its verification on the tagged commit before publication
+- **WHEN** a maintainer prepares the release tag for a commit reachable from published `main` and CI on that commit has passed, including the dry-run of archive generation and checksum verification
+- **THEN** the maintainer may push the annotated tag, and the release workflow runs its verification on the tagged commit before publication
 
 #### Scenario: Product tag candidate has no successful CI run
 - **WHEN** the candidate is outside published `main` or its exact commit has a failed, pending, or missing CI run
-- **THEN** the publication procedure defers pushing its product tag until both requirements are met
+- **THEN** the publication procedure defers pushing the release tag until both requirements are met
 
 ### Requirement: Release payload holds the modules its code imports
 The release packager SHALL refuse a payload in which a Python file imports a module that the checkout tracks outside `tests/`, `tools/` and `.github/` while the payload leaves that module out. The error SHALL name the importing file and the missing module's path.
@@ -150,39 +116,6 @@ The release packager SHALL provide an offline self-check of a directory holding 
 - **WHEN** a manifest path is missing from the extracted tree, or `--hull-version` or `--hull-help` fails or prints output other than the expected output for the host
 - **THEN** the self-check fails naming the check and its output, and the CI job or release workflow that ran it fails before any publication
 
-### Requirement: Product operator smoke record
-Each Hull repository SHALL keep a `release-smoke.json`, outside the release payload, in which an operator records per architecture the smoke checks run on a real host with the extracted candidate archive:
-- product version, candidate commit, architecture, date, operator and host;
-- a result for each required check: `setup`, `version` and `session`.
-
-The record SHALL be valid for tag `vX.Y.Z` only under the rules below.
-
-#### Scenario: Required checks
-- **WHEN** an operator smoke-tests a candidate on one architecture
-- **THEN** `setup` passes when guided setup from the extracted archive completes, including its sandbox smoke check
-- **AND** `version` passes when the managed command prints `<name> X.Y.Z`
-- **AND** `session` passes when the managed command opens an offline session with `--hull-shell -c true` that exits 0
-
-#### Scenario: Validity rules
-- **WHEN** the release workflow checks the record for tag `vX.Y.Z`
-- **THEN** it requires version `X.Y.Z` and, for both `x86_64` and `aarch64`, a run with a date and an operator, a full candidate commit that is an ancestor of the tagged commit and differs from it only in `release-smoke.json`, and a pass for `setup`, `version` and `session`
-
-#### Scenario: Valid record
-- **WHEN** the operator records passing checks for `1.2.0` on both architectures at commit C, commits only `release-smoke.json` on top of C, and tags that commit `v1.2.0`
-- **THEN** the release workflow accepts the record
-
-#### Scenario: Code changed after smoke
-- **WHEN** a commit after the recorded candidate changes any file other than `release-smoke.json`
-- **THEN** the record is rejected and no release is published
-
-#### Scenario: Architecture or check missing
-- **WHEN** the record has no run for `aarch64`, or the `x86_64` run lacks a pass for `session`
-- **THEN** the record is rejected with a reason per architecture and no release is published
-
-#### Scenario: CI reports the record without failing
-- **WHEN** CI runs on a commit whose `release-smoke.json` is missing, records another version, or does not confirm the current version
-- **THEN** CI prints a note with the reason and its result does not depend on the record
-
 ### Requirement: Product verification checks publication privacy
 The product CI `verify` job SHALL run the family Git identity and documentation checks on pull requests, pushes to `main` and release verification. It SHALL cover the proposed commit history, the tested tree and, for an annotated release tag, the actual tagger. It SHALL run from a single checkout, offline after checkout and tool setup, with read-only repository access.
 
@@ -199,7 +132,7 @@ The product CI `verify` job SHALL run the family Git identity and documentation 
 - **THEN** verification fails before attestation or publication
 
 ### Requirement: Product artifacts are checked before publication
-Product packaging dry-runs and tagged releases SHALL check both finished archive formats for forbidden members and identifying documentation. The checks SHALL exclude `docs/validation.md`, `AGENTS.md`, `CLAUDE.md` and `release-smoke.json` from the payload and inspect the final release notes. Any failure SHALL prevent attestation and publication. Verification of previously published assets SHALL retain its existing contract.
+Packaging dry-runs and tagged releases SHALL check both finished archive formats of every product for forbidden members and identifying documentation. The checks SHALL keep `docs/validation/`, `AGENTS.md`, `CLAUDE.md` and `release-smoke.json` out of every payload and inspect the final release notes. Any failure SHALL prevent attestation and publication. Verification of previously published assets SHALL retain its existing contract.
 
 #### Scenario: Only one format contains prohibited material
 - **WHEN** one archive contains a repository-only record or a rendered help file containing a personal path
@@ -213,24 +146,8 @@ Product packaging dry-runs and tagged releases SHALL check both finished archive
 - **WHEN** both archives contain only permitted documentation and the notes pass
 - **THEN** the checks leave the archive bytes, executable modes, checksum files and commit-pinned documentation links unchanged
 
-### Requirement: Packaging products from their definitions
-In a checkout with product definitions, the packager SHALL accept `--product <name|all>` with `--output-dir`. It SHALL assemble each selected product into private staging and apply the payload, link, import, privacy and determinism rules of packaging without `--product`, resolving repository-only links against the checkout. It SHALL write both archives of each product and one `SHA256SUMS` listing all of them. Without `--product` its behavior SHALL be unchanged.
-
-#### Scenario: Root product packaged both ways
-- **WHEN** at one commit and one `SOURCE_DATE_EPOCH` the packager runs once without `--product` and once with `--product hull-core`
-- **THEN** both runs write byte-identical archives and an identical `SHA256SUMS`
-
-#### Scenario: Every product packaged at once
-- **WHEN** `--product all` runs in a checkout with three product definitions
-- **THEN** the output directory holds six archives and one `SHA256SUMS` with their six lines sorted by file name
-- **AND** each archive holds only its own product's files under `<name>-vX.Y.Z/`
-
-#### Scenario: Product mode without definitions
-- **WHEN** `--product` is given in a checkout without `products/` or `tools/assemble.py`, names an unknown product, or is combined with an option other than `--root`, `--output-dir`, `--tag`, `--source-repository`, `--source-revision` and `--functional-hash`
-- **THEN** the packager exits nonzero before writing anything and names the cause
-
 ### Requirement: Functional payload digest
-The packager SHALL compute a product's functional digest as the SHA-256 of a versioned header line and one line `<mode> <sha256> <path>` per functional path, sorted by path. The functional paths are those of `setup/common.py --manifest` without `VERSION`, plus `<name>.ps1` and `launcher/windows/*.ps1`, with modes as in the archives. `--functional-hash` SHALL print `<name> <digest>` for the checkout or for each selected product. The self-check SHALL print it for each archive.
+The packager SHALL compute a product's functional digest as the SHA-256 of a versioned header line and one line `<mode> <sha256> <path>` per functional path, sorted by path. The functional paths are those of `setup/common.py --manifest` without `VERSION`, plus `<name>.ps1` and `launcher/windows/*.ps1`, with archive modes. `--functional-hash` SHALL print `<name> <digest>` for each selected product, or for a product tree given with `--root`. The self-check SHALL print it for each archive.
 
 #### Scenario: Metadata and guides do not change the digest
 - **WHEN** only `VERSION`, `CHANGELOG.md`, `README.md` or a Markdown guide changes
@@ -244,6 +161,10 @@ The packager SHALL compute a product's functional digest as the SHA-256 of a ver
 - **WHEN** the digest of one product is computed from the checkout, from its assembled tree and from its extracted release archive
 - **THEN** the three digests are equal
 
+#### Scenario: Change in one product definition
+- **WHEN** only `products/hull-amber/agent/hooks.sh` changes
+- **THEN** only `hull-amber`'s functional digest changes
+
 ### Requirement: Self-check of several archive pairs
 The archive self-check SHALL accept a `SHA256SUMS` that lists the `<name>-vX.Y.Z.tar.gz` and `.zip` pairs of several products of one version, and SHALL verify every pair with the checks of a single pair. It SHALL fail when a listed file is missing, a pair is incomplete, the versions differ or a product repeats.
 
@@ -256,36 +177,169 @@ The archive self-check SHALL accept a `SHA256SUMS` that lists the `<name>-vX.Y.Z
 - **THEN** the self-check fails naming the archive, before extracting anything
 
 #### Scenario: One pair keeps working
-- **WHEN** the self-check runs on the output of packaging without `--product`
-- **THEN** it verifies that pair as before
+- **WHEN** the self-check runs on the output of `--product hull-amber`
+- **THEN** it verifies that pair with the checks of a single pair
 
 ### Requirement: Validation records are repository-only
-The packager SHALL treat `docs/validation.md` and every `docs/validation/<name>.md` as repository-only material, with one rule that names no product. An archived link to one of them SHALL become an HTTPS source link at the build's commit, and no archive SHALL hold them.
+The packager SHALL treat every file under `docs/validation/` as repository-only material, with one rule that names no product or record. An archived link to one of them SHALL become an HTTPS source link at the build's commit, and no archive SHALL hold them.
 
 #### Scenario: Agent guide links its product record
-- **WHEN** `--product hull-opal` packages a guide that links `validation/hull-opal.md`
-- **THEN** the archived link names `docs/validation/hull-opal.md` at the source revision, and the archive holds no file under `docs/validation/`
+- **WHEN** `--product hull-opal` packages a guide that links `validation/README.md`
+- **THEN** the archived link names `docs/validation/README.md` at the source revision, and the archive holds no file under `docs/validation/`
 
 #### Scenario: Missing record
-- **WHEN** an archived link names a `docs/validation/<name>.md` that the source revision lacks
+- **WHEN** an archived link names a file under `docs/validation/` that the source revision lacks
 - **THEN** packaging exits unsuccessfully and names the referring document and the destination
 
-### Requirement: Continuous integration covers every product
-In a checkout with `tools/assemble.py` and `tools/product-tests.py`, the shared CI workflow SHALL also, for every listed product:
-- check the assembly;
-- run ShellCheck at warning level on each generated `agent/launcher.sh`;
-- run each agent product's test-tree host suites;
-- package `--product all` and verify its `SHA256SUMS` and archives, expecting two archives for each listed product.
+#### Scenario: Archived record linked
+- **WHEN** a contract links `validation/archive/hull-core.md`
+- **THEN** the archived link names that file at the source revision
 
-In other checkouts these steps SHALL be skipped. The workflow SHALL name no product.
+### Requirement: Family version file
+The monorepo SHALL store the family release version in a root `VERSION` file that holds a single-line semantic version `X.Y.Z` followed by LF. Assembly SHALL copy it into every product. It SHALL stay distinct from agent CLI version files such as `.version`.
 
-#### Scenario: Reference CI with seven products
-- **WHEN** CI runs in `hull-core` with seven product definitions
-- **THEN** it assembles and checks all seven, runs ShellCheck on their seven generated launcher parts, runs the six agent test trees, and verifies 14 archives and a `SHA256SUMS` of 14 sorted lines
+#### Scenario: Every product reports the family version
+- **WHEN** `VERSION` holds `1.3.0`
+- **THEN** `--hull-version` of every assembled product prints its name and `1.3.0`
+- **AND** `products/hull-quartz/.version` keeps its Pi pin
 
-#### Scenario: Wrapper checkout
-- **WHEN** CI runs in a wrapper checkout that has no `tools/product-tests.py`
-- **THEN** the product steps are skipped and the other steps run unchanged
+### Requirement: Hardened monorepo continuous integration
+The monorepo SHALL ship `.github/workflows/ci.yml`, triggered on pushes to `main` and pull requests and callable from release verification. It SHALL make Git history and published tags available to its checks. Every external GitHub Action SHALL be pinned to a full 40-character commit SHA, with least-privilege permissions. CI SHALL run static checks, LF checks, ShellCheck, PSScriptAnalyzer and host unit tests.
+
+#### Scenario: Pull request triggers the CI gate
+- **WHEN** a pull request or a push to `main` runs `.github/workflows/ci.yml`
+- **THEN** static checks, linters and host unit suites run with SHA-pinned actions, without a container runtime or any kit checkout
+
+#### Scenario: History for the smoke and privacy checks
+- **WHEN** CI starts from a fresh checkout for a pull request, a push to `main` or release verification
+- **THEN** the commit selected by the event stays checked out, and the history that the privacy range check and the smoke record's ancestor check need is available
+
+### Requirement: Family release hygiene
+For every family release, the monorepo SHALL provide a Keep-a-Changelog `CHANGELOG.md` section for the version, the family `LICENSE` with its uniform MIT copyright holder, a root `README.md` landing page that tells an operator to download only the archives of the products they use, and download guidance in each product's rendered `README.md`.
+
+#### Scenario: Monorepo is ready for a family release
+- **WHEN** the monorepo is prepared for the release `X.Y.Z`
+- **THEN** it passes `tools/legacy-names.py`, `tools/render_docs.py --check`, `tools/assemble.py check`, the license and changelog consistency checks and the landing page check
+
+#### Scenario: A product joins the family
+- **WHEN** a product definition is added under `products/`
+- **THEN** the landing page and `setup/family-paths.json` list it, and the next release holds its two archives
+
+### Requirement: Payload-hash operator smoke record
+The monorepo SHALL keep `release-smoke.json` outside every archive, with `schema` 2 and, for each product and architecture, the operator's last run: the `functional_sha256` of the smoke-tested archive, its version, the full candidate commit, the date, the operator, the host and a result for `setup`, `version` and `session`. The file SHALL be JSON with sorted keys, two-space indentation, ASCII only and a final LF.
+
+#### Scenario: Required checks
+- **WHEN** an operator smoke-tests one product's candidate on one architecture
+- **THEN** `setup` passes when guided setup from the extracted archive completes, including its sandbox smoke check
+- **AND** `version` passes when the managed command prints the product's name and the archive's version
+- **AND** `session` passes when the managed command opens an offline session with `--hull-shell -c true` that exits 0
+
+#### Scenario: Deterministic layout
+- **WHEN** the Linux, macOS or Windows helper writes the record for the same runs
+- **THEN** the three files are byte-identical
+
+#### Scenario: Version 1 record
+- **WHEN** `release-smoke.json` does not declare `schema` 2
+- **THEN** the smoke check refuses it, naming the schema
+
+### Requirement: Smoke record check before publication
+`--check-smoke vX.Y.Z` SHALL accept the record only when, for every product that `tools/assemble.py list` prints and for both `x86_64` and `aarch64`, the run holds every field, records the product's current functional digest, passes `setup`, `version` and `session`, and names a full commit that is an ancestor of the checked commit. It SHALL refuse a product that the record lists and the checkout does not define.
+
+#### Scenario: Valid record
+- **WHEN** every product has passing runs of its current digest on both architectures, the operator commits only `release-smoke.json` on top of the candidate, and tags that commit `v1.3.0`
+- **THEN** the release workflow accepts the record
+
+#### Scenario: Payload changed after smoke
+- **WHEN** a commit after the smoke runs changes a functional file of `hull-amber`
+- **THEN** the record is rejected, naming `hull-amber` and the stale architectures, and no release is published
+
+#### Scenario: Unchanged product across releases
+- **WHEN** the functional digest of `hull-core` is unchanged since its runs for `v1.3.0`
+- **THEN** the check accepts those runs for `v1.3.1`
+
+#### Scenario: Product or check missing
+- **WHEN** the record has no `aarch64` run for `hull-jade`, or its `x86_64` run lacks a pass for `session`
+- **THEN** the record is rejected with a reason per product and architecture, and no release is published
+
+#### Scenario: Unknown product
+- **WHEN** the record lists a product that `products/` does not define
+- **THEN** the check refuses the record, naming that product
+
+### Requirement: Smoke readiness report in CI
+`--report-smoke` SHALL print one line per product and architecture that says whether its run is valid for the product's current digest, stale, missing or failing. It SHALL exit 0 whatever the record holds. CI SHALL run it, and its result SHALL NOT depend on the record.
+
+#### Scenario: Stale products reported
+- **WHEN** only `hull-amber`'s digest changed since the recorded runs
+- **THEN** the report names `hull-amber` as stale on both architectures and every other product as ready, and CI passes
+
+#### Scenario: Malformed record
+- **WHEN** `release-smoke.json` is missing or is not valid JSON
+- **THEN** the report prints a note with the reason and exits 0
+
+### Requirement: Smoke helpers record operator runs
+`tools/smoke-candidate.sh` SHALL smoke-test candidates on Linux and macOS hosts. It SHALL package every product from a clean checkout, or take a packaged directory, and verify `SHA256SUMS` and the archives. It SHALL run the required checks of each selected product from its extracted archive with the operator, and record each run in `release-smoke.json`. It SHALL NOT commit, push or change any other file of the checkout.
+
+#### Scenario: Stale products only
+- **WHEN** the operator runs `bash tools/smoke-candidate.sh --product stale`
+- **THEN** it selects each product whose entry for the host's architecture lacks a passing run of the candidate's digest
+
+#### Scenario: One product
+- **WHEN** the operator runs the helper with `--product hull-amber`
+- **THEN** only `hull-amber`'s entry for the host's architecture changes
+
+#### Scenario: Dirty checkout
+- **WHEN** the checkout holds a modified or untracked file other than `release-smoke.json` and the helper must package
+- **THEN** it names the file and exits nonzero before packaging
+
+#### Scenario: Failed check
+- **WHEN** the `version` check of a product fails
+- **THEN** the helper records the run with `version` failed, and exits nonzero
+
+#### Scenario: Package only
+- **WHEN** the operator runs the helper with `--package-only --output DIR`
+- **THEN** it writes the archives, `SHA256SUMS` and `candidates.json`, which names the version, the commit and each product's digest, and runs no check
+
+### Requirement: Windows smoke helper
+`tools/smoke-candidate.ps1` SHALL run on Windows PowerShell 5.1 and PowerShell 7 without Python. It SHALL take a packaged directory with its `candidates.json` and verify `SHA256SUMS`. It SHALL run the required checks of each selected product from its extracted `.zip`, through the product's PowerShell entry and with the operator, and write the record in the layout of the Linux helper.
+
+#### Scenario: Windows run
+- **WHEN** the operator runs the helper for `hull-slate` on Windows
+- **THEN** setup runs through `.\hull-slate.ps1 --hull-setup`, the `version` and `session` checks run through the managed command, and the `x86_64` entry of `hull-slate` is written
+
+#### Scenario: Checksum mismatch
+- **WHEN** an archive does not match `SHA256SUMS`
+- **THEN** the helper names the archive and exits nonzero before extracting anything
+
+#### Scenario: Same bytes as the Linux helper
+- **WHEN** both helpers record the same fixture runs
+- **THEN** they write byte-identical records
+
+#### Scenario: Analyzer and encoding
+- **WHEN** `bash tools/powershell.sh .` runs
+- **THEN** the helper passes PSScriptAnalyzer at warning level and holds only ASCII
+
+### Requirement: Packaging every product from its definition
+In the monorepo, the packager SHALL accept `--product <name|all>` with `--output-dir` and assemble each selected product into private staging. It SHALL apply the payload, link, import, privacy and determinism rules to each product. It SHALL write both archives of each product and one `SHA256SUMS` listing all of them, sorted. Without `--product`, it SHALL work only on a product tree given with `--root`.
+
+#### Scenario: Every product packaged at once
+- **WHEN** `--product all` runs in the monorepo with seven product definitions
+- **THEN** the output directory holds 14 archives and one `SHA256SUMS` with their 14 lines sorted by file name
+- **AND** each archive holds only its own product's files under `<name>-vX.Y.Z/`
+
+#### Scenario: Monorepo without a product option
+- **WHEN** `--output-dir` or `--functional-hash` runs without `--product` in a checkout that holds product definitions
+- **THEN** the packager names `--product`, exits nonzero and writes nothing
+
+#### Scenario: Product mode errors
+- **WHEN** `--product` names an unknown product, or is combined with an option other than `--root`, `--output-dir`, `--tag`, `--source-repository`, `--source-revision` and `--functional-hash`
+- **THEN** the packager exits nonzero before writing anything and names the cause
+
+### Requirement: Continuous integration covers every product of the monorepo
+The monorepo's CI SHALL, for every product that `tools/assemble.py list` prints, check the assembly, run ShellCheck at warning level on its generated `agent/launcher.sh` and run its test-tree host suites. It SHALL package `--product all` and verify its `SHA256SUMS` and archives, expecting two archives per product. The workflow SHALL name no product.
+
+#### Scenario: CI with seven products
+- **WHEN** CI runs with seven product definitions
+- **THEN** it assembles and checks all seven, runs ShellCheck on their seven generated launcher parts, runs the seven test trees, and verifies 14 archives and a `SHA256SUMS` of 14 sorted lines
 
 #### Scenario: Workflow stays agent-neutral
 - **WHEN** the shared identifier scan reads `.github/workflows/ci.yml`

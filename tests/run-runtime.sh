@@ -2,6 +2,15 @@
 # Run tests without host Python, using disposable native Linux state.
 set -Eeuo pipefail
 project_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+if [[ ! -f "$project_root/agent/profile.json" ]]; then
+    mode='runtime'
+    case "${1:-}" in
+        --*) mode=${1#--} ;;
+    esac
+    printf 'run-runtime: %s has no agent/profile.json; run: python3 -I tools/product-tests.py --product hull-core --mode %s\n' \
+        "$project_root" "$mode" >&2
+    exit 2
+fi
 profile_values=$(python3 -I - "$project_root/agent/profile.json" <<'PROFILE'
 import json, sys
 profile = json.load(open(sys.argv[1], encoding='utf-8'))
