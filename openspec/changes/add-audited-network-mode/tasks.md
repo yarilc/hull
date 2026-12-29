@@ -46,7 +46,7 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
 
   Verify that `openspec validate add-audited-network-mode --strict` reports no error or warning, that `git status` is clean, and that `git log --oneline -2` shows the commit on top of `294b8210`.
 - [x] 1.2 Run `python3 -I tools/select-tests.py` for the files that the proposal's Impact section names. Keep its output and `map sha256` in the scratch log for the record (task 9.3). Verify that the log holds the output.
-- [ ] 1.3 Commit the plan revision that answers the verification of `b76a6042` (design D8 and D10; tasks 5.3, 6.1, 6.3 and 9.5 to 9.7):
+- [x] 1.3 Commit the plan revision that answers the verification of `b76a6042` (design D8 and D10; tasks 5.3, 6.1, 6.3 and 9.5 to 9.7):
   - Confirm that `hull-core` is on `add-audited-network-mode` at `b76a6042`, with changes only under `openspec/changes/add-audited-network-mode/`.
   - Stage only `design.md` and `tasks.md` of the change, run `python3 -I -B .github/scripts/privacy.py staged`, and commit them as `Revise add-audited-network-mode qualification plan`.
 
@@ -190,11 +190,11 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
 
   Verify with `python3 -B tools/parallel_tests.py test_netlog` on Python 3.9 and on the session's Python.
 - [x] 5.2 Update `docs/templates/help/netlog.txt.tmpl` with the "Traffic summary help" scenario of `wrapper-help`, and run `python3 -I tools/render_docs.py`. Verify with `python3 -I tools/render_docs.py --check` and `python3 -B tools/parallel_tests.py test_render_docs`.
-- [ ] 5.3 In `setup/netlog.py` `summary()`, catch `RecursionError` together with `ValueError` and `PolicyError` where a line is parsed, and count that line as skipped (design D8). Extend `tests/test_netlog.py` with a log holding one valid record, then a line of 100000 nested `[`, then another valid record. The summary must count both valid records and report one skipped line, with exit status 0. Verify with `python3 -B tools/parallel_tests.py test_netlog` on Python 3.9 and on the session's Python.
+- [x] 5.3 In `setup/netlog.py` `summary()`, catch `RecursionError` together with `ValueError` and `PolicyError` where a line is parsed, and count that line as skipped (design D8). Extend `tests/test_netlog.py` with a log holding one valid record, then a line of 100000 nested `[`, then another valid record. The summary must count both valid records and report one skipped line, with exit status 0. Verify with `python3 -B tools/parallel_tests.py test_netlog` on Python 3.9 and on the session's Python.
 
 ## 6. Qualification
 
-- [ ] 6.1 In `network/qualification_records.py` (design D10):
+- [x] 6.1 In `network/qualification_records.py` (design D10):
   - Replace the `provider` and `mirror` arguments of `expected_checks` with `mode`, and update every caller.
   - Add `AUDITED_CHECKS`.
   - Accept `audited` in the `fingerprint` mode list.
@@ -222,7 +222,7 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
   - `--mode audited` accepted.
 
   Verify with `python3 -B tools/parallel_tests.py test_qualification test_tls_proxy`.
-- [ ] 6.3 Implement the `audited` probe sequence in `network/qualification_probe.py`, and the gate checks in `network/qualify.py` (design D10, the probe and gate tables):
+- [x] 6.3 Implement the `audited` probe sequence in `network/qualification_probe.py`, and the gate checks in `network/qualify.py` (design D10, the probe and gate tables):
   - the counters;
   - the post-TLS evidence window, with a message that names the leaking probe;
   - the record checks through `unique_object`;
@@ -329,13 +329,13 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
 
   Commit the implementation in focused commits and the record as `Record add-audited-network-mode`, each after `python3 -I -B .github/scripts/privacy.py staged`. Verify that `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passes and that `git status` is clean.
 - [x] 9.4 Remove the runner's own scratch subdirectories under `.scratch/add-audited-network-mode/`, keeping the unit brief. Verify that they no longer exist.
-- [ ] 9.5 After tasks 5.3, 6.1 and 6.3, run again what `python3 -I tools/select-tests.py` prints for the files they change, with the same subagent, scratch and log rules as task 9.1, and the host-side modules on Python 3.9 as well. Also run:
+- [x] 9.5 After tasks 5.3, 6.1 and 6.3, run again what `python3 -I tools/select-tests.py` prints for the files they change, with the same subagent, scratch and log rules as task 9.1, and the host-side modules on Python 3.9 as well. Also run:
   - `git diff --check main`;
   - `openspec validate add-audited-network-mode --strict`;
   - `bash tests/run-runtime.sh --qualification` with `audited` among the modes, so that all three `audited` phases run.
 
   Record each result, or its unavailability with the reason. Verify each report against its log, and confirm that no failure is caused by the change.
-- [ ] 9.6 Update the record of task 9.3 in `docs/validation.md`. Add a "Verification fixes" part that holds:
+- [x] 9.6 Update the record of task 9.3 in `docs/validation.md`. Add a "Verification fixes" part that holds:
   - the verification of `b76a6042` and its two defects: the non-TLS `audited` qualification inputs refused, and the gate's tunnel row counts not matching the real proxy;
   - the netlog `RecursionError` polish;
   - the fixes and the new tests;
@@ -343,7 +343,7 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
   - the updated "Follow-up after closure (pending)" list.
 
   Commit the fixes in focused commits and the record as `Update add-audited-network-mode record`, each after `python3 -I -B .github/scripts/privacy.py staged`. Verify that `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passes, that `git status` is clean, and that `git diff --stat main...HEAD` still touches no file under `openspec/specs/`, no guard source and no line of `network/revisions.py`.
-- [ ] 9.7 Remove the runner's own scratch subdirectories under `.scratch/add-audited-network-mode/`, keeping the unit brief. Verify that they no longer exist. Stop here: the runner does not sync specs, archive, merge, tag, propagate, update the shared memory, delete the branch or push.
+- [x] 9.7 Remove the runner's own scratch subdirectories under `.scratch/add-audited-network-mode/`, keeping the unit brief. Verify that they no longer exist. Stop here: the runner does not sync specs, archive, merge, tag, propagate, update the shared memory, delete the branch or push.
 
 ## Follow-up after closure
 

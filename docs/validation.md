@@ -9,7 +9,10 @@ proxy), `8066fca` (engine proxy settings), `5509f9a` (`--hull-netlog
 --summary`), `6c37880` (qualification), `d8c7953` (setup and platform
 entries), `102480d` (documentation), `f7684eb` (engine tests runnable on
 Python 3.9) and `eecf5e7` (local endpoint command in the runtime test
-install), plus this record. Host: Linux `7.2.11-300.fc45.aarch64` `aarch64`,
+install). Round 2, after the verification of `b76a6042`, adds `a74e6b4`
+(revised qualification plan), `9c17846` (netlog recursion skip) and
+`1bc91d1` (qualification input and record-contract fixes), plus this updated
+record. Host: Linux `7.2.11-300.fc45.aarch64` `aarch64`,
 host Python 3.11.2, workspace on `virtiofs`, rootless Podman client 4.3.1
 (`cgroupfs` manager, Netavark, no `newuidmap`), `localhost/docgen:1.1.0`
 (Python 3.12.3) and `localhost/al2023-systemd:1.1.0` (Python 3.9.25). The
@@ -119,6 +122,81 @@ artifact names an AI model; the commit sequence passed `privacy.py staged`
 and `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passed on
 the final head.
 
+**Verification fixes (round 2).** The verification of `b76a6042` found two
+defects and one polish item. First, `Gate.case` wrote `audited: true` and
+`tls: false` for the `shared` and `isolated` phases of an audited gate, while
+`control.fixed_qualification_input` refused every audited input without TLS
+and `mirror: true`; non-TLS audited qualification inputs could therefore not
+be accepted. Second, `verify_audited_records` expected exactly one `open` and
+one `closed` row for `qualification.invalid:443`, while the real proxy writes
+two admitted tunnels (the positive tunnel with bytes and the zero-byte
+mismatched-SNI tunnel): two `open` rows, two `closed` rows and a
+`tls-identity` denial. The polish item required the traffic summary to skip a
+deeply nested JSON line that raises `RecursionError`.
+
+The fixes are committed in `9c17846` and `1bc91d1`. `setup/netlog.py`
+`summary()` now treats `RecursionError` like an unreadable JSON line and
+counts it as skipped; `tests/test_netlog.py` adds a log with a valid record,
+a line of 100,000 nested `[` characters and a second valid record, requiring
+both valid records to be counted, one skipped record reported and exit 0 on
+host Python 3.11, Docgen Python 3.12 and AL2023 Python 3.9. In
+`network/qualify.py`, `Gate.case_input(identity, addresses, workspace, *,
+phase)` builds the phase input for `Gate.case` and writes `audited: true` in
+all three audited phases (`shared`, `isolated`, `tls`) and `mirror: true`
+only in the `tls` phase. `network/control.py` `fixed_qualification_input`
+now requires `mirror: true` in audited mode only when `tls` is true, keeping
+non-TLS audited inputs without `mirror` valid while still refusing
+`mirror: true` with `tls: false` everywhere and `audited: true` outside
+audited mode. `tests/test_qualification.py` adds the mode-by-phase contract
+test covering `offline`, `mirror`, `audited` and `provider` with every
+applicable phase and asserting `control.fixed_qualification_input` accepts
+each helper-produced input, plus the refusal cases (mirror without TLS,
+audited in other modes, missing/false/non-boolean audited and audited TLS
+without mirror). `verify_audited_records` now requires the exact real-proxy
+counts: two `open` `connect` rows and two `closed` `connect` rows for
+`qualification.invalid:443` with an empty ID, one closed row with strict
+non-boolean integer `bytes_out > 0`, one closed row with strict
+`bytes_out == 0` and `bytes_in == 0`, one `tls-identity` denial, the four
+other denials and the plain-HTTP denial; a mismatch names the group and the
+count found. The synthetic `audited_traffic_rows` and their negative tests
+cover missing and duplicated rows in every group, malformed rows (duplicate
+JSON keys, non-object, extra field, boolean port/time), wrong byte counts
+(both closed rows with bytes, both zero, and `bytes_in > 0`) and boolean byte
+counts. `tests/test_tls_proxy.py` adds the end-to-end contract test driving
+the real audited `Proxy` through `ProxyHarness` (positive TLS on `:443`,
+mismatched-SNI TLS on `:443`, denied `:8443`, `unsafe-address`,
+`127.0.0.1:443` and plain-HTTP policy denial) and feeding the resulting
+`traffic.jsonl` to `Gate.verify_audited_records`, which accepts it.
+
+**Results of task 9.5.** `python3 -I tools/select-tests.py main HEAD` still
+reported 65 changed paths at tier default with map sha256
+`491c8cfa1268c5fdb292e67e10141f7d951987db7bd0e941213cb76d1c2eb412`; its
+output is in `.scratch/add-audited-network-mode/runner/select-tests-round2.log`.
+The host full unit discovery ran 1558 tests in 314.259 s with
+`FAILED (failures=8, errors=2, skipped=108)`, including the four new tests;
+all change-specific tests passed and the failures/errors are the same
+pre-sync spec checks and pre-existing host issues named above. The Docgen
+Python 3.12 batch ran 715 tests in 105.356 s with
+`FAILED (failures=4, skipped=38)` (the same SELinux and `hull-quartz`
+baseline failures, no errors); the AL2023 Python 3.9 batch ran 715 tests in
+106.789 s with `FAILED (failures=4, errors=2, skipped=39)` (the same four
+baseline failures and the two existing Python 3.9 `PurePath.parents` slice
+errors); all new and changed tests passed on both Python versions. Python
+3.9.25 compiled all 27 changed Python files (`PY39_COMPILE_OK 27`, exit 0).
+`bash tests/run-runtime.sh --qualification` was attempted again and exited
+125 before running tests because `localhost/hull-core:latest` is absent and
+the local registry `localhost:443` refused the pull; it remains unavailable
+for the same missing-image and `no newuidmap` reasons, so all three audited
+gate phases and the runtime presence/absence checks remain follow-up
+verification. The static checks passed again: `shellcheck.sh .`,
+`powershell.sh .` (78 cases, 0 failed), `bash -n launcher/core.sh`,
+`render_docs.py --check`, `parity.py check` (all sections aligned),
+`legacy-names.py .`, `git diff --check main HEAD`, `openspec validate
+add-audited-network-mode --strict`, `package_release.py --report-smoke` and
+the pinned `actionlint` check on both workflows all exited 0. The invariant
+diff and sibling-checkout checks remain clean, and no AI model names appear
+in the branch.
+
 **Maintenance note.** Setup must be rerun: it rebuilds the egress proxy
 image (new proxy code and audited admission rule) and the engine image
 (`launcher/engine/containers.conf` sets `http_proxy = false` and
@@ -150,9 +228,10 @@ ran without overlapping a container batch.
   from the conservative statement above.
 - Execute task 6.4's `audited` qualification and network runtime sessions
   through `tests/run-runtime.sh --qualification` and `--network` with the
-  prepared images, including the audited fixture tunnel, denied `:8443` and
-  plain HTTP, direct socket denial, mirror read, local endpoint and
-  `--hull-netlog --summary`.
+  prepared images, exercising all three `audited` gate phases (`shared`,
+  `isolated` and `tls`) with the real proxy, the audited fixture tunnel,
+  denied `:8443` and plain HTTP, direct socket denial, mirror read, local
+  endpoint and `--hull-netlog --summary`.
 - Operator check of an `audited` session with real public hosts: a web
   fetch, a release download and a `podman pull` from a public registry in the
   session engine, each reviewed with `--hull-netlog --summary`.
