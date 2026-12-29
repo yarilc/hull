@@ -1,4 +1,4 @@
-"""Credential-free checks that the reference image inputs are pinned (B05)."""
+"""Credential-free checks that the checkout image inputs are pinned (B05)."""
 import ast
 import fnmatch
 import hashlib
@@ -8,11 +8,14 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
-# The reference image is a shell: no agent CLI may be installed.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sandbox_profile import REAL_PROFILE as PROFILE, REAL_ROOT as ROOT  # noqa: E402
+
+# A profile whose image is a plain shell has no agent CLI installed.
 AGENT_CLIS = ('@anthropic-ai/claude-code', '@openai/codex', 'opencode-ai', '@mariozechner/pi-coding-agent')
 # OpenSpec comes from the operator toolchain library, never from the image.
 OPENSPEC = ('@fission-ai/openspec', 'OPENSPEC_VERSION')
@@ -82,16 +85,46 @@ def transport_violations(recipe):
     bootstrap = re.search(r'rootCertificates[^&]*>\s*' + re.escape(BOOTSTRAP_CA), text)
     if not bootstrap or (rewrite and bootstrap.start() > rewrite.start()):
         found.append('bootstrap CA bundle is not exported from the base Node roots before the rewrite')
-    for command in re.findall(r'apt-get\b[^&]*', text):
-        if re.search(r'\b(update|install)\b', command) and 'Acquire::https::CAInfo=' + BOOTSTRAP_CA not in command:
-            found.append('apt-get fetch without the bootstrap CA: ' + command.split(' -y')[0].strip())
+    # Each package-fetch step verifies against a temporary bundle built from the
+    # image roots (the base step from the Node roots) plus the optional secret.
+    for step in (line for line in text.splitlines() if re.match(r'^\s*RUN\b', line)):
+        for command in re.findall(r'apt-get\b[^&]*', step):
+            if not re.search(r'\b(update|install)\b', command):
+                continue
+            match = re.search(r'Acquire::https::CAInfo=(\S+)', command)
+            if match is None:
+                found.append('apt-get fetch without a CA bundle: ' + command.split(' -y')[0].strip())
+                continue
+            bundle = match.group(1)
+            if bundle == BOOTSTRAP_CA:
+                built = re.search(r'rootCertificates[^&]*>\s*' + re.escape(bundle), step)
+            else:
+                built = re.search(r'cat /etc/ssl/certs/ca-certificates\.crt > ' + re.escape(bundle), step)
+            if not built:
+                found.append('apt-get fetch uses a CA bundle not built from image roots: ' + bundle)
+            if not re.search(r'\brm\s+(?:-\S+\s+)*' + re.escape(bundle) + r'(?:\s|$)', step):
+                found.append('apt CA bundle is not removed in its step: ' + bundle)
+            guarded = ('if [ -s /run/secrets/build-ca ]; then cat /run/secrets/build-ca >> '
+                       + bundle + '; fi')
+            if '/run/secrets/build-ca' in step and guarded not in step:
+                found.append('optional build-ca secret is not appended guardedly to ' + bundle)
     # The optional host CA arrives only as a build secret, never as a copied file.
     if not re.search(r'RUN --mount=type=secret,id=build-ca,required=false\b', text):
         found.append('optional build-ca secret mount is missing')
+    if re.search(r'--mount=type=secret,id=build-ca(?!,required=false)', text):
+        found.append('build-ca secret mount must be optional')
     for match in re.finditer(r'(?im)^(?:COPY|ADD)\b[^\n]*(?:\.pem|\.crt|ca-?bundle|certs?\b)', text):
         found.append('CA material copied into the image: ' + match[0])
-    if 'build-ca' in text and not re.search(r'cat /run/secrets/build-ca >> ' + re.escape(BOOTSTRAP_CA), text):
-        found.append('build-ca secret is not appended to the bootstrap CA bundle')
+    guarded_append = [match for match in re.finditer(
+        r'if \[ -s /run/secrets/build-ca \]; then cat /run/secrets/build-ca >> \S+; fi', text)]
+    for match in re.finditer(r'cat /run/secrets/build-ca >>', text):
+        if not any(item.start() <= match.start() < item.end() for item in guarded_append):
+            found.append('unguarded build-ca append: ' + match.group(0))
+    guarded_export = [match for match in re.finditer(
+        r'if \[ -s /run/secrets/build-ca \]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca; fi', text)]
+    for match in re.finditer(r'export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca', text):
+        if not any(item.start() <= match.start() < item.end() for item in guarded_export):
+            found.append('unguarded NODE_EXTRA_CA_CERTS export')
     steps = [line for line in text.splitlines() if BOOTSTRAP_CA in line]
     if not steps or len(steps) != 1 or 'rm -f ' + BOOTSTRAP_CA not in steps[0]:
         found.append('bootstrap CA bundle is not removed in the step that creates it')
@@ -223,49 +256,11 @@ def fragment_violations(recipe):
     return found
 
 
-class ProductRecipeTests(unittest.TestCase):
-    def setUp(self):
-        self.base = (ROOT / 'Containerfile.base').read_text()
-        self.recipe = (ROOT / 'Containerfile').read_text()
-
-    def test_base_holds_the_only_from_and_fragments_obey_their_rules(self):
-        self.assertEqual(violations(self.base), [])
-        self.assertEqual(transport_violations(self.base), [])
-        self.assertEqual(login_path_violations(self.base), [])
-        self.assertEqual(len(re.findall(r'(?m)^FROM ', self.base)), 1)
-        self.assertIn(self.base, self.recipe)
-        self.assertEqual(len(re.findall(r'(?m)^FROM ', self.recipe)), 1)
-        fragments = sorted((ROOT / 'products').glob('*/Containerfile.agent'))
-        fragments += sorted((ROOT / 'tests/fixtures/products').glob('*/Containerfile.agent'))
-        self.assertTrue(fragments)
-        for path in fragments:
-            with self.subTest(fragment=str(path.relative_to(ROOT))):
-                self.assertEqual(fragment_violations(path.read_bytes().decode('utf-8')), [])
-
-    def test_crlf_fragment_file_is_not_masked_by_universal_newlines(self):
-        with tempfile.TemporaryDirectory(prefix='fragment-crlf-') as directory:
-            path = Path(directory) / 'Containerfile.agent'
-            path.write_bytes(b'# fragment\r\nENV A=1\r\n')
-            self.assertTrue(any('carriage return' in item
-                                for item in fragment_violations(path.read_bytes().decode('utf-8'))))
-
-    def test_fragment_violations_are_detected(self):
-        cases = {
-            'from': ('FROM example\n# comment\n', 'FROM at line 1'),
-            'syntax': ('# syntax=docker/dockerfile:1\n', 'parser directive'),
-            'escape': ('# escape=`\n', 'parser directive'),
-            'check': ('# check=error=true\n', 'parser directive'),
-            'carriage return': ('ENV A=1\r\n', 'carriage return'),
-        }
-        for label, (text, message) in cases.items():
-            with self.subTest(label=label):
-                self.assertTrue(any(message in item for item in fragment_violations(text)))
-
-
 class ImagePinTests(unittest.TestCase):
     def setUp(self):
         self.recipe = (ROOT / 'Containerfile').read_text()
 
+    @unittest.skipUnless(PROFILE.command in ('bash', 'sh'), 'the reference shell image starts Bash')
     def test_shipped_recipe_is_pinned_and_starts_bash(self):
         self.assertEqual(violations(self.recipe), [])
         _, args, installs = pins(self.recipe)
@@ -275,6 +270,7 @@ class ImagePinTests(unittest.TestCase):
         self.assertIn('ENTRYPOINT ["bash"]', self.recipe)
         self.assertRegex(self.recipe, r'(?m)^\s+HOME=/hull-home$')
 
+    @unittest.skipUnless(PROFILE.command in ('bash', 'sh'), 'the reference shell image has no agent CLI')
     def test_mutated_recipes_are_rejected(self):
         digest = re.search(r'@sha256:[a-f0-9]{64}', self.recipe)
         anchor = "    && echo 'unset historylog' >> /etc/nanorc \\\n"
@@ -426,6 +422,7 @@ class ImagePinTests(unittest.TestCase):
         self.assertEqual(workdir_violations(self.recipe), [])
         self.assertIn('WORKDIR /workspace', self.recipe)
         mutated = self.recipe.replace('mkdir -p /hull-home /workspace', 'mkdir -p /hull-home')
+        mutated = mutated.replace('mkdir -p /workspace', 'mkdir -p /other')
         self.assertNotEqual(mutated, self.recipe)
         self.assertEqual(workdir_violations(mutated), ['WORKDIR is not created by a build step: /workspace'])
         self.assertTrue(workdir_violations('FROM x@sha256:' + 'a' * 64 + '\nRUN mkdir -p /other\nWORKDIR /workspace\n'))

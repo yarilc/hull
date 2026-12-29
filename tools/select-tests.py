@@ -7,7 +7,8 @@ Usage (from the repository root):
 
 Without HEAD, the changed files are the working tree's against BASE (default
 HEAD), untracked files included; with HEAD, the files changed between the two
-commits. The default tier keeps the map's -k selections; --tag prints the modes
+commits. An existing file path as BASE alone selects that one changed path. The
+default tier keeps the map's -k selections; --tag prints the modes
 in full and the whole unit discovery, as required before a reference tag;
 --full prints everything. A changed file the map does not cover selects
 everything and is named. Git and the Python standard library only; Python 3.9+.
@@ -154,7 +155,10 @@ def main(argv=None):
     parser.add_argument('head', nargs='?')
     args = parser.parse_args(argv)
     amap = areas.load()
-    changed = changed_files(args.base, args.head)
+    path_shortcut = (args.head is None and (ROOT / args.base).exists()
+                     and subprocess.run(['git', '-C', str(ROOT), 'rev-parse', '--verify', '--quiet',
+                                         args.base], capture_output=True).returncode != 0)
+    changed = [args.base] if path_shortcut else changed_files(args.base, args.head)
     selection = select_paths(changed, args.tier or 'default', amap)
     if args.checklist:
         for _, kind, name, command in entries(selection, amap):
@@ -166,8 +170,12 @@ def main(argv=None):
                           'commands': [{'group': group, 'command': command} for group, command in lines],
                           'map_sha256': areas.digest()}, indent=1))
         return 0
-    print(f"{len(changed)} changed path{'s' if len(changed) != 1 else ''} "
-          f"since {args.base}{' to ' + args.head if args.head else ' (working tree)'}, tier {args.tier or 'default'}")
+    if path_shortcut:
+        print(f"{len(changed)} changed path{'s' if len(changed) != 1 else ''}: {args.base}, "
+              f"tier {args.tier or 'default'}")
+    else:
+        print(f"{len(changed)} changed path{'s' if len(changed) != 1 else ''} "
+              f"since {args.base}{' to ' + args.head if args.head else ' (working tree)'}, tier {args.tier or 'default'}")
     group = None
     for name, command in lines:
         if name != group:

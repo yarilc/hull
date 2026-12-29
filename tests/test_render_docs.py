@@ -373,19 +373,15 @@ class RenderDocsTests(unittest.TestCase):
                     )
 
     def test_render_preview_against_sibling_wrappers(self):
-        siblings = [p.parent.parent for p in sorted(ROOT.parent.glob('*/' + self.ap.PROFILE))
-                    if p.parent.parent.resolve() != ROOT.resolve()]
-        if not siblings:
-            self.skipTest('no sibling wrapper checkout next to hull-core')
-        for repo in siblings:
-            with self.subTest(wrapper=repo.name):
-                raw = json.loads((repo / self.ap.PROFILE).read_text(encoding='utf-8'))
-                if raw.get('auth') and 'harness' not in raw:
-                    # A sibling that has not yet adopted hull-ref-1 lacks the harness metadata it requires.
-                    self.skipTest(f'{repo.name} has not adopted a release with harness metadata')
-                _, profile, notes = self.tool.load_target_inputs(repo)
+        products = [path for path in sorted((ROOT / 'products').iterdir())
+                    if (path / self.ap.PROFILE).is_file()]
+        self.assertTrue(products)
+        for product in products:
+            with self.subTest(product=product.name):
+                _, profile, notes = self.tool.load_target_inputs(product)
                 rendered = self.tool.render_all(
-                    self.templates, profile, notes=notes, reference_tag='hull-ref-50', is_reference=False
+                    self.templates, profile, notes=notes, reference_tag='hull-ref-50',
+                    is_reference=product.name == self.ap.load(ROOT / self.ap.PROFILE).name,
                 )
                 self.assertLessEqual(len(rendered['README.md'].splitlines()), 160)
                 for rel, text in rendered.items():
@@ -393,7 +389,7 @@ class RenderDocsTests(unittest.TestCase):
                     self.assertIsNone(self.tool.PLACEHOLDER_RE.search(text), rel)
                     self.assertEqual(
                         [], table_rows_with_unescaped_code_pipe(text),
-                        f'{repo.name}/{rel}: unescaped | in a table code span',
+                        f'{product.name}/{rel}: unescaped | in a table code span',
                     )
                 for item in profile.auth.values():
                     for host in item['hosts']:
@@ -425,14 +421,60 @@ class RenderDocsTests(unittest.TestCase):
         self.assertIn('not applicable', shell_guide)
         self.assertIn('Approval bypass is not applicable', shell_guide)
         self.assertNotIn('`provider`', shell_guide)
+        self.assertIn(f'`~/{shell.config_home}`', shell_guide)
+        self.assertNotIn('~/..', shell_guide)
         agent = self.ap.load(ROOT / 'tests/fixtures/agent/profile.json')
         agent_guide = self.tool.render_all(
             self.templates, agent, is_reference=False, setup_guide=True)['docs/setup.md']
         self.assertIsNone(self.tool.PLACEHOLDER_RE.search(agent_guide))
         self.assertIn('`provider`', agent_guide)
         self.assertIn(agent.approval_bypass_env, agent_guide)
+        self.assertIn(f'`~/{agent.config_home}`', agent_guide)
+        self.assertNotIn('~/..', agent_guide)
         for method in agent.auth:
             self.assertIn(f'`{method}`', agent_guide)
+
+    def test_reference_guide_keeps_its_sections(self):
+        profile = self.ap.load(ROOT / self.ap.PROFILE)
+        notes = self.tool.load_setup_notes(ROOT)
+        rendered = self.tool.render_all(
+            self.templates, profile, notes='', is_reference=True, setup_guide=True,
+            setup_notes=notes)['docs/setup.md']
+        self.assertIn('Basic setup selects `mirror` for this profile', rendered)
+        self.assertIn('proposes `offline` because this profile declares no authentication methods', rendered)
+        self.assertIn('Authentication methods are not applicable', rendered)
+        self.assertIn('Approval bypass is not applicable', rendered)
+        self.assertIn('It checks the `bash` shell;', rendered)
+        self.assertIn('Login assistance is not applicable', rendered)
+        self.assertIn(f'`~/{profile.config_home}`', rendered)
+        self.assertNotIn('~/..', rendered)
+        self.assertNotIn('agent wrappers', rendered)
+        self.assertNotIn('hull-amber.ps1', rendered)
+        self.assertNotIn('ANTHROPIC_API_KEY', rendered)
+        non_reference = self.tool.render_all(
+            self.templates, profile, notes='', is_reference=False, setup_guide=True,
+            setup_notes=notes)['docs/setup.md']
+        self.assertEqual(rendered.splitlines()[1:], non_reference.splitlines()[1:])
+        self.assertNotEqual(rendered.splitlines()[0], non_reference.splitlines()[0])
+
+    def test_agent_setup_notes_render_in_each_product_guide(self):
+        for product in sorted((ROOT / 'products').iterdir()):
+            if product.name == self.ap.load(ROOT / self.ap.PROFILE).name:
+                continue
+            with self.subTest(product=product.name):
+                _, profile, notes = self.tool.load_target_inputs(product)
+                setup_notes = self.tool.load_setup_notes(product)
+                self.assertTrue(setup_notes.strip())
+                rendered = self.tool.render_all(
+                    self.templates, profile, notes=notes, is_reference=False,
+                    setup_guide=True, setup_notes=setup_notes, product_definition=True)
+                guide = rendered['docs/setup.md']
+                self.assertIsNone(self.tool.PLACEHOLDER_RE.search(guide))
+                for paragraph in [part.strip() for part in setup_notes.split('<!-- setup-notes:')][1:]:
+                    body = paragraph.split('-->', 1)[1].strip()
+                    first_line = body.splitlines()[0]
+                    self.assertIn(first_line, guide)
+                self.assertIn(f'docs/validation/{product.name}.md', guide)
 
     def test_setup_notes_slot_refusals(self):
         profile = self.ap.load(ROOT / self.ap.PROFILE)
@@ -502,6 +544,48 @@ class RenderDocsTests(unittest.TestCase):
                 self.assertIn(profile.approval_bypass_env, text)
                 for method in profile.auth:
                     self.assertIn(f'`{method}`', text)
+
+    def test_assembled_agent_product_renders_its_validation_record(self):
+        spec = importlib.util.spec_from_file_location('render_test_assemble', ROOT / 'tools/assemble.py')
+        assembler = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(assembler)
+        reference = assembler.product_tree('hull-core', ROOT)
+        agent = assembler.product_tree('hull-cobalt', ROOT)
+        self.assertIn('docs/validation.md', reference['README.md'][1].decode('utf-8'))
+        self.assertNotIn('validation/hull-core.md', reference['README.md'][1].decode('utf-8'))
+        self.assertIn('docs/validation/hull-cobalt.md', agent['README.md'][1].decode('utf-8'))
+        for rel in ('docs/antigravity.md', 'docs/security.md', 'docs/macos.md'):
+            self.assertIn('validation/hull-cobalt.md', agent[rel][1].decode('utf-8'), rel)
+        self.assertIn('docs/validation/hull-cobalt.md', agent['docs/setup.md'][1].decode('utf-8'))
+        self.assertIn('docs/validation/hull-cobalt.md', agent['help/main.txt'][1].decode('utf-8'))
+        self.assertNotIn('docs/validation/', '\n'.join(agent))
+
+    def test_reference_and_sibling_target_renders_stay_byte_identical(self):
+        targets = [ROOT]
+        targets.extend(p.parent.parent for p in sorted(ROOT.parent.glob('*/' + self.ap.PROFILE))
+                       if p.parent.parent.resolve() != ROOT.resolve())
+        for repo in targets:
+            with self.subTest(target=repo.name):
+                _, profile, notes = self.tool.load_target_inputs(repo)
+                is_reference = repo.resolve() == ROOT.resolve()
+                reference_tag = None
+                if not is_reference:
+                    match = re.search(r'adopted from `hull-core` `(hull-ref-\d+)`',
+                                      (repo / 'README.md').read_text(encoding='utf-8'))
+                    if match:
+                        reference_tag = match.group(1)
+                rendered = self.tool.render_all(
+                    self.templates, profile, notes=notes, reference_tag=reference_tag,
+                    is_reference=is_reference, setup_guide=is_reference,
+                    setup_notes=self.tool.load_setup_notes(repo) if is_reference else '',
+                )
+                rendered.update(self.tool.render_help(
+                    self.help_templates, profile,
+                    agent_help=self.tool.load_agent_help(repo)))
+                for rel, text in rendered.items():
+                    self.assertTrue((repo / rel).is_file(), f'{repo.name}/{rel}')
+                    self.assertEqual((repo / rel).read_bytes(), text.encode('utf-8'),
+                                     f'{repo.name}/{rel}')
 
     def test_rendered_relative_links_and_anchors_resolve(self):
         rendered_files = [ROOT / 'README.md', *(ROOT / 'docs' / f'{name}.md'

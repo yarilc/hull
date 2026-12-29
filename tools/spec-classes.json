@@ -28,6 +28,12 @@
   ],
   "family": [
     "adoption-runner",
+    "agent-hull-amber",
+    "agent-hull-cobalt",
+    "agent-hull-jade",
+    "agent-hull-opal",
+    "agent-hull-quartz",
+    "agent-hull-slate",
     "change-validation",
     "family-alignment",
     "family-product-release",

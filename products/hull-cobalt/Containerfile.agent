@@ -1,0 +1,51 @@
+# Image inputs are pinned. Update them only through the maintenance procedure in
+# docs/antigravity.md ("Updating pinned image inputs") and record the result in docs/validation/hull-cobalt.md.
+
+# Official agy release artifacts and SHA-512 values, as listed on 2026-12-07 by
+# https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_<arch>.json
+ARG AGY_VERSION=1.6.4
+ARG AGY_URL_AMD64=https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/linux-x64/cli_linux_x64.tar.gz
+ARG AGY_SHA512_AMD64=ec5844c3130cd78b9ccdb10ec9bf6f6ec960933b4cc3efe7c23c6a80b4635591d2a4b3cc9d8e25c5afe0b60adddca3452cbea67112bade42f09240ad5e1d3272
+ARG AGY_URL_ARM64=https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/linux-arm/cli_linux_arm64.tar.gz
+ARG AGY_SHA512_ARM64=4ccca64dd7eb8aafcc0513350f4d7f3b46c71c2a71751eca329a0c492b4c59fe627d9e741786dcba0fb02c70143747392eb1380573ce0629690868afee409265
+
+ENV AGY_CLI_DISABLE_AUTO_UPDATE=true
+
+# Install the recorded official artifact for this architecture after verifying
+# its SHA-512. Explicit wrapper rebuilds disable the build cache. The download
+# verifies TLS against the image roots plus the optional build-ca secret (host CA
+# trust); the combined bundle lives in /tmp/agy and is removed with it.
+RUN --mount=type=secret,id=build-ca,required=false \
+    dpkg-query -W -f='${db:Status-Status}\n' gzip libc6 libgcc-s1 libstdc++6 openssl \
+    | awk 'BEGIN { n = 0; ok = 1 } { n++; if ($0 != "installed") ok = 0 } END { if (n != 5 || !ok) exit 1 }' \
+    && case "$(uname -m)" in \
+        x86_64|amd64) agy_url="$AGY_URL_AMD64"; agy_sha512="$AGY_SHA512_AMD64" ;; \
+        aarch64|arm64) agy_url="$AGY_URL_ARM64"; agy_sha512="$AGY_SHA512_ARM64" ;; \
+        *) echo "Unsupported architecture for agy: $(uname -m)" >&2; exit 1 ;; \
+    esac \
+    && mkdir /tmp/agy \
+    && cat /etc/ssl/certs/ca-certificates.crt > /tmp/agy/ca.pem \
+    && if [ -s /run/secrets/build-ca ]; then cat /run/secrets/build-ca >> /tmp/agy/ca.pem; fi \
+    && curl --fail --show-error --silent --location --proto-redir '=https' --cacert /tmp/agy/ca.pem "$agy_url" -o /tmp/agy/agy.tar.gz \
+    && printf '%s  /tmp/agy/agy.tar.gz\n' "$agy_sha512" | sha512sum --check --strict - \
+    && tar -xzf /tmp/agy/agy.tar.gz -C /tmp/agy antigravity \
+    && install -m 0755 /tmp/agy/antigravity /usr/local/bin/agy \
+    && rm -rf /tmp/agy \
+    && agy_reported=$(agy --version) \
+    && case "$agy_reported" in "$AGY_VERSION"|"$AGY_VERSION "*) ;; *) echo "agy reports $agy_reported, expected $AGY_VERSION" >&2; exit 1 ;; esac \
+    && file /usr/local/bin/agy \
+    && rm -rf /hull-home \
+    && mkdir -m 1777 /hull-home
+
+COPY container-entrypoint.sh /usr/local/bin/hull-cobalt-entrypoint
+# The loopback relay and its multiplex module run inside restricted sessions; the
+# guard itself is never part of the image.
+COPY network/relay.py network/mux.py network/revisions.py /opt/hull-egress/
+RUN chmod 755 /usr/local/bin/hull-cobalt-entrypoint \
+    && chmod 644 /opt/hull-egress/relay.py /opt/hull-egress/mux.py /opt/hull-egress/revisions.py
+
+# /workspace is created in the package step above: a WORKDIR missing from every
+# layer is created and chowned by the engine at each container start, which
+# fails for large domain UIDs under --userns=keep-id.
+WORKDIR /workspace
+ENTRYPOINT ["/usr/local/bin/hull-cobalt-entrypoint"]

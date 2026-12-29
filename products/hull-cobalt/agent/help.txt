@@ -1,0 +1,16 @@
+  HULL_COBALT_YOLO        enable agy --dangerously-skip-permissions: 1, true or
+                          yes (case-insensitive; default: disabled; never
+                          applied in shell mode)
+  GEMINI_API_KEY          forwarded by name only: in provider mode only to
+                          gemini-api sessions, in the other modes only when
+                          HULL_COBALT_ENV_VARS lists it; requires
+                          modelProvider: gemini
+
+agy sends telemetry to play.googleapis.com, even with telemetryEnabled: false.
+The google-account profile admits that host, so account-mode telemetry
+reaches Google; gemini-api, offline and mirror sessions deny it, audited
+sessions admit and log it, and unrestricted sessions do not filter it.
+
+There is no D-Bus session or keyring in the container: agy keeps account
+tokens in files in its state directory, protected by Unix permissions only.
+Sign-in uses the remote URL and code flow with a host browser.

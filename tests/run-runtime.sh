@@ -2,7 +2,16 @@
 # Run tests without host Python, using disposable native Linux state.
 set -Eeuo pipefail
 project_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-image=${HULL_CORE_IMAGE:-localhost/hull-core:latest}
+profile_values=$(python3 -I - "$project_root/agent/profile.json" <<'PROFILE'
+import json, sys
+profile = json.load(open(sys.argv[1], encoding='utf-8'))
+print(profile['env_prefix'], profile['images']['agent'], profile['images']['toolchain'])
+PROFILE
+)
+read -r env_prefix image_name toolchain_name <<< "$profile_values"
+image_var=${env_prefix}_IMAGE
+image=${!image_var:-${image_name}:latest}
+guard_toolchain_default=${toolchain_name}:development
 rootless=$(podman info --format '{{.Host.Security.Rootless}}')
 [[ "$rootless" == true ]] || { printf 'A rootless engine is required.\n' >&2; exit 1; }
 # Inside a session, CONTAINER_HOST names the session container engine over
@@ -23,17 +32,17 @@ sample_environment=()
 for name in HULL_TEST_ENGINE_SAMPLE HULL_TEST_SYSTEMD_SAMPLE; do
     [[ -z "${!name:-}" ]] || sample_environment+=(--env "$name=${!name}")
 done
-pattern=test_runtime.py
+pattern='test_runtime*.py'
 guard_environment=()
 if [[ "${1:-}" == --wrapper ]]; then
-    # The shared launcher tests and this wrapper's own: test_launcher.py, test_wrapper.py.
+    # The shared launcher tests and the product's own wrapper tests.
     pattern='test_[lw][ar][au]*.py'
     shift
 elif [[ "${1:-}" == --setup ]]; then
     pattern=test_setup.py
     shift
 elif [[ "${1:-}" == --setup-runtime ]]; then
-    pattern=test_setup_runtime.py
+    pattern='test_setup_runtime*.py'
     shift
 elif [[ "${1:-}" == --qualification ]]; then
     pattern=test_qualification.py
@@ -42,7 +51,7 @@ elif [[ "${1:-}" == --network-feasibility ]]; then
     pattern=test_network_feasibility.py
     shift
 elif [[ "${1:-}" == --network ]]; then
-    pattern=test_network_runtime.py
+    pattern='test_network_runtime*.py'
     shift
 elif [[ "${1:-}" == --network-policy ]]; then
     pattern=test_network_policy.py
@@ -52,7 +61,7 @@ elif [[ "${1:-}" == --mux ]]; then
     shift
 elif [[ "${1:-}" == --guard || "${1:-}" == --guard-idle ]]; then
     pattern=test_guard.py
-    guard_toolchain=$(podman image inspect --format '{{.Id}}' "${HULL_GUARD_TOOLCHAIN:-localhost/hull-core-guard-toolchain:development}")
+    guard_toolchain=$(podman image inspect --format '{{.Id}}' "${HULL_GUARD_TOOLCHAIN:-$guard_toolchain_default}")
     guard_environment=(--env HULL_GUARD_TESTS=1 --env "HULL_GUARD_TOOLCHAIN=$guard_toolchain")
     if [[ "$1" == --guard-idle ]]; then
         guard_environment+=(--env HULL_IDLE_TESTS=1)
@@ -92,7 +101,7 @@ podman run --rm --interactive --userns=keep-id --user "$(id -u):$(id -g)" \
     --workdir "$checkout" \
     --env CONTAINER_HOST=unix:///run/podman/podman.sock \
     --env HULL_RUNTIME_TESTS=1 \
-    --env "HULL_CORE_IMAGE=$image" \
+    --env "${image_var}=$image" \
     --env "HULL_TEST_STATE_ROOT=$native_state" \
     "${guard_environment[@]}" "${sample_environment[@]}" \
     --entrypoint python3 "$image" \

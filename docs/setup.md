@@ -30,39 +30,35 @@ Invalid budget answers are asked again. A budget requires a positive limit,
 and memory requires a unit. On Windows and macOS, the CA file must be readable
 inside the Linux Podman Machine.
 
-Basic setup selects `provider` for profiles with authentication methods and
-`mirror` for profiles without them, including this reference shell. The setup plan names the provider profile used for remote inference.
+Basic setup selects `mirror` for this profile, which declares no authentication
+methods and cannot enter provider mode. Provider mode is unavailable, so the setup
+plan names no provider profile.
 For the destinations allowed by each profile, see the README. Scripts that drive
 the setup prompts should omit the former provider acknowledgement answer.
 Both setup commands reuse the first mirror acknowledgement in the protected
 installation. Approved dependency upstreams can observe request paths and timing.
 
-For wrappers that enable the basic provider question, setup lists the methods
-declared by the protected profile. Choose one explicitly on a fresh install.
-On rerun, Enter keeps a compatible method from the active release or restored
-desktop preferences. The selected method determines the protected provider
-policy and credential instructions. Setup saves the method when it activates
-the release and never asks for an API key.
+Authentication methods are not applicable: this profile declares none, so
+setup does not ask for a method and never asks for an API key.
 
 On a fresh installation, basic setup uses shared state and the current
-workspace. On native Linux, shared state defaults to `~/.config/<wrapper>` and
+workspace. On native Linux, shared state defaults to `~/.config/hull-core` and
 the profile's shared directories; on macOS and Windows Podman Machine hosts, shared state
-defaults to `${HOME}/.config/hull/<wrapper>/config` (and isolated state
-defaults to `${HOME}/.config/hull/<wrapper>/state`) with shared
+defaults to `${HOME}/.config/hull/hull-core/config` (and isolated state
+defaults to `${HOME}/.config/hull/hull-core/state`) with shared
 directories under `${HOME}/.config/hull/shared/<relative>`, so user data
 survives machine recreation. When a host sandbox directory is active, setup
 saves portable non-secret choices (`schema_version: 1`) atomically to
-`${HOME}/.config/hull/<wrapper>/preferences.json` on activation and seeds
+`${HOME}/.config/hull/hull-core/preferences.json` on activation and seeds
 fresh-machine setup defaults from it without copying or importing guest-local
 credentials. Reruns offer the same resource and CA defaults and reuse
 applicable defaults for omitted choices such as installation location, state
-and session lifetime. Basic setup enables YOLO for agent profiles that support
-it.
+and session lifetime. Approval bypass is not applicable: this profile declares no bypass variable.
 
 Run `--hull-advanced-setup` to choose networking, authentication, state,
 workspace scope, installation paths, Podman endpoint, permission bypass where
 supported, CA settings, session lifetime and maintenance. Fresh advanced setup
-proposes `provider` where available and `offline` for this reference shell.
+proposes `offline` because this profile declares no authentication methods.
 Advanced setup offers the saved settings on rerun.
 
 Basic setup checks explicit, saved and default Unix endpoints for a verified
@@ -133,7 +129,7 @@ re-verification and offers interactively to restore them via
 leaves the activated sandbox ready and prints the manual restore command.
 
 Setup and qualification refuse provider mode for this profile before any
-image, proxy or container operation. Each agent wrapper documents its provider profiles.
+image, proxy or container operation because it declares no authentication methods.
 
 Restricted modes admit native Linux and WSL2 x86_64, and Linux aarch64 on Apple
 Silicon Podman Machine, with a matching guard and usable Landlock ABI >= 3,
@@ -482,13 +478,15 @@ or inaccessible existing roots are diagnosed before maintenance confirmation.
 The configuration directory, or the isolated state directory, must belong to
 the caller, permit read/write/traverse access and deny all group/other
 permissions. Whether shared directories (the profile's `native.shared_dirs`;
-this shell declares none) must also be private depends on the optional
+this profile declares none) must also be private depends on the optional
 profile field `native.private_shared_dirs`:
 
-- `false`, the default and this shell's value: shared directories are created
-  privately when missing and must be accessible. Existing modes are kept.
+- `false`: shared directories are created privately when missing and must be
+  accessible. Existing modes are kept.
 - `true`: the wrapper refuses non-private shared directories. Setup then checks
   them the same way as the configuration directory, before any image work.
+
+This profile's `native.private_shared_dirs` is `false`.
 
 A refusal names the path and the reason: not a directory, another owner,
 missing access, or group/other permissions with the observed mode. Setup never
@@ -640,7 +638,7 @@ persistent effects remain and are reported; setup does not remove shared
 engine resources or undo service enablement automatically.
 
 Each wrapper owns its setup image IDs. Setup labels the proxy, engine and
-guard toolchain images it builds with `io.hull.product=<wrapper>`, so different
+guard toolchain images it builds with `io.hull.product=hull-core`, so different
 wrappers on the same Podman engine get distinct immutable image IDs while
 Podman still shares their underlying filesystem layers on disk. Multiple
 releases of the same wrapper can still share an image ID when build inputs are
@@ -664,7 +662,7 @@ names it and no release records its image ID, in every installation root of
 every wrapper that uses that engine. Run the commands below where the
 installations and their images are: on Linux and WSL as the user who ran setup,
 and on macOS and Windows inside the machine (`podman machine ssh hull`). The
-glob covers the default installation roots, `~/.local/lib/<wrapper>`; add
+glob covers the default installation roots, `~/.local/lib/hull-core`; add
 `<root>/releases/*/setup.json` for every other root, which the `installation=`
 line of its managed command names. The commands change nothing: they print the
 tags that can be removed, and stop when they find no release.
@@ -748,15 +746,8 @@ No Windows variable is forwarded to setup, except `WRAPPER_WINDOWS_SETUP=1`,
 machine start so guest setup does not ask a second time), and an optional
 `WRAPPER_WINDOWS_INSTALLATION`. That setup marker makes setup leave out the
 Linux `PATH` guidance and the managed-command lines, and print that the Windows
-entry starts sessions; the entry then prints the exact command. In an agent
-wrapper, the pending authentication steps are for PowerShell too:
-
-- a login that the user postpones is `<name>.ps1` followed by the login
-  arguments, for example `hull-amber.ps1 auth login --claudeai`, or
-  `<name>.ps1` alone for an interactive sign-in;
-- an API key method asks to set `$env:<KEY> = '...'` in PowerShell before
-  `<name>.ps1`, for example `$env:ANTHROPIC_API_KEY`. The entry forwards that
-  variable by name.
+entry starts sessions; the entry then prints the exact command. Authentication steps are not applicable for PowerShell: this profile declares
+no authentication methods and needs no login or API key.
 
 `.\hull-core.ps1 --hull-install` runs the same checks, copies
 the checkout's setup inputs and Windows scripts into
@@ -809,15 +800,15 @@ stay on guest storage (see [macOS guide](macos.md#host-persistence-confighull-vs
 Setup from the macOS entry also installs the managed command on the Mac
 (`install-macos-managed-command`):
 - Before contacting the guest, the entry refuses an unrelated file at
-  `~/.local/bin/<name>`, or a `~/.local/lib/<name>` that is not a private
+  `~/.local/bin/hull-core`, or a `~/.local/lib/hull-core` that is not a private
   directory of the operator.
 - Both setup plans list `macOS command: <path>` before applying. Basic setup
   resolves the Linux paths automatically. In advanced setup, the path prompts
   identify settings that refer to the Linux guest.
 - Only when the guest setup completes does the entry write the Mac copy:
   - every setup input, with the bytes sent to the guest, into a new private
-    `~/.local/lib/<name>/releases/<id>`;
-  - an atomic replacement of `~/.local/lib/<name>/current`;
+    `~/.local/lib/hull-core/releases/<id>`;
+  - an atomic replacement of `~/.local/lib/hull-core/current`;
   - the managed command, a `/bin/sh` script that runs the copy's entry.
 
   Setup run from the installed copy keeps that copy. A declined, failed or
@@ -866,10 +857,11 @@ manifest digest are published in the [Rocky Linux ARM64 manifest](https://hub.do
 ## Readiness and authentication
 
 Setup smoke-checks the actual installed wrapper with the selected state, network
-and CA settings, without credentials in its environment. It checks the Bash
-shell; offline smoke also exercises enforced Unix socket denial, direct egress
-denial and own-loopback/pair compatibility. ABI query success alone is not
-accepted. Failure prevents activation and returns nonzero.
+and CA settings, without credentials in its environment.
+It checks the `bash` shell;
+offline smoke also exercises enforced Unix socket denial, direct egress denial
+and own-loopback/pair compatibility. ABI query success alone is not accepted.
+Failure prevents activation and returns nonzero.
 
 When the smoke launch fails, or does not confirm readiness, setup prints the
 last lines of the wrapper's standard error, labeled `hull-core: smoke:`,
@@ -882,12 +874,11 @@ Completion distinguishes:
 
 | Result | Meaning |
 | --- | --- |
-| `Sandbox: ready`, authentication not applicable | Installation and smoke passed. The reference profile has nothing to authenticate. |
+| `Sandbox: ready`, authentication not applicable | Installation and smoke passed. This profile declares no authentication methods. |
 | setup incomplete | A prerequisite/preparation/smoke step failed. Setup returns nonzero and leaves the last activated release selected. |
 
-Profiles with authentication methods (the agent wrappers) add login assistance
-and a separate authentication status here; the reference shell never asks for
-a login or a key.
+Login assistance is not applicable: this profile declares no authentication
+methods and never asks for a login or a key.
 
 The wrapper reclassifies Podman 4.3's successful `Should restart: false` message
 as informational (`INFO[...]` or `level=info`), preserving its timestamp and

@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "name": "hull-quartz",
+  "display_name": "Pi",
+  "wrapper": "hull-quartz.sh",
+  "env_prefix": "HULL_QUARTZ",
+  "label_namespace": "io.hull-quartz",
+  "identifiers": ["hull-quartz", "hull_quartz", "anthropic", "openai", "openrouter", "opencode"],
+  "harness": {"name": "Pi Coding Agent", "vendor": "Earendil Inc."},
+  "images": {
+    "agent": "localhost/hull-quartz",
+    "proxy": "localhost/hull-quartz-egress",
+    "toolchain": "localhost/hull-quartz-guard-toolchain"
+  },
+  "install": {
+    "state_name": "hull-quartz-egress",
+    "files": [".version"]
+  },
+  "native": {
+    "home": "/hull-home",
+    "command": "pi",
+    "config_dir_env": "HULL_QUARTZ_CONFIG_DIR",
+    "approval_bypass_env": "HULL_QUARTZ_YOLO",
+    "config_home": ".pi",
+    "shared_dirs": [],
+    "protected_env": [
+      "PI_", "ANTHROPIC_", "OPENAI_", "OPENROUTER_", "OPENCODE_", "GEMINI_", "GOOGLE_",
+      "GCLOUD_PROJECT", "AWS_", "AZURE_", "CLOUDFLARE_", "QWEN_TOKEN_PLAN_", "XIAOMI_",
+      "ZAI_", "MINIMAX_",
+      "ANT_LING_API_KEY", "DEEPSEEK_API_KEY", "NVIDIA_API_KEY", "MISTRAL_API_KEY",
+      "GROQ_API_KEY", "CEREBRAS_API_KEY", "XAI_API_KEY", "AI_GATEWAY_API_KEY",
+      "RADIUS_API_KEY", "TYPESAFE_API_KEY", "HF_TOKEN", "FIREWORKS_API_KEY",
+      "TOGETHER_API_KEY", "BASETEN_API_KEY", "KIMI_API_KEY", "META_API_KEY",
+      "MOONSHOT_API_KEY", "COPILOT_GITHUB_TOKEN"
+    ],
+    "forwarded_env": [
+      "PI_", "ANTHROPIC_API_KEY", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN",
+      "ANT_LING_API_KEY", "OPENAI_API_KEY", "DEEPSEEK_API_KEY", "NVIDIA_API_KEY",
+      "GEMINI_API_KEY", "MISTRAL_API_KEY", "GROQ_API_KEY", "CEREBRAS_API_KEY",
+      "XAI_API_KEY", "OPENROUTER_API_KEY", "AI_GATEWAY_API_KEY", "ZAI_API_KEY",
+      "ZAI_CODING_CN_API_KEY", "OPENCODE_API_KEY", "RADIUS_API_KEY", "TYPESAFE_API_KEY",
+      "HF_TOKEN", "FIREWORKS_API_KEY", "TOGETHER_API_KEY", "BASETEN_API_KEY",
+      "KIMI_API_KEY", "META_API_KEY", "MINIMAX_API_KEY", "MINIMAX_CN_API_KEY",
+      "MOONSHOT_API_KEY", "QWEN_TOKEN_PLAN_", "XIAOMI_API_KEY",
+      "XIAOMI_TOKEN_PLAN_CN_API_KEY", "XIAOMI_TOKEN_PLAN_AMS_API_KEY",
+      "XIAOMI_TOKEN_PLAN_SGP_API_KEY", "CLOUDFLARE_API_KEY",
+      "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_GATEWAY_ID"
+    ],
+    "environment": {
+      "session": [],
+      "restricted": ["PI_OFFLINE=1", "PI_SKIP_VERSION_CHECK=1"],
+      "provider": [],
+      "unset": [],
+      "reserved": []
+    }
+  },
+  "prompt_for_provider": false,
+  "auth": {
+    "pi": {
+      "description": "includes all 38 fixed-host HTTPS Pi providers (35 hosts) compatible with hull-quartz (see docs/providers.md)",
+      "policy_profile": "pi",
+      "login_args": [],
+      "hosts": [
+        "ai-gateway.vercel.sh",
+        "api.ant-ling.com",
+        "api.anthropic.com",
+        "api.cerebras.ai",
+        "api.cloudflare.com",
+        "api.deepseek.com",
+        "api.fireworks.ai",
+        "api.groq.com",
+        "api.kimi.com",
+        "api.meta.ai",
+        "api.minimax.io",
+        "api.minimaxi.com",
+        "api.mistral.ai",
+        "api.moonshot.ai",
+        "api.moonshot.cn",
+        "api.openai.com",
+        "api.together.ai",
+        "api.typesafe.ai",
+        "api.x.ai",
+        "api.xiaomimimo.com",
+        "api.z.ai",
+        "gateway.ai.cloudflare.com",
+        "generativelanguage.googleapis.com",
+        "inference.baseten.co",
+        "integrate.api.nvidia.com",
+        "open.bigmodel.cn",
+        "opencode.ai",
+        "openrouter.ai",
+        "radius.pi.dev",
+        "router.huggingface.co",
+        "token-plan-ams.xiaomimimo.com",
+        "token-plan-cn.xiaomimimo.com",
+        "token-plan-sgp.xiaomimimo.com",
+        "token-plan.maas.qianwenaiapi.com",
+        "token-plan.maas.qwencloudapi.com"
+      ]
+    }
+  }
+}

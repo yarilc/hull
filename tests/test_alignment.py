@@ -97,9 +97,36 @@ def shared_files(root):
         yield root / name
 
 
-def sibling_identifiers(root):
-    """Identifiers of the wrapper checkouts next to this one, which shared files must not name either."""
+def local_product_identifiers(root):
+    """Identifiers of local product definitions, except the checkout's own product."""
     identifiers = set()
+    root = Path(root)
+    own_name = None
+    own_path = root / agent_profile.PROFILE
+    if own_path.is_file():
+        try:
+            own_name = json.loads(own_path.read_text()).get('name')
+        except (OSError, ValueError, AttributeError):
+            own_name = None
+    products = root / 'products'
+    if not products.is_dir():
+        return identifiers
+    for path in sorted(products.glob('*/' + agent_profile.PROFILE)):
+        if path.parent.parent.name == own_name:
+            continue
+        try:
+            value = json.loads(path.read_text()).get('identifiers', [])
+        except (OSError, ValueError, AttributeError):
+            continue
+        if isinstance(value, list):
+            identifiers.update(item for item in value if isinstance(item, str))
+    return identifiers
+
+
+def sibling_identifiers(root):
+    """Identifiers of sibling wrapper checkouts and other local products."""
+    root = Path(root)
+    identifiers = local_product_identifiers(root)
     for path in sorted(root.parent.glob('*/' + agent_profile.PROFILE)):
         if path.parent.parent.resolve() != root.resolve():
             # Only the identifiers: a sibling on another tag may not validate against this checkout's rules.
@@ -207,14 +234,18 @@ MOUNT_DESTINATION = re.compile(r'\$\{?(?:home|AGENT_HOME)\}?/([^:"\s}]+)')
 
 
 def product_paths(root):
-    """The (kind, home path) pairs a wrapper checkout declares: profile paths and agent_mounts destinations."""
+    """The (kind, home path) pairs a checkout or product definition declares."""
     native = json.loads((root / agent_profile.PROFILE).read_text())['native']
     found = {('config', native['config_home'])} | {('shared_dirs', path) for path in native['shared_dirs']}
     found |= {('cache_dirs', item['path']) for item in native.get('cache_dirs', ())}
     found |= {('scratch_dirs', path) for path in native.get('scratch_dirs', ())}
-    for line in (root / 'agent/launcher.sh').read_text().splitlines():
-        if 'agent_mount_specs' in line:
-            found |= {('agent_mounts', path) for path in MOUNT_DESTINATION.findall(line)}
+    for name in ('agent/launcher.sh', 'agent/hooks.sh'):
+        path = root / name
+        if not path.is_file():
+            continue
+        for line in path.read_text().splitlines():
+            if 'agent_mount_specs' in line:
+                found |= {('agent_mounts', path) for path in MOUNT_DESTINATION.findall(line)}
     return found
 
 
@@ -253,45 +284,66 @@ def checkout_spec_problems(root, profile):
 
 
 def family_differences(root, own_name, table, pending):
-    """Compare the family table with the checkouts beside root.
+    """Compare the family table with the checkouts and product definitions present.
 
     Returns (differences, skipped products, pending entries in use).
     """
+    root = Path(root)
     differences, skipped, used = [], [], set()
+    seen = set()
     for product, listed in sorted(table.items()):
-        checkout = root if product == own_name else root.parent / product
-        if not (checkout / agent_profile.PROFILE).is_file():
+        sources = []
+        if product == own_name:
+            sources.append(root)
+        else:
+            sibling = root.parent / product
+            if (sibling / agent_profile.PROFILE).is_file():
+                sources.append(sibling)
+            definition = root / 'products' / product
+            if product != own_name and (definition / agent_profile.PROFILE).is_file():
+                sources.append(definition)
+        if not sources:
             skipped.append(product)
             continue
         expected = {('config', listed['config'])} | {
             (kind, path) for kind in ('shared_dirs', 'cache_dirs', 'scratch_dirs', 'agent_mounts')
             for path in listed.get(kind, ())
         }
-        declared = product_paths(checkout)
-        for kind, path in sorted(expected ^ declared):
-            entry = (product, kind, path)
-            if entry in pending and product_on_legacy_pin(checkout, pending[entry]):
-                used.add(entry)
-                continue
-            where = 'declared by the checkout but missing from' if (kind, path) in declared else \
-                'listed in but not declared by the checkout, compared with'
-            differences.append(f'{product}: {kind} {path} is {where} {FAMILY_TABLE}')
+        for checkout in sources:
+            declared = product_paths(checkout)
+            for kind, path in sorted(expected ^ declared):
+                entry = (product, kind, path)
+                if entry in pending and product_on_legacy_pin(checkout, pending[entry]):
+                    used.add(entry)
+                    continue
+                where = 'declared by the checkout but missing from' if (kind, path) in declared else \
+                    'listed in but not declared by the checkout, compared with'
+                message = f'{product}: {kind} {path} is {where} {FAMILY_TABLE}'
+                if message not in seen:
+                    seen.add(message)
+                    differences.append(message)
     # A Hull sibling with a valid profile must be in the table: otherwise a new
     # wrapper's reserved paths silently escape toolchain conflict detection.
-    for path in sorted(root.parent.glob('*/' + agent_profile.PROFILE)):
+    profile_paths = list(sorted(root.parent.glob('*/' + agent_profile.PROFILE)))
+    products_dir = root / 'products'
+    if products_dir.is_dir():
+        profile_paths.extend(sorted(products_dir.glob('*/' + agent_profile.PROFILE)))
+    for path in profile_paths:
         name = path.parents[1].name
         if name in table or name == own_name:
             continue
         try:
             profile = json.loads(path.read_text())
-            # A checkout beside this one is a family product only when its
-            # profile names the directory: excluded are release copies and
-            # other directories that happen to hold a profile.
+            # A checkout beside this one or a local product definition is a
+            # family product only when its profile names the directory.
             if profile.get('name') != name or not isinstance(profile.get('native', {}).get('config_home'), str):
                 continue
         except (OSError, ValueError, KeyError, TypeError):
             continue
-        differences.append(f'{name} has a profile but is missing from {FAMILY_TABLE}')
+        message = f'{name} has a profile but is missing from {FAMILY_TABLE}'
+        if message not in seen:
+            seen.add(message)
+            differences.append(message)
     if own_name not in table:
         differences.append(f'{own_name} is missing from {FAMILY_TABLE}')
     return differences, skipped, used
@@ -377,6 +429,89 @@ class FamilyTableAlignment(unittest.TestCase):
             table = {'one': {'config': '.one', 'shared_dirs': [], 'agent_mounts': []}}
             differences, _, _ = family_differences(base / 'one', 'one', table, {})
             self.assertEqual(differences, [f'two has a profile but is missing from {FAMILY_TABLE}'])
+
+    def test_unlisted_product_definition_is_reported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            (base / 'agent').mkdir(parents=True)
+            (base / agent_profile.PROFILE).write_text(json.dumps(
+                {'name': 'one', 'native': {'config_home': '.one', 'shared_dirs': []}}))
+            (base / 'agent/launcher.sh').write_text('agent_mount_specs=()\n')
+            for name, config in (('two', '.two'), ('three', '.three')):
+                (base / 'products' / name / 'agent').mkdir(parents=True)
+                (base / 'products' / name / agent_profile.PROFILE).write_text(json.dumps(
+                    {'name': name, 'native': {'config_home': config, 'shared_dirs': []}}))
+            table = {'one': {'config': '.one', 'shared_dirs': []}}
+            differences, _, _ = family_differences(base, 'one', table, {})
+            self.assertIn(f'two has a profile but is missing from {FAMILY_TABLE}', differences)
+            self.assertIn(f'three has a profile but is missing from {FAMILY_TABLE}', differences)
+
+    def test_product_definitions_are_checked_without_sibling_checkouts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            (base / 'agent').mkdir(parents=True)
+            (base / agent_profile.PROFILE).write_text(json.dumps(
+                {'name': 'one', 'native': {'config_home': '.one', 'shared_dirs': []}}))
+            (base / 'agent/launcher.sh').write_text('agent_mount_specs=()\n')
+            for name, config, shared in (('one', '.one', []), ('two', '.two', ['.cache/two'])):
+                if name == 'one':
+                    directory_path = base
+                else:
+                    directory_path = base / 'products' / name
+                    (directory_path / 'agent').mkdir(parents=True)
+                (directory_path / agent_profile.PROFILE).write_text(json.dumps(
+                    {'name': name, 'native': {'config_home': config, 'shared_dirs': shared}}))
+                if name != 'one':
+                    (directory_path / 'agent/hooks.sh').write_text('agent_mount_specs=()\n')
+            table = {'one': {'config': '.one', 'shared_dirs': []},
+                     'two': {'config': '.two', 'shared_dirs': []}}
+            differences, skipped, used = family_differences(base, 'one', table, {})
+            self.assertEqual(skipped, [])
+            self.assertEqual(used, set())
+            self.assertEqual(differences, [
+                f'two: shared_dirs .cache/two is declared by the checkout but missing from {FAMILY_TABLE}'])
+            (base / 'products/two/agent/profile.json').write_text(json.dumps(
+                {'name': 'two', 'native': {'config_home': '.two', 'shared_dirs': []}}))
+            self.assertEqual(family_differences(base, 'one', table, {})[0], [])
+            (base / 'products/one/agent').mkdir(parents=True)
+            (base / 'products/one/agent/profile.json').write_text(json.dumps(
+                {'name': 'one', 'native': {'config_home': '.wrong', 'shared_dirs': []}}))
+            self.assertEqual(family_differences(base, 'one', table, {})[0], [])
+
+    def test_local_product_definitions_supply_sibling_identifiers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / 'own'
+            base.mkdir()
+            (base / 'agent').mkdir(parents=True)
+            (base / agent_profile.PROFILE).write_text(json.dumps(
+                {'name': 'own', 'native': {'config_home': '.own', 'shared_dirs': []},
+                 'identifiers': ['ownidentifier']}))
+            (base / 'products/own/agent').mkdir(parents=True)
+            (base / 'products/own/agent/profile.json').write_text(json.dumps(
+                {'name': 'own', 'identifiers': ['ownidentifier']}))
+            (base / 'products/other/agent').mkdir(parents=True)
+            (base / 'products/other/agent/profile.json').write_text(json.dumps(
+                {'name': 'other', 'identifiers': ['otheridentifier']}))
+            self.assertEqual(sibling_identifiers(base), ['otheridentifier'])
+
+    def test_injected_identifier_is_reported_without_sibling_checkouts(self):
+        marker = 'injected' + 'identifier'
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / 'own'
+            base.mkdir()
+            for shared in (*SHARED_DIRECTORIES, 'tests'):
+                shutil.copytree(ROOT / shared, base / shared, ignore=shutil.ignore_patterns('__pycache__'))
+            (base / 'agent').mkdir()
+            (base / 'agent/profile.json').write_text(json.dumps(
+                {'name': 'own', 'identifiers': ['ownidentifier']}))
+            (base / 'products/other/agent').mkdir(parents=True)
+            (base / 'products/other/agent/profile.json').write_text(json.dumps(
+                {'name': 'other', 'identifiers': [marker]}))
+            (base / 'network/session.py').write_text(
+                (base / 'network/session.py').read_text() + '\n# ' + marker.title() + ' literal\n')
+            found = violations(base, sibling_identifiers(base))
+            self.assertEqual(len(found), 1, found)
+            self.assertTrue(found[0].startswith('network/session.py:'))
 
     def test_pending_exception_follows_the_legacy_pin(self):
         table = {'one': {'config': '.one'}}

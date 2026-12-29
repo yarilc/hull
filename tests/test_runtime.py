@@ -12,10 +12,10 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common_runtime_cases import CommonRuntimeTests  # noqa: F401  (shared runtime cases)
 from engine_runtime_cases import SessionEngineTests  # noqa: F401  (shared session engine cases)
+from sandbox_profile import REAL_PROFILE as PROFILE, REAL_ROOT as ROOT, REAL_WRAPPER as WRAPPER, \
+    real_env as name
 
-ROOT = Path(__file__).resolve().parents[1]
-WRAPPER = ROOT / 'hull-core.sh'
-IMAGE = os.environ.get('HULL_CORE_IMAGE', 'localhost/hull-core:latest')
+IMAGE = os.environ.get(name('IMAGE'), PROFILE.image('agent', 'latest'))
 ENABLED = os.environ.get('HULL_RUNTIME_TESTS') == '1'
 
 
@@ -38,11 +38,11 @@ class RuntimeTests(unittest.TestCase):
         self.host_home = self.native / 'synthetic-host-home'
         self.host_home.mkdir(mode=0o700)
         self.env = {'PATH': os.environ['PATH'], 'HOME': str(self.host_home), 'TMPDIR': str(self.native),
-                    'HULL_CORE_NETWORK': 'unrestricted',
-                    'HULL_CORE_MAINTENANCE': '1',
-                    'HULL_CORE_IMAGE': IMAGE,
-                    'HULL_CORE_ENGINE': '0',
-                    'HULL_CORE_STATE_DIR': str(self.state)}
+                    name('NETWORK'): 'unrestricted',
+                    name('MAINTENANCE'): '1',
+                    name('IMAGE'): IMAGE,
+                    name('ENGINE'): '0',
+                    name('STATE_DIR'): str(self.state)}
         if os.environ.get('CONTAINER_HOST'):
             self.env['CONTAINER_HOST'] = os.environ['CONTAINER_HOST']
 
@@ -70,8 +70,9 @@ class RuntimeTests(unittest.TestCase):
         context = self.base / 'synthetic-build-context'
         context.mkdir()
         shutil.copyfile(ROOT / '.containerignore', context / '.containerignore')
-        for relative in ('.git/config', '.config/hull-core/bash_history', '.test-state/token',
-                         'custom-private-home/.config/hull-core/token', '.env',
+        config_dir = PROFILE.config_home.strip('/')
+        for relative in ('.git/config', f'{config_dir}/bash_history', '.test-state/token',
+                         f'custom-private-home/{config_dir}/token', '.env',
                          '__pycache__/module.pyc', '.agents/skills/private.md',
                          'nested/unrelated.txt', 'README.md', 'network/policies/secret.json',
                          'network/proxy.py'):
@@ -88,18 +89,22 @@ RUN test -f /hull-build-context/Containerfile \\
 ''')
 
     def test_image_smoke_both_state_modes(self):
-        script = (ROOT / 'tests/image-smoke.sh').read_text()
+        shutil.copyfile(ROOT / 'tests/image-smoke.sh', self.project / 'image-smoke.sh')
+        agent_smoke = ROOT / 'tests/image-smoke-agent.sh'
+        if agent_smoke.is_file():
+            shutil.copyfile(agent_smoke, self.project / 'image-smoke-agent.sh')
         for isolated in ('', str(self.state)):
-            result = self.shell(script, HULL_CORE_STATE_DIR=isolated)
+            result = self.shell('bash image-smoke.sh\n', **{name('STATE_DIR'): isolated})
             self.assert_success(result)
             self.assertIn('Image smoke checks passed.', result.stdout)
 
+    @unittest.skipUnless(PROFILE.command in ('bash', 'sh'), 'the profile command is not a shell')
     def test_bash_arguments_and_status_without_tty(self):
         for isolated in ('', str(self.state)):
             with self.subTest(isolated=isolated):
                 result = subprocess.run([str(WRAPPER), '-c', 'printf "[%s][%s]" "$1" "$2"; exit 7', 'bash',
                                          'with space', ''], cwd=self.project,
-                                        env=self.env | {'HULL_CORE_STATE_DIR': isolated},
+                                        env=self.env | {name('STATE_DIR'): isolated},
                                         stdin=subprocess.DEVNULL, text=True,
                                         capture_output=True, timeout=60)
                 self.assertEqual(result.returncode, 7, result.stderr)

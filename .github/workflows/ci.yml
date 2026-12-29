@@ -47,6 +47,15 @@ jobs:
           set -Eeuo pipefail
           git ls-files -z -- '*.sh' | xargs -0 shellcheck --severity=warning --format=gcc
 
+      - name: ShellCheck generated product launcher parts
+        run: |
+          set -Eeuo pipefail
+          if [ -f tools/product-tests.py ]; then
+            rm -rf "$RUNNER_TEMP/products"
+            python3 -I tools/assemble.py build all --output "$RUNNER_TEMP/products"
+            shellcheck --severity=warning --format=gcc "$RUNNER_TEMP"/products/*/agent/launcher.sh
+          fi
+
       - name: PSScriptAnalyzer and PowerShell shim tests
         run: |
           set -Eeuo pipefail
@@ -109,6 +118,17 @@ jobs:
             done
           fi
 
+      - name: Product test trees
+        run: |
+          set -Eeuo pipefail
+          if [ -f tools/product-tests.py ]; then
+            chmod 700 "$HOME"
+            mkdir -p "$HOME/.cache/hull-ci-product-tests"
+            chmod 700 "$HOME/.cache" "$HOME/.cache/hull-ci-product-tests"
+            export HULL_TEST_TMPDIR="$HOME/.cache/hull-ci-product-tests"
+            python3 -I tools/product-tests.py --product all
+          fi
+
       - name: Release packaging dry-run
         run: |
           set -Eeuo pipefail
@@ -128,4 +148,12 @@ jobs:
             python3 -I -B .github/scripts/package_release.py --product all --output-dir "$RUNNER_TEMP/dist-all"
             (cd "$RUNNER_TEMP/dist-all" && sha256sum -c SHA256SUMS)
             python3 -I -B .github/scripts/package_release.py --verify-archives "$RUNNER_TEMP/dist-all"
+            if [ -f tools/product-tests.py ]; then
+              expected=$(( $(python3 -I tools/assemble.py list | wc -l) * 2 ))
+              actual=$(find "$RUNNER_TEMP/dist-all" -maxdepth 1 -type f \( -name '*.tar.gz' -o -name '*.zip' \) | wc -l)
+              [ "$actual" -eq "$expected" ]
+              [ "$(wc -l < "$RUNNER_TEMP/dist-all/SHA256SUMS")" -eq "$expected" ]
+              LC_ALL=C sort -c -k2,2 "$RUNNER_TEMP/dist-all/SHA256SUMS"
+              echo "Verified $actual archives and $expected sorted SHA256SUMS lines"
+            fi
           fi

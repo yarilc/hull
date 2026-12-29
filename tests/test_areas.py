@@ -540,6 +540,16 @@ class Command(unittest.TestCase):
         return subprocess.run([sys.executable, '-I', str(SELECTOR), *args], cwd=ROOT, capture_output=True,
                               text=True, timeout=60)
 
+    def test_existing_path_argument_selects_that_path(self):
+        jade = self.run_selector('products/hull-jade/agent/hooks.sh')
+        self.assertEqual(jade.returncode, 0, jade.stderr)
+        self.assertIn('--product hull-jade\n', jade.stdout)
+        self.assertNotIn('--product hull-amber\n', jade.stdout)
+        generic = self.run_selector('tests/test_setup_wrapper.py')
+        self.assertEqual(generic.returncode, 0, generic.stderr)
+        for name in ('hull-amber', 'hull-cobalt', 'hull-jade', 'hull-opal', 'hull-quartz', 'hull-slate'):
+            self.assertIn(f'--product {name}\n', generic.stdout)
+
     @unittest.skipUnless((ROOT / '.git').exists(), 'needs this checkout\'s history')
     def test_reference_range_and_json(self):
         tags = subprocess.run(['git', '-C', str(ROOT), 'tag', '-l', 'hull-ref-19', 'hull-ref-20'],

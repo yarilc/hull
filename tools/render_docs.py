@@ -152,8 +152,8 @@ def _help_provider(profile):
     return '\n'.join(lines) + '\n'
 
 
-def _help_tokens(profile, agent_help):
-    tokens = _tokens(profile, 'help', is_reference=False)
+def _help_tokens(profile, agent_help, product_definition=False, is_reference=False):
+    tokens = _tokens(profile, 'help', is_reference=is_reference, product_definition=product_definition)
     agent_text = agent_help.rstrip('\n')
     tokens.update({
         'DEFAULT_MODE': profile.default_mode,
@@ -164,10 +164,11 @@ def _help_tokens(profile, agent_help):
     return tokens
 
 
-def render_help(help_templates, profile, *, agent_help=''):
+def render_help(help_templates, profile, *, agent_help='', product_definition=False, is_reference=False):
     """Render {template_name: text} -> {relative_output_path: rendered_text} for the help files."""
     check_agent_help(agent_help)
-    tokens = _help_tokens(profile, agent_help)
+    tokens = _help_tokens(profile, agent_help, product_definition=product_definition,
+                          is_reference=is_reference)
     return {help_output_path(name): render_template(name, text, tokens)
             for name, text in sorted(help_templates.items())}
 
@@ -413,11 +414,11 @@ def _windows_forwarded_creds(profile):
     return 'This profile declares no provider credential variables.'
 
 
-def _contracts_footer(is_reference, reference_tag):
+def _contracts_footer(is_reference, reference_tag, validation_record='docs/validation.md'):
     links = [
         '[Setup reference](docs/setup.md)',
         '[Network contract](docs/network-contract.md)',
-        '[Validation record](docs/validation.md)',
+        f'[Validation record]({validation_record})',
     ]
     if is_reference:
         links += [
@@ -430,7 +431,19 @@ def _contracts_footer(is_reference, reference_tag):
     return line
 
 
-def _tokens(profile, template_name, *, notes='', reference_tag=None, is_reference=False):
+def _validation_tokens(profile, template_name, is_reference, product_definition):
+    """Token values for the validation record link and label of a render target."""
+    product_record = product_definition and not is_reference
+    label = f'docs/validation/{profile.name}.md' if product_record else 'docs/validation.md'
+    if template_name in ('README.md.tmpl', 'help'):
+        path = label
+    else:
+        path = f'validation/{profile.name}.md' if product_record else 'validation.md'
+    return {'VALIDATION_RECORD': path, 'VALIDATION_RECORD_LABEL': label}
+
+
+def _tokens(profile, template_name, *, notes='', reference_tag=None, is_reference=False,
+            product_definition=False):
     ps1 = profile.name + '.ps1'
     is_shell = profile.command == 'bash'
     notes_file = SETUP_NOTES_FILE if template_name in PRODUCT_ONLY_TEMPLATES else NOTES_FILE
@@ -441,6 +454,7 @@ def _tokens(profile, template_name, *, notes='', reference_tag=None, is_referenc
         else f'<!-- Generated from hull-core docs/templates/{template_name}. '
              f'Put wrapper-specific notes in {notes_file}. -->'
     )
+    validation = _validation_tokens(profile, template_name, is_reference, product_definition)
     return {
         'GENERATED_NOTICE': notice,
         'NAME': profile.name,
@@ -471,7 +485,9 @@ def _tokens(profile, template_name, *, notes='', reference_tag=None, is_referenc
         'WORKTREE_SHELL_EXAMPLE': _worktree_shell_example(profile),
         'STATE_AND_APPROVAL_DETAILS': _state_and_approval_details(profile),
         'WINDOWS_FORWARDED_CREDS': _windows_forwarded_creds(profile),
-        'CONTRACTS_FOOTER': _contracts_footer(is_reference, reference_tag),
+        'CONTRACTS_FOOTER': _contracts_footer(is_reference, reference_tag, validation['VALIDATION_RECORD']),
+        'VALIDATION_RECORD': validation['VALIDATION_RECORD'],
+        'VALIDATION_RECORD_LABEL': validation['VALIDATION_RECORD_LABEL'],
     }
 
 
@@ -526,61 +542,6 @@ def parse_setup_notes(text):
     return {slot: '\n'.join(lines).strip('\n') for slot, lines in slots.items()}
 
 
-SETUP_REFERENCE_TEXT = {
-    'SETUP_BASIC_DEFAULTS': """Basic setup selects `provider` for profiles with authentication methods and
-`mirror` for profiles without them, including this reference shell. The setup plan names the provider profile used for remote inference.
-For the destinations allowed by each profile, see the README. Scripts that drive
-the setup prompts should omit the former provider acknowledgement answer.
-Both setup commands reuse the first mirror acknowledgement in the protected
-installation. Approved dependency upstreams can observe request paths and timing.""",
-    'SETUP_AUTH_METHODS': """For wrappers that enable the basic provider question, setup lists the methods
-declared by the protected profile. Choose one explicitly on a fresh install.
-On rerun, Enter keeps a compatible method from the active release or restored
-desktop preferences. The selected method determines the protected provider
-policy and credential instructions. Setup saves the method when it activates
-the release and never asks for an API key.""",
-    'SETUP_APPROVAL_BYPASS': """Basic setup enables YOLO for agent profiles that support
-it.""",
-    'SETUP_ADVANCED_DEFAULTS': """Run `--hull-advanced-setup` to choose networking, authentication, state,
-workspace scope, installation paths, Podman endpoint, permission bypass where
-supported, CA settings, session lifetime and maintenance. Fresh advanced setup
-proposes `provider` where available and `offline` for this reference shell.
-Advanced setup offers the saved settings on rerun.""",
-    'SETUP_DEFAULT_MODE_LAUNCH': """A managed launch uses the saved mode unless an explicit environment override
-takes precedence. A direct invocation with `HULL_CORE_NETWORK` unset
-or empty, or a managed invocation with an explicit empty override, selects
-`offline`. Offline launches need a protected installation and have no external
-network access.""",
-    'SETUP_PROVIDER_SUPPORT': """Setup and qualification refuse provider mode for this profile before any
-image, proxy or container operation. Each agent wrapper documents its provider profiles.""",
-    'SETUP_SHARED_STATE_RULES': """The configuration directory, or the isolated state directory, must belong to
-the caller, permit read/write/traverse access and deny all group/other
-permissions. Whether shared directories (the profile's `native.shared_dirs`;
-this shell declares none) must also be private depends on the optional
-profile field `native.private_shared_dirs`:
-
-- `false`, the default and this shell's value: shared directories are created
-  privately when missing and must be accessible. Existing modes are kept.
-- `true`: the wrapper refuses non-private shared directories. Setup then checks
-  them the same way as the configuration directory, before any image work.""",
-    'SETUP_WINDOWS_AUTH': """In an agent
-wrapper, the pending authentication steps are for PowerShell too:
-
-- a login that the user postpones is `<name>.ps1` followed by the login
-  arguments, for example `hull-amber.ps1 auth login --claudeai`, or
-  `<name>.ps1` alone for an interactive sign-in;
-- an API key method asks to set `$env:<KEY> = '...'` in PowerShell before
-  `<name>.ps1`, for example `$env:ANTHROPIC_API_KEY`. The entry forwards that
-  variable by name.""",
-    'SETUP_SMOKE_CHECK': 'It checks the Bash\nshell;',
-    'SETUP_READINESS_TABLE': """| Result | Meaning |
-| --- | --- |
-| `Sandbox: ready`, authentication not applicable | Installation and smoke passed. The reference profile has nothing to authenticate. |
-| setup incomplete | A prerequisite/preparation/smoke step failed. Setup returns nonzero and leaves the last activated release selected. |""",
-    'SETUP_AUTH_ASSISTANCE': """Profiles with authentication methods (the agent wrappers) add login assistance
-and a separate authentication status here; the reference shell never asks for
-a login or a key.""",
-}
 SETUP_TAIL = """For the destinations allowed by each profile, see the README. Scripts that drive
 the setup prompts should omit the former provider acknowledgement answer.
 Both setup commands reuse the first mirror acknowledgement in the protected
@@ -591,18 +552,18 @@ def _method_list(profile):
     return ', '.join(f'`{name}`' for name in profile.auth)
 
 
-def _setup_tokens(profile, slots, is_reference):
+def _setup_tokens(profile, slots):
     """Tokens for docs/templates/setup.md.tmpl, computed from the product profile."""
     tokens = {f'SETUP_NOTES_{slot.upper()}': slots.get(slot, '') for slot in SETUP_NOTES_SLOTS}
     tokens['SETUP_SESSION_ARGS'] = (" -c 'git status'" if profile.command == 'bash'
                                     else " --hull-shell -c 'git status'")
-    if is_reference:
-        tokens.update(SETUP_REFERENCE_TEXT)
-        return tokens
     methods = _method_list(profile)
     network_env = profile.env('NETWORK')
     bypass = profile.approval_bypass_env
-    tokens['SETUP_SMOKE_CHECK'] = 'It checks the declared application executable;'
+    if profile.command == 'bash':
+        tokens['SETUP_SMOKE_CHECK'] = 'It checks the `bash` shell;'
+    else:
+        tokens['SETUP_SMOKE_CHECK'] = f'It checks the `{profile.command}` executable;'
     tokens['SETUP_APPROVAL_BYPASS'] = (
         f'Basic setup enables `{bypass}` for this profile.' if bypass
         else 'Approval bypass is not applicable: this profile declares no bypass variable.')
@@ -715,7 +676,7 @@ def _setup_tokens(profile, slots, is_reference):
 
 
 def render_all(templates, profile, *, notes='', reference_tag=None, is_reference=False,
-               setup_guide=False, setup_notes=''):
+               setup_guide=False, setup_notes='', product_definition=False):
     """Render {template_name: text} -> {relative_output_path: rendered_text}."""
     if '\r' in notes:
         raise RenderError(f'{NOTES_FILE}: carriage return found; use LF line endings')
@@ -725,9 +686,10 @@ def render_all(templates, profile, *, notes='', reference_tag=None, is_reference
         if template_name in PRODUCT_ONLY_TEMPLATES and not setup_guide:
             continue
         target_rel = output_path(template_name)
-        tokens = _tokens(profile, template_name, notes=notes, reference_tag=reference_tag, is_reference=is_reference)
+        tokens = _tokens(profile, template_name, notes=notes, reference_tag=reference_tag,
+                         is_reference=is_reference, product_definition=product_definition)
         if template_name == 'setup.md.tmpl':
-            tokens.update(_setup_tokens(profile, slots, is_reference))
+            tokens.update(_setup_tokens(profile, slots))
         outputs[target_rel] = render_template(template_name, templates[template_name], tokens)
     return outputs
 

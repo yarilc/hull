@@ -998,6 +998,23 @@ class InventoryGuardTests(unittest.TestCase):
         self.assertEqual(sources[0]['tag'],
                          r'^v(?P<version>[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)$')
 
+    def test_agent_cli_pins_are_owned_by_hull_core_product_definitions(self):
+        expected = {
+            'claude-code': 'products/hull-amber/Containerfile.agent',
+            'codex': 'products/hull-jade/Containerfile.agent',
+            'antigravity-cli': 'products/hull-cobalt/Containerfile.agent',
+            'acli': 'products/hull-opal/Containerfile.agent',
+            'pi': 'products/hull-quartz/.version',
+            'opencode': 'products/hull-slate/Containerfile.agent',
+        }
+        for input_id, path in expected.items():
+            with self.subTest(input=input_id):
+                entry = next(entry for entry in self.data['inputs'] if entry['id'] == input_id)
+                owners = [loc for loc in entry['locations'] if loc.get('owner')]
+                self.assertEqual([(loc['repo'], loc['path']) for loc in owners], [('hull-core', path)])
+                self.assertTrue(any(loc['repo'] == 'hull-core' and loc['path'].startswith('products/')
+                                    and not loc.get('owner') for loc in entry['locations']))
+
     @unittest.skipUnless(shutil.which('git') and (ROOT / '.git').exists(), 'needs this checkout and git')
     def test_this_checkout_is_covered(self):
         tmp = tempfile.TemporaryDirectory(prefix='update-guard-', dir=test_setting('TEST_TMPDIR'))

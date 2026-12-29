@@ -266,6 +266,7 @@ def markdown_headings(markdown):
 
 def repository_only(path):
     return (privacy.repository_record(path) or path in SOURCE_DOCS or SOURCE_SPIKE.fullmatch(path) is not None
+            or re.fullmatch(r'docs/validation/[^/]+\.md', path) is not None
             or path == 'openspec' or path.startswith('openspec/'))
 
 
