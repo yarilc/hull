@@ -38,7 +38,12 @@ command, and the single rendered source that every entry prints.
 
 #### Scenario: Help of every management command
 - **WHEN** the operator runs `help` after `--hull-mirror`, `--hull-acl`, `--hull-netlog` or `--hull-cache`
-- **THEN** the output describes, respectively, the mirror subcommands and the mirror guide, the ACL subcommands with the accepted rule forms and the project they act on, the `--follow`, `--denied`, `--session <n>` and `--json` options with the retained logs, and the `list`/`prune` subcommands with explicit targets, `--older-than`, `--dry-run`, `--json`, and managed guest storage locations
+- **THEN** the output describes, respectively, the mirror subcommands and the mirror guide, the ACL subcommands with the accepted rule forms and the project they act on, the `--follow`, `--denied`, `--summary`, `--session <n>` and `--json` options with the retained logs, and the `list`/`prune` subcommands with explicit targets, `--older-than`, `--dry-run`, `--json`, and managed guest storage locations
+
+#### Scenario: Traffic summary help
+- **WHEN** the operator runs `--hull-netlog help`
+- **THEN** the output describes `--summary`: its groups, how a tunnel's opening and closing records count once, the totals line, the truncation notice, and that it cannot be combined with `--follow` or `--denied`
+- **AND** it states that `mirror`, `audited` and `provider` sessions record traffic and that `offline` and `unrestricted` sessions record none
 
 #### Scenario: Local endpoint help
 - **WHEN** the operator runs `--hull-local help`

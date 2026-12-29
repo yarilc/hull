@@ -743,7 +743,7 @@ Every container that local enforcement qualification starts from the runtime ima
 - **THEN** they reach their fixtures by absolute paths and produce the same evidence as before
 
 ### Requirement: Runtime modes with a profile default
-The wrapper SHALL accept `HULL_CORE_NETWORK=offline|mirror|provider|unrestricted`, with `provider` accepted only for a profile that declares authentication methods. An unset or empty mode SHALL select `provider` with authentication methods and `offline` otherwise. `mirror` SHALL require explicit selection or a validated saved choice. Other values SHALL fail before image operations. Only explicit `unrestricted` SHALL remove the boundary; session-writable configuration SHALL NOT broaden it.
+The wrapper SHALL accept `HULL_CORE_NETWORK=offline|mirror|audited|provider|unrestricted`, `provider` only with authentication methods. An unset or empty mode SHALL select `provider` with authentication methods and `offline` otherwise. `mirror` and `audited` SHALL need explicit selection or a validated saved choice. Other values SHALL fail before image operations. Only explicit `unrestricted`, the emergency fallback, SHALL remove the boundary; session-writable configuration SHALL NOT broaden it.
 
 #### Scenario: Default and invalid selection
 - **WHEN** an ordinary invocation leaves the effective mode unset or empty
@@ -758,6 +758,11 @@ The wrapper SHALL accept `HULL_CORE_NETWORK=offline|mirror|provider|unrestricted
 - **WHEN** offline mode applies as the profile default, by explicit operator choice or from a validated managed launcher
 - **THEN** the wrapper applies all existing restricted platform, protected-installation, guard and qualification requirements
 - **AND** the resulting session cannot reach external services
+
+#### Scenario: Audited operation
+- **WHEN** an operator explicitly chooses audited mode, or the validated managed launcher supplies that saved choice, for a profile with or without authentication methods
+- **THEN** the wrapper applies every restricted platform, protected-installation, guard, egress and qualification requirement of mirror mode
+- **AND** the session reaches public HTTPS only through the trusted proxy under the rules of the `audited-network-mode` capability
 
 #### Scenario: Explicit unrestricted operation
 - **WHEN** an operator explicitly chooses unrestricted mode, or the validated managed launcher supplies that saved choice
