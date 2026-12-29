@@ -129,7 +129,7 @@
   - in `test_assembled_products_stay_isolated`, also change the other product's `agent/profile.json` (for example its display name), and check that the first product's tree stays byte-identical.
 
   Verify with `python3 -B tools/parallel_tests.py test_release_packaging test_product_packaging test_image_pins test_assemble`.
-- [ ] 10.5 Run what `python3 -I tools/select-tests.py` prints for the files that 10.1 to 10.4 change. Run independent checks in parallel subagents on a cheaper, faster model, each with its own prepared script, scratch directory and log under `.scratch/consolidate-hull-monorepo-foundation/`. Also run:
+- [x] 10.5 Run what `python3 -I tools/select-tests.py` prints for the files that 10.1 to 10.4 change. Run independent checks in parallel subagents on a cheaper, faster model, each with its own prepared script, scratch directory and log under `.scratch/consolidate-hull-monorepo-foundation/`. Also run:
   - `bash tools/shellcheck.sh` on the generated `agent/launcher.sh` of `fixture-agent`, `fixture-shell` and `hull-core`, and on the fixture `container-entrypoint.sh`, written to a scratch directory (the task 5.2 run that the record lacks);
   - `git diff --check main`;
   - `python3 -I tools/assemble.py check`;

@@ -209,6 +209,73 @@ Phase 2.
 - `tests/test_render_docs.py` hull-quartz README preview length (165 against
   160), pre-existing and unchanged.
 
+### Verification fixes (2026-12-29)
+
+**Fixes and commits.** Revised planner artifacts committed in `61e4a8e`.
+Verification fixes committed in `937e48a` (hook contract via one
+`env -i bash --noprofile --norc` process comparing `declare -F` and
+`declare -p` of every non-all-lowercase variable before and after sourcing,
+excluding the fixed Bash dynamic variables; install-file collision refusals
+and the duplicate tree-path backstop; new refusal cases), `92e66d7`
+(`AGENTS.md` states the root `agent/readme-notes.md` and
+`agent/setup-notes.md` copies are generated outputs edited only under
+`products/hull-core/agent/`), and `5a5ac0c` (removed unused
+`SourceLinks.tree`; `test_image_pins.py` reads fragments as bytes before
+decoding and tests a CRLF fragment; isolation test changes both product
+profiles).
+
+**Task 5.2 ShellCheck run.** The generated `agent/launcher.sh` of
+`fixture-agent`, `fixture-shell` and `hull-core` and the fixture
+`container-entrypoint.sh`, written into a scratch Git checkout, passed
+`bash tools/shellcheck.sh` at warning level: 4 tracked files, exit 0
+(`shellcheck-generated-parts.log`).
+
+**Remediation reruns.**
+
+| Check | Result |
+| --- | --- |
+| `python3 -B tools/parallel_tests.py test_release_packaging test_product_packaging test_image_pins test_assemble` (host Python 3.11.2) | 70 tests in 64.412 s, `OK` (`fix-tests.log`). |
+| `test_assemble` on Python 3.9.25 in `localhost/al2023-systemd:1.1.0` | 13 tests in 2.225 s, `OK`; `PY39_COMPILE_OK 4 3.9.25` for `.github/scripts/package_release.py`, `tests/test_assemble.py`, `tests/test_image_pins.py`, `tools/assemble.py` (`selected-unit-py39.log`). |
+| Selector unit modules in `localhost/docgen:1.1.0` Python 3.12.3 (`test_alignment`, `test_assemble`, `test_image_pins`, `test_launcher`, `test_macos_launcher`, `test_product_packaging`, `test_release_packaging`, `test_render_docs`, `test_setup`, `test_update_check`, `test_verify_published_release`) | 582 tests in 89.687 s, `FAILED (failures=3, skipped=4)`: the same two SELinux launcher-layout baseline subtests and the SELinux setup-smoke baseline, no change-specific failure (`selected-unit-docgen.log`). |
+| Scratch clone: edit `products/hull-core/agent/setup-notes.md`, then `python3 -I tools/assemble.py sync-root` | Rewrote `agent/setup-notes.md` and `docs/setup.md`; both contain the note; `assemble.py check` exits 0 (`sync-root-verify.log`). |
+| `git diff --check main`; `python3 -I tools/parity.py check block section`; `python3 -I tools/render_docs.py --check`; `python3 -I tools/legacy-names.py`; `python3 -I tools/assemble.py check`; `openspec validate consolidate-hull-monorepo-foundation --strict` | All exit 0 (`verification-fixes-checks.log`). Both fixture products and `hull-core` build/check; `assemble.py check` exit 0. |
+
+**Selector output (`python3 -I tools/select-tests.py 0459e68 HEAD`)**
+
+```text
+9 changed paths since 0459e68 to HEAD, tier default
+Unit tests:
+  python3 -B tools/parallel_tests.py test_alignment test_assemble test_image_pins test_launcher test_macos_launcher test_product_packaging test_release_packaging test_render_docs test_setup test_update_check test_verify_published_release
+Lint:
+  compile with Python 3.9 (Rocky 9 image): .github/scripts/package_release.py tests/test_assemble.py tests/test_image_pins.py tools/assemble.py
+Checks:
+  git diff --check
+  python3 -I tools/parity.py check block section
+  python3 -I tools/render_docs.py --check
+  python3 -I tools/legacy-names.py
+  python3 -I tools/assemble.py check
+  openspec validate consolidate-hull-monorepo-foundation --strict
+map sha256 4640af3b422d0b2261afdc4cac9e6cb893297cc6dc6710a33828ca86b9a9b50a
+```
+
+> == git diff --check ==
+> exit=0
+> == parity check block section ==
+> block: aligned
+> section: aligned
+> claude: aligned
+> exit=0
+> == render_docs --check ==
+> exit=0
+> == legacy-names ==
+> exit=0
+> == assemble check ==
+> exit=0
+> == openspec validate change strict ==
+> Change 'consolidate-hull-monorepo-foundation' is valid
+> exit=0
+
+
 ## Publication and live audited sync for hull-ref-25 (2026-12-29)
 
 **Published `hull-ref-25` and adoptions.** The annotated tag `hull-ref-25`
