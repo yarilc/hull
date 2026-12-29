@@ -167,7 +167,7 @@
      "modes": ["--wrapper"],
      "checks": ["render"]},
     {"name": "rendered-docs",
-     "paths": ["tools/render_docs.py", "docs/templates/", "agent/readme-notes.md"],
+     "paths": ["tools/render_docs.py", "docs/templates/", "agent/readme-notes.md", "agent/setup-notes.md"],
      "unit": ["test_render_docs", "test_propagate"],
      "checks": ["render"]},
     {"name": "legacy-names", "paths": ["tools/legacy-names.py"], "unit": ["test_legacy_names"], "checks": ["legacy"]},

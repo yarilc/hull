@@ -26,6 +26,10 @@ import tempfile
 REFERENCE = Path(__file__).resolve().parents[1]
 TEMPLATE_DIR = 'docs/templates'
 NOTES_FILE = 'agent/readme-notes.md'
+SETUP_NOTES_FILE = 'agent/setup-notes.md'
+SETUP_NOTES_SLOTS = ('intro', 'preparation', 'readiness')
+PRODUCT_ONLY_TEMPLATES = ('setup.md.tmpl',)
+SETUP_MARKER_RE = re.compile(r'^<!--\s*setup-notes:\s*([a-z0-9-]+)\s*-->$')
 HELP_TEMPLATE_DIR = 'docs/templates/help'
 HELP_DIR = 'help'
 HELP_TEXT_FILE = 'agent/help.txt'
@@ -429,12 +433,13 @@ def _contracts_footer(is_reference, reference_tag):
 def _tokens(profile, template_name, *, notes='', reference_tag=None, is_reference=False):
     ps1 = profile.name + '.ps1'
     is_shell = profile.command == 'bash'
+    notes_file = SETUP_NOTES_FILE if template_name in PRODUCT_ONLY_TEMPLATES else NOTES_FILE
     notice = (
         f'<!-- Generated from docs/templates/{template_name} via tools/render_docs.py. '
-        'Edit the template or agent/readme-notes.md, then rerun tools/render_docs.py. -->'
+        f'Edit the template or {notes_file}, then rerun tools/render_docs.py. -->'
         if is_reference
         else f'<!-- Generated from hull-core docs/templates/{template_name}. '
-             'Put wrapper-specific notes in agent/readme-notes.md. -->'
+             f'Put wrapper-specific notes in {notes_file}. -->'
     )
     return {
         'GENERATED_NOTICE': notice,
@@ -493,14 +498,234 @@ def render_template(template_name, text, tokens):
     return rendered
 
 
-def render_all(templates, profile, *, notes='', reference_tag=None, is_reference=False):
+def parse_setup_notes(text):
+    """Parse agent/setup-notes.md slots, refusing text outside a slot, unknown or repeated slots."""
+    if '\r' in text:
+        raise RenderError(f'{SETUP_NOTES_FILE}: carriage return found; use LF line endings')
+    slots = {slot: [] for slot in SETUP_NOTES_SLOTS}
+    current = None
+    seen = set()
+    for line in text.splitlines():
+        marker = SETUP_MARKER_RE.fullmatch(line.strip())
+        if marker:
+            slot = marker.group(1)
+            if slot not in SETUP_NOTES_SLOTS:
+                raise RenderError(f'{SETUP_NOTES_FILE}: unknown setup-notes slot {slot!r}')
+            if slot in seen:
+                raise RenderError(f'{SETUP_NOTES_FILE}: repeated setup-notes slot {slot!r}')
+            seen.add(slot)
+            current = slot
+            continue
+        if 'setup-notes:' in line:
+            raise RenderError(f'{SETUP_NOTES_FILE}: invalid setup-notes marker: {line.strip()!r}')
+        if current is None:
+            if line.strip():
+                raise RenderError(f'{SETUP_NOTES_FILE}: text before the first setup-notes slot')
+        else:
+            slots[current].append(line)
+    return {slot: '\n'.join(lines).strip('\n') for slot, lines in slots.items()}
+
+
+SETUP_REFERENCE_TEXT = {
+    'SETUP_BASIC_DEFAULTS': """Basic setup selects `provider` for profiles with authentication methods and
+`mirror` for profiles without them, including this reference shell. The setup plan names the provider profile used for remote inference.
+For the destinations allowed by each profile, see the README. Scripts that drive
+the setup prompts should omit the former provider acknowledgement answer.
+Both setup commands reuse the first mirror acknowledgement in the protected
+installation. Approved dependency upstreams can observe request paths and timing.""",
+    'SETUP_AUTH_METHODS': """For wrappers that enable the basic provider question, setup lists the methods
+declared by the protected profile. Choose one explicitly on a fresh install.
+On rerun, Enter keeps a compatible method from the active release or restored
+desktop preferences. The selected method determines the protected provider
+policy and credential instructions. Setup saves the method when it activates
+the release and never asks for an API key.""",
+    'SETUP_APPROVAL_BYPASS': """Basic setup enables YOLO for agent profiles that support
+it.""",
+    'SETUP_ADVANCED_DEFAULTS': """Run `--hull-advanced-setup` to choose networking, authentication, state,
+workspace scope, installation paths, Podman endpoint, permission bypass where
+supported, CA settings, session lifetime and maintenance. Fresh advanced setup
+proposes `provider` where available and `offline` for this reference shell.
+Advanced setup offers the saved settings on rerun.""",
+    'SETUP_DEFAULT_MODE_LAUNCH': """A managed launch uses the saved mode unless an explicit environment override
+takes precedence. A direct invocation with `HULL_CORE_NETWORK` unset
+or empty, or a managed invocation with an explicit empty override, selects
+`offline`. Offline launches need a protected installation and have no external
+network access.""",
+    'SETUP_PROVIDER_SUPPORT': """Setup and qualification refuse provider mode for this profile before any
+image, proxy or container operation. Each agent wrapper documents its provider profiles.""",
+    'SETUP_SHARED_STATE_RULES': """The configuration directory, or the isolated state directory, must belong to
+the caller, permit read/write/traverse access and deny all group/other
+permissions. Whether shared directories (the profile's `native.shared_dirs`;
+this shell declares none) must also be private depends on the optional
+profile field `native.private_shared_dirs`:
+
+- `false`, the default and this shell's value: shared directories are created
+  privately when missing and must be accessible. Existing modes are kept.
+- `true`: the wrapper refuses non-private shared directories. Setup then checks
+  them the same way as the configuration directory, before any image work.""",
+    'SETUP_WINDOWS_AUTH': """In an agent
+wrapper, the pending authentication steps are for PowerShell too:
+
+- a login that the user postpones is `<name>.ps1` followed by the login
+  arguments, for example `hull-amber.ps1 auth login --claudeai`, or
+  `<name>.ps1` alone for an interactive sign-in;
+- an API key method asks to set `$env:<KEY> = '...'` in PowerShell before
+  `<name>.ps1`, for example `$env:ANTHROPIC_API_KEY`. The entry forwards that
+  variable by name.""",
+    'SETUP_SMOKE_CHECK': 'It checks the Bash\nshell;',
+    'SETUP_READINESS_TABLE': """| Result | Meaning |
+| --- | --- |
+| `Sandbox: ready`, authentication not applicable | Installation and smoke passed. The reference profile has nothing to authenticate. |
+| setup incomplete | A prerequisite/preparation/smoke step failed. Setup returns nonzero and leaves the last activated release selected. |""",
+    'SETUP_AUTH_ASSISTANCE': """Profiles with authentication methods (the agent wrappers) add login assistance
+and a separate authentication status here; the reference shell never asks for
+a login or a key.""",
+}
+SETUP_TAIL = """For the destinations allowed by each profile, see the README. Scripts that drive
+the setup prompts should omit the former provider acknowledgement answer.
+Both setup commands reuse the first mirror acknowledgement in the protected
+installation. Approved dependency upstreams can observe request paths and timing."""
+
+
+def _method_list(profile):
+    return ', '.join(f'`{name}`' for name in profile.auth)
+
+
+def _setup_tokens(profile, slots, is_reference):
+    """Tokens for docs/templates/setup.md.tmpl, computed from the product profile."""
+    tokens = {f'SETUP_NOTES_{slot.upper()}': slots.get(slot, '') for slot in SETUP_NOTES_SLOTS}
+    if is_reference:
+        tokens.update(SETUP_REFERENCE_TEXT)
+        return tokens
+    methods = _method_list(profile)
+    network_env = profile.env('NETWORK')
+    bypass = profile.approval_bypass_env
+    tokens['SETUP_SMOKE_CHECK'] = 'It checks the declared application executable;'
+    tokens['SETUP_APPROVAL_BYPASS'] = (
+        f'Basic setup enables `{bypass}` for this profile.' if bypass
+        else 'Approval bypass is not applicable: this profile declares no bypass variable.')
+    if profile.auth:
+        tokens['SETUP_BASIC_DEFAULTS'] = (
+            'Basic setup selects `provider` with the authentication methods this profile\n'
+            f'declares ({methods}). The setup plan names the provider profile used for remote inference.\n'
+            + SETUP_TAIL)
+        tokens['SETUP_AUTH_METHODS'] = (
+            'For this profile, setup lists the authentication methods declared by the protected\n'
+            f'profile: {methods}. Choose one explicitly on a fresh install.\n'
+            'On rerun, Enter keeps a compatible method from the active release or restored\n'
+            'desktop preferences. The selected method determines the protected provider\n'
+            'policy and credential instructions. Setup saves the method when it activates\n'
+            'the release and never asks for an API key.')
+        tokens['SETUP_ADVANCED_DEFAULTS'] = (
+            'Run `--hull-advanced-setup` to choose networking, authentication, state,\n'
+            'workspace scope, installation paths, Podman endpoint, permission bypass where\n'
+            'supported, CA settings, session lifetime and maintenance. Fresh advanced setup\n'
+            f'proposes `provider` with the declared authentication methods ({methods}).\n'
+            'Advanced setup offers the saved settings on rerun.')
+        tokens['SETUP_DEFAULT_MODE_LAUNCH'] = (
+            'A managed launch uses the saved mode unless an explicit environment override\n'
+            f'takes precedence. A direct invocation with `{network_env}` unset\n'
+            'or empty, or a managed invocation with an explicit empty override, selects\n'
+            '`provider`. Provider launches need a protected installation and a declared\n'
+            'authentication method; offline and mirror modes cannot reach the hosted model.')
+        tokens['SETUP_PROVIDER_SUPPORT'] = (
+            "Setup and qualification accept provider mode for this profile's declared\n"
+            f'authentication methods ({methods}) before any image, proxy or container operation.')
+        tokens['SETUP_SHARED_STATE_RULES'] = (
+            'The configuration directory, or the isolated state directory, must belong to\n'
+            'the caller, permit read/write/traverse access and deny all group/other\n'
+            "permissions. Whether shared directories (the profile's `native.shared_dirs`;\n"
+            f'this profile declares {", ".join(chr(96) + path + chr(96) for path in profile.shared_dirs) or "none"}) '
+            'must also be private depends on the optional\n'
+            "profile field `native.private_shared_dirs`:\n\n"
+            '- `false`: shared directories are created privately when missing and must be\n'
+            '  accessible. Existing modes are kept.\n'
+            '- `true`: the wrapper refuses non-private shared directories. Setup then checks\n'
+            '  them the same way as the configuration directory, before any image work.\n\n'
+            f"This profile's `native.private_shared_dirs` is `{'true' if profile.private_shared_dirs else 'false'}`.")
+        tokens['SETUP_WINDOWS_AUTH'] = (
+            'In this wrapper, the pending authentication steps are for PowerShell too:\n\n'
+            f'- a login that the user postpones is `{profile.name}.ps1` followed by the login\n'
+            f'  arguments the method declares, for example `{profile.name}.ps1` with those\n'
+            f'  arguments, or `{profile.name}.ps1` alone for an interactive sign-in;\n'
+            "- an API key method asks to set `$env:<KEY> = '...'` in PowerShell before\n"
+            f'  `{profile.name}.ps1`. The entry forwards each declared credential variable by name.')
+        tokens['SETUP_READINESS_TABLE'] = (
+            '| Result | Meaning |\n| --- | --- |\n'
+            '| `Sandbox: ready`, authentication pending | Installation and smoke passed; login or '
+            'credential configuration still needs user action. Setup returns zero. |\n'
+            '| `Sandbox: ready`, authentication verified | Setup confirmed the selected authentication '
+            'method; no model request was tested. |\n'
+            '| setup incomplete | A prerequisite/preparation/smoke step failed. Setup returns nonzero '
+            'and leaves the last activated release selected. |')
+        tokens['SETUP_AUTH_ASSISTANCE'] = (
+            f'This profile declares the authentication methods {methods}. Setup adds login assistance\n'
+            'and a separate authentication status here, and never asks for an API key unless the\n'
+            'selected method names a credential variable. Setup performs no model request.')
+    else:
+        tokens['SETUP_BASIC_DEFAULTS'] = (
+            'Basic setup selects `mirror` for this profile, which declares no authentication\n'
+            'methods and cannot enter provider mode. Provider mode is unavailable, so the setup\n'
+            'plan names no provider profile.\n' + SETUP_TAIL)
+        tokens['SETUP_AUTH_METHODS'] = (
+            'Authentication methods are not applicable: this profile declares none, so\n'
+            'setup does not ask for a method and never asks for an API key.')
+        tokens['SETUP_ADVANCED_DEFAULTS'] = (
+            'Run `--hull-advanced-setup` to choose networking, authentication, state,\n'
+            'workspace scope, installation paths, Podman endpoint, permission bypass where\n'
+            'supported, CA settings, session lifetime and maintenance. Fresh advanced setup\n'
+            'proposes `offline` because this profile declares no authentication methods.\n'
+            'Advanced setup offers the saved settings on rerun.')
+        tokens['SETUP_DEFAULT_MODE_LAUNCH'] = (
+            'A managed launch uses the saved mode unless an explicit environment override\n'
+            f'takes precedence. A direct invocation with `{network_env}` unset\n'
+            'or empty, or a managed invocation with an explicit empty override, selects\n'
+            '`offline`. Offline launches need a protected installation and have no external\n'
+            'network access.')
+        tokens['SETUP_PROVIDER_SUPPORT'] = (
+            'Setup and qualification refuse provider mode for this profile before any\n'
+            'image, proxy or container operation because it declares no authentication methods.')
+        declared = ', '.join(f'`{path}`' for path in profile.shared_dirs) or 'none'
+        tokens['SETUP_SHARED_STATE_RULES'] = (
+            'The configuration directory, or the isolated state directory, must belong to\n'
+            'the caller, permit read/write/traverse access and deny all group/other\n'
+            "permissions. Whether shared directories (the profile's `native.shared_dirs`;\n"
+            f'this profile declares {declared}) must also be private depends on the optional\n'
+            "profile field `native.private_shared_dirs`:\n\n"
+            '- `false`: shared directories are created privately when missing and must be\n'
+            '  accessible. Existing modes are kept.\n'
+            '- `true`: the wrapper refuses non-private shared directories. Setup then checks\n'
+            '  them the same way as the configuration directory, before any image work.\n\n'
+            f"This profile's `native.private_shared_dirs` is `{'true' if profile.private_shared_dirs else 'false'}`.")
+        tokens['SETUP_WINDOWS_AUTH'] = (
+            'Authentication steps are not applicable for PowerShell: this profile declares\n'
+            'no authentication methods and needs no login or API key.')
+        tokens['SETUP_READINESS_TABLE'] = (
+            '| Result | Meaning |\n| --- | --- |\n'
+            '| `Sandbox: ready`, authentication not applicable | Installation and smoke passed. '
+            'This profile declares no authentication methods. |\n'
+            '| setup incomplete | A prerequisite/preparation/smoke step failed. Setup returns nonzero '
+            'and leaves the last activated release selected. |')
+        tokens['SETUP_AUTH_ASSISTANCE'] = (
+            'Login assistance is not applicable: this profile declares no authentication\n'
+            'methods and never asks for a login or a key.')
+    return tokens
+
+
+def render_all(templates, profile, *, notes='', reference_tag=None, is_reference=False,
+               setup_guide=False, setup_notes=''):
     """Render {template_name: text} -> {relative_output_path: rendered_text}."""
     if '\r' in notes:
         raise RenderError(f'{NOTES_FILE}: carriage return found; use LF line endings')
+    slots = parse_setup_notes(setup_notes) if setup_guide else {}
     outputs = {}
     for template_name in sorted(templates):
+        if template_name in PRODUCT_ONLY_TEMPLATES and not setup_guide:
+            continue
         target_rel = output_path(template_name)
         tokens = _tokens(profile, template_name, notes=notes, reference_tag=reference_tag, is_reference=is_reference)
+        if template_name == 'setup.md.tmpl':
+            tokens.update(_setup_tokens(profile, slots, is_reference))
         outputs[target_rel] = render_template(template_name, templates[template_name], tokens)
     return outputs
 
@@ -520,6 +745,19 @@ def load_target_inputs(target, with_notes=True):
             raise RenderError(f'{notes_path}: carriage return byte found; use LF line endings')
         notes = raw.decode('utf-8')
     return target, profile, notes
+
+
+def load_setup_notes(target):
+    path = Path(target) / SETUP_NOTES_FILE
+    if not path.is_file():
+        return ''
+    raw = path.read_bytes()
+    if b'\r' in raw:
+        raise RenderError(f'{path}: carriage return byte found; use LF line endings')
+    try:
+        return raw.decode('utf-8')
+    except UnicodeDecodeError:
+        raise RenderError(f'{path}: invalid UTF-8') from None
 
 
 def load_agent_help(target):
@@ -561,8 +799,10 @@ def main(argv=None):
         templates = {} if args.help_only else load_templates_from_dir(templates_root)
         target, profile, notes = load_target_inputs(args.target, with_notes=not args.help_only)
         is_reference = target == templates_root
-        rendered = {} if args.help_only else render_all(templates, profile, notes=notes,
-                                                        reference_tag=args.tag, is_reference=is_reference)
+        setup_notes = load_setup_notes(target) if is_reference and not args.help_only else ''
+        rendered = {} if args.help_only else render_all(
+            templates, profile, notes=notes, reference_tag=args.tag, is_reference=is_reference,
+            setup_guide=is_reference, setup_notes=setup_notes)
         rendered.update(render_help(load_help_templates(templates_root), profile, agent_help=load_agent_help(target)))
         if args.check:
             stale = []

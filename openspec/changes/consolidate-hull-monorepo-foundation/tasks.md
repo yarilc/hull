@@ -19,16 +19,16 @@
 
 ## 3. Setup guide rendered from a template
 
-- [ ] 3.1 Extend `tools/render_docs.py` (design D7):
+- [x] 3.1 Extend `tools/render_docs.py` (design D7):
   - add the `setup_guide` keyword and the product-only template set;
   - load `agent/setup-notes.md` with the slots `intro`, `preparation` and `readiness`, refusing text before the first marker, an unknown slot, a repeated slot and carriage returns;
   - add the profile-derived setup tokens;
   - render the guide in the CLI only for the reference target.
 
   Leave `tools/propagate.py` unchanged. Verify with `python3 -B tools/parallel_tests.py test_render_docs test_propagate`, including new cases for each slot refusal and for the skip in a wrapper target.
-- [ ] 3.2 Write `docs/templates/setup.md.tmpl` from the current `docs/setup.md`, keeping every heading and anchor, and write the root `agent/setup-notes.md` with the reference-only text. Run `python3 -I tools/render_docs.py`, and review `git diff docs/setup.md`: it must show only the generated first line. Verify with `python3 -I tools/render_docs.py --check`, and verify that the guide's links resolve with `python3 -B tools/parallel_tests.py test_render_docs`.
-- [ ] 3.3 Add `test_setup_guide_preview_against_sibling_wrappers` to `tests/test_render_docs.py`. It renders the guide in memory for each sibling profile and checks that no placeholder is left, that the headings equal the reference's and that no other product's identifiers appear. It skips with a reason when no sibling checkout is present. Verify with `python3 -B tools/parallel_tests.py -k setup_guide test_render_docs`, and verify that `python3 -I tools/render_docs.py --check --target ../<wrapper>` reports no `docs/setup.md` for any wrapper. Record the existing hull-quartz README preview failure (165 lines against 160) as pre-existing and unchanged.
-- [ ] 3.4 Add `agent/setup-notes.md` to the `rendered-docs` area of `tools/test-areas.json`. Verify with `python3 -B tools/parallel_tests.py test_areas`.
+- [x] 3.2 Write `docs/templates/setup.md.tmpl` from the current `docs/setup.md`, keeping every heading and anchor, and write the root `agent/setup-notes.md` with the reference-only text. Run `python3 -I tools/render_docs.py`, and review `git diff docs/setup.md`: it must show only the generated first line. Verify with `python3 -I tools/render_docs.py --check`, and verify that the guide's links resolve with `python3 -B tools/parallel_tests.py test_render_docs`.
+- [x] 3.3 Add `test_setup_guide_preview_against_sibling_wrappers` to `tests/test_render_docs.py`. It renders the guide in memory for each sibling profile and checks that no placeholder is left, that the headings equal the reference's and that no other product's identifiers appear. It skips with a reason when no sibling checkout is present. Verify with `python3 -B tools/parallel_tests.py -k setup_guide test_render_docs`, and verify that `python3 -I tools/render_docs.py --check --target ../<wrapper>` reports no `docs/setup.md` for any wrapper. Record the existing hull-quartz README preview failure (165 lines against 160) as pre-existing and unchanged.
+- [x] 3.4 Add `agent/setup-notes.md` to the `rendered-docs` area of `tools/test-areas.json`. Verify with `python3 -B tools/parallel_tests.py test_areas`.
 
 ## 4. Functional digest and the multi-pair self-check
 
