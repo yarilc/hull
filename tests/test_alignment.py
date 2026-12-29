@@ -18,7 +18,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # Alignment checks the checkout itself: its shared files, its wrapper and its image.
-from sandbox_profile import PROFILE as FIXTURE_PROFILE, REAL_PROFILE as PROFILE, REAL_ROOT as ROOT
+from sandbox_profile import PROFILE as FIXTURE_PROFILE, REAL_PROFILE as PROFILE, REAL_ROOT as ROOT, REPOSITORY as REPO_ROOT
 import agent_profile
 import spec_alignment
 
@@ -500,7 +500,7 @@ class FamilyTableAlignment(unittest.TestCase):
             base = Path(directory) / 'own'
             base.mkdir()
             for shared in (*SHARED_DIRECTORIES, 'tests'):
-                shutil.copytree(ROOT / shared, base / shared, ignore=shutil.ignore_patterns('__pycache__'))
+                shutil.copytree(REPO_ROOT / shared, base / shared, ignore=shutil.ignore_patterns('__pycache__'))
             (base / 'agent').mkdir()
             (base / 'agent/profile.json').write_text(json.dumps(
                 {'name': 'own', 'identifiers': ['ownidentifier']}))
@@ -586,7 +586,7 @@ class LineEndings(unittest.TestCase):
     """Scripts also run from Windows checkouts, where Git may convert LF to CRLF."""
 
     def test_repository_text_files_have_no_carriage_return(self):
-        self.assertEqual([], carriage_returns(ROOT))
+        self.assertEqual([], carriage_returns(REPO_ROOT))
 
     def test_carriage_return_is_detected(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -600,13 +600,13 @@ class LineEndings(unittest.TestCase):
 
 class SharedComponentAlignment(unittest.TestCase):
     def test_neutral_names_stay_outside_the_wrapper_prefix(self):
-        self.assertEqual(neutral_collisions(ROOT, PROFILE.env_prefix), [])
+        self.assertEqual(neutral_collisions(REPO_ROOT, PROFILE.env_prefix), [])
 
     def test_neutral_collision_is_detected(self):
         with tempfile.TemporaryDirectory() as directory:
             copy = Path(directory)
             for name in (*SHARED_DIRECTORIES, 'tests'):
-                shutil.copytree(ROOT / name, copy / name, ignore=shutil.ignore_patterns('__pycache__'))
+                shutil.copytree(REPO_ROOT / name, copy / name, ignore=shutil.ignore_patterns('__pycache__'))
             target = copy / 'network/control.py'
             prefix = 'HULL' + '_COLLIDING'  # kept apart so this file does not collide itself
             self.assertEqual(neutral_collisions(copy, prefix), [])
@@ -614,7 +614,7 @@ class SharedComponentAlignment(unittest.TestCase):
             self.assertEqual(neutral_collisions(copy, prefix), [prefix + '_CASE'])
 
     def test_shared_tests_do_not_read_the_checkout_profile(self):
-        self.assertEqual(real_profile_readers(ROOT), [])
+        self.assertEqual(real_profile_readers(REPO_ROOT), [])
 
     def test_checkout_imports_the_shared_engine_cases(self):
         self.assertEqual(engine_runtime_case_problems(ROOT), [])
@@ -669,13 +669,13 @@ class SharedComponentAlignment(unittest.TestCase):
             self.assertEqual(real_profile_readers(copy), ['tests/test_session.py'])
 
     def test_shared_components_contain_no_agent_identifiers(self):
-        self.assertEqual(violations(ROOT, PROFILE.identifiers), [])
+        self.assertEqual(violations(REPO_ROOT, PROFILE.identifiers), [])
 
     def test_shared_components_contain_no_sibling_identifiers(self):
-        identifiers = sibling_identifiers(ROOT)
+        identifiers = sibling_identifiers(REPO_ROOT)
         if not identifiers:
             self.skipTest('no sibling wrapper checkout next to this one')
-        self.assertEqual(violations(ROOT, identifiers), [])
+        self.assertEqual(violations(REPO_ROOT, identifiers), [])
 
     def test_scan_detects_an_injected_identifier(self):
         for name in ('network/control.py', 'launcher/windows/core.ps1', 'launcher/windows/bootstrap.sh',
@@ -684,7 +684,7 @@ class SharedComponentAlignment(unittest.TestCase):
             with self.subTest(file=name), tempfile.TemporaryDirectory() as directory:
                 copy = Path(directory)
                 for shared in (*SHARED_DIRECTORIES, 'tests'):
-                    shutil.copytree(ROOT / shared, copy / shared, ignore=shutil.ignore_patterns('__pycache__'))
+                    shutil.copytree(REPO_ROOT / shared, copy / shared, ignore=shutil.ignore_patterns('__pycache__'))
                 target = copy / name
                 target.write_text(target.read_text() + '\n# ' + PROFILE.identifiers[0].title() + ' literal\n')
                 found = violations(copy, PROFILE.identifiers)
@@ -692,13 +692,13 @@ class SharedComponentAlignment(unittest.TestCase):
                 self.assertTrue(found[0].startswith(name + ':'))
 
     def test_fixture_identifiers_stay_in_the_fixtures(self):
-        found = [line for line in violations(ROOT, FIXTURE_PROFILE.identifiers)
+        found = [line for line in violations(REPO_ROOT, FIXTURE_PROFILE.identifiers)
                  if not line.startswith(FIXTURE_FILES)]
         self.assertEqual(found, [])
 
     def test_shared_test_inventory_exists(self):
         for name in SHARED_TESTS:
-            self.assertTrue((ROOT / name).is_file(), name)
+            self.assertTrue((REPO_ROOT / name).is_file(), name)
 
 
 # Derived variables that shared code reads itself; the launcher only documents them.
@@ -711,8 +711,8 @@ INTERNAL = ('QUALIFICATION_INPUT', 'ENGINE_IMAGE')
 PROVIDER_ONLY = ('NETWORK_PROFILE', 'NETWORK_POLICY', 'NETWORK_RUNTIME_DIR', 'EGRESS_IMAGE')
 ENTRY_SOURCE = 'source "$wrapper_dir/launcher/core.sh" "$wrapper_dir/agent/launcher.sh" "$@"'
 # The thin PowerShell entry <name>.ps1: the same text in every wrapper.
-POWERSHELL_ENTRY = '''# Thin Windows entry: identical in every wrapper. The shared shim
-# (launcher/windows/core.ps1) does everything with this wrapper's profile;
+POWERSHELL_ENTRY = '''# Thin Windows entry: shared by every product. The shared shim
+# (launcher/windows/core.ps1) does everything with this product's profile;
 # see docs/launcher-contract.md (Windows entry).
 Set-StrictMode -Version 3
 $ErrorActionPreference = 'Stop'
@@ -1268,7 +1268,7 @@ class SpecAlignmentCheckout(unittest.TestCase):
     """The checkout spec check run by test_alignment in the reference and in a wrapper."""
 
     def test_checkout_specs_are_aligned(self):
-        problems = checkout_spec_problems(ROOT, PROFILE)
+        problems = checkout_spec_problems(REPO_ROOT, PROFILE)
         self.assertEqual(problems, [], '\n'.join(problems))
 
 

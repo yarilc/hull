@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Thin entry script: identical in every wrapper. The shared launcher core
-# (launcher/core.sh) does everything with this wrapper's agent part
+# Thin entry script: shared by every product. The shared launcher core
+# (launcher/core.sh) does everything with this product's generated agent part
 # (agent/launcher.sh); see docs/launcher-contract.md.
 set -Eeuo pipefail
 WRAPPER_INVOKED=${BASH_SOURCE[0]}

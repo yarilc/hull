@@ -48,7 +48,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
 
 ## 2. Root product copy removal
 
-- [ ] 2.1 Move `hull-core.sh` to `entry/hull.sh` and `hull-core.ps1` to
+- [x] 2.1 Move `hull-core.sh` to `entry/hull.sh` and `hull-core.ps1` to
   `entry/hull.ps1` with `git mv` (design D3), and make their comments
   product-neutral. Make the assembler materialize them as `<name>.sh` and
   `<name>.ps1`. Make `tests/test_launcher.py` and
@@ -56,7 +56,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   - every assembled product's entries are byte-identical to the two files;
   - `test_launcher` and `test_assemble` pass;
   - `bash tools/shellcheck.sh .` and `bash tools/powershell.sh .` pass.
-- [ ] 2.2 Remove the root copy with `git rm`: `Containerfile`,
+- [x] 2.2 Remove the root copy with `git rm`: `Containerfile`,
   `.containerignore`, `agent/`, `help/` and
   `docs/{linux,macos,windows,mirrors,toolchains,security,setup}.md`. Remove
   `sync-root`, `_root_differences` and their tests. Make
@@ -65,7 +65,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   refusal and of the unknown `sync-root` command. Verify that
   `python3 -I tools/assemble.py check` passes, and that `test_assemble`
   passes.
-- [ ] 2.3 Change `tools/render_docs.py` (design D4):
+- [x] 2.3 Change `tools/render_docs.py` (design D4):
   - one product footer and notice;
   - no adopted-tag line or Propagation guide link;
   - `--check` renders every product's documents in memory;
@@ -76,7 +76,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   Rewrite `tests/test_render_docs.py` for these rules. Verify that
   `python3 -I tools/render_docs.py --check` passes and writes nothing, and
   that `test_render_docs` passes.
-- [ ] 2.4 Fix the fixtures that copied the root entry or profile in:
+- [x] 2.4 Fix the fixtures that copied the root entry or profile in:
   - `tests/test_products.py`;
   - `tests/test_product_packaging.py` and `tests/test_release_packaging.py`;
   - `tests/test_alignment.py`.
@@ -84,7 +84,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   Spike 4 lists the failures. Verify that the full
   `python3 -B tools/parallel_tests.py` run has no failure beyond the session
   failures that the `main` run shows.
-- [ ] 2.5 Write the root `README.md` landing page (design D6), with a test in
+- [x] 2.5 Write the root `README.md` landing page (design D6), with a test in
   `tests/test_products.py` that it lists every product, display name,
   harness and archive name, and links every kit of `tools/parity.py`
   `KITS`. Verify the test, and that a deleted product row makes it fail

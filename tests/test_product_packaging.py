@@ -73,7 +73,10 @@ class ProductPackagingTests(unittest.TestCase):
     def test_hull_core_product_matches_default_packaging(self):
         default_out = self.base / 'default-out'
         product_out = self.base / 'product-out'
-        packager.package_release(self.checkout, default_out, source_date_epoch=EPOCH,
+        assembler = packager.load_assembler(self.checkout)
+        built = self.base / 'built-tree'
+        assembler.build('hull-core', built, root=self.checkout)
+        packager.package_release(built / 'hull-core', default_out, source_date_epoch=EPOCH,
                                  source_repository=REPOSITORY, source_revision=REVISION)
         result = packager.package_release(self.checkout, product_out, product='hull-core',
                                           source_date_epoch=EPOCH, source_repository=REPOSITORY,
@@ -120,14 +123,15 @@ class ProductPackagingTests(unittest.TestCase):
         archive_digests = {result['name']: result['functional_sha256'] for result in verified}
         tree_hashes = dict(packager.product_functional_hashes(self.checkout, 'all'))
         self.assertEqual(archive_digests, tree_hashes)
-        self.assertEqual(archive_digests['hull-core'], packager.functional_digest(self.checkout, 'hull-core'))
+        self.assertEqual(archive_digests['hull-core'],
+                         dict(packager.product_functional_hashes(self.checkout, 'all'))['hull-core'])
         run = run_cli('--verify-archives', str(output))
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         for name in names:
             self.assertIn(f'Functional digest: {name} {archive_digests[name]}', run.stdout)
 
     def test_product_mode_options_functional_hash_and_refusals(self):
-        digest = packager.functional_digest(self.checkout, 'hull-core')
+        digest = dict(packager.product_functional_hashes(self.checkout, 'hull-core'))['hull-core']
         run = run_cli('--root', str(self.checkout), '--product', 'hull-core', '--functional-hash')
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(run.stdout.strip(), f'hull-core {digest}')

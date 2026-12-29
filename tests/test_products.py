@@ -73,7 +73,7 @@ def copy_checkout(source, target):
     source, target = Path(source), Path(target)
     target.mkdir(parents=True)
     ignore = shutil.ignore_patterns('__pycache__', 'bin')
-    for name in ('launcher', 'network', 'setup', 'products'):
+    for name in ('launcher', 'network', 'setup', 'products', 'entry'):
         shutil.copytree(source / name, target / name, ignore=ignore)
     shutil.copytree(source / 'docs/templates', target / 'docs/templates', ignore=ignore)
     (target / 'docs').mkdir(parents=True, exist_ok=True)
@@ -81,13 +81,9 @@ def copy_checkout(source, target):
         shutil.copytree(source / 'docs/validation', target / 'docs/validation', ignore=ignore)
     if (source / 'docs/validation.md').is_file():
         shutil.copy2(source / 'docs/validation.md', target / 'docs/validation.md')
-    (target / 'agent').mkdir(parents=True, exist_ok=True)
     (target / 'tools').mkdir(parents=True, exist_ok=True)
-    for rel in ('hull-core.sh', 'hull-core.ps1', 'LICENSE', 'VERSION', 'CHANGELOG.md',
-                'Containerfile.base', 'docs/network-contract.md', 'agent/profile.json',
-                'agent/readme-notes.md', 'agent/setup-notes.md', 'agent/help.txt',
-                'agent/policies/default.json', 'agent/launcher.sh',
-                'tools/assemble.py', 'tools/render_docs.py'):
+    for rel in ('LICENSE', 'VERSION', 'CHANGELOG.md', 'Containerfile.base',
+                'docs/network-contract.md', 'tools/assemble.py', 'tools/render_docs.py'):
         src = source / rel
         if src.is_file():
             place = target / rel
@@ -111,6 +107,36 @@ def product_runtime_class_problems(root):
         for node in ast.walk(tree):
             if isinstance(node, ast.ClassDef) and node.name in ('SessionEngineTests', 'CommonRuntimeTests'):
                 problems.append(f'{rel}: defines its own {node.name}; import the shared class')
+    return problems
+
+
+def parity_kits(root=ROOT):
+    spec = importlib.util.spec_from_file_location('products_parity', Path(root) / 'tools/parity.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.KITS
+
+
+def landing_page_problems(root=ROOT, text=None):
+    root = Path(root)
+    readme = (root / 'README.md').read_text(encoding='utf-8') if text is None else text
+    lines = readme.splitlines()
+    problems = []
+    for name in load_assembler(root).list_products(root):
+        profile = profile_of(root, name)
+        row = next((line for line in lines if line.startswith(f'| `{name}` |')), None)
+        if row is None:
+            problems.append(f'README.md: missing product row for {name}')
+            continue
+        if f'| {profile.display_name} |' not in row:
+            problems.append(f'README.md: {name} row does not name display name {profile.display_name}')
+        if profile.harness and f'| {profile.harness["name"]} |' not in row:
+            problems.append(f'README.md: {name} row does not name harness {profile.harness["name"]}')
+        if f'`{name}-vX.Y.Z.tar.gz`' not in row or f'`{name}-vX.Y.Z.zip`' not in row:
+            problems.append(f'README.md: {name} row does not name both archives')
+    for kit in parity_kits(root):
+        if f'[{kit}](../{kit})' not in readme:
+            problems.append(f'README.md: missing link to kit {kit}')
     return problems
 
 
@@ -371,7 +397,7 @@ def recipe_problems(root, name, tree):
         problems.append(f'{name}: composed recipe: {violation}')
     for violation in workdir_violations(recipe):
         problems.append(f'{name}: composed recipe: {violation}')
-    reference = json.loads((Path(root) / 'agent/profile.json').read_text(encoding='utf-8'))['name']
+    reference = load_assembler(root).REFERENCE_PRODUCT
     if name != reference:
         for number, line in enumerate(fragment.splitlines(), 1):
             if line.lstrip().startswith('#'):
@@ -416,7 +442,8 @@ def definition_problems(root, name, tree):
 class ProductRecipeTests(unittest.TestCase):
     def setUp(self):
         self.base = (ROOT / 'Containerfile.base').read_text()
-        self.recipe = (ROOT / 'Containerfile').read_text()
+        assembler = load_assembler(ROOT)
+        self.recipe = assembler.product_tree(assembler.REFERENCE_PRODUCT, ROOT)['Containerfile'][1].decode('utf-8')
 
     def test_base_holds_the_only_from_and_fragments_obey_their_rules(self):
         self.assertEqual(violations(self.base), [])
@@ -531,9 +558,15 @@ class StaticProductTests(unittest.TestCase):
                              ['tests/products/hull-amber/test_runtime_agent.py: defines its own '
                               'SessionEngineTests; import the shared class'])
 
+    def test_landing_page_lists_products_and_kits(self):
+        self.assertEqual(landing_page_problems(ROOT), [])
+        text = (ROOT / 'README.md').read_text(encoding='utf-8')
+        missing = next(line for line in text.splitlines() if line.startswith('| `hull-quartz` |'))
+        problems = landing_page_problems(ROOT, text.replace(missing + '\n', '', 1))
+        self.assertTrue(any('hull-quartz' in item for item in problems), problems)
+
     def test_monorepo_reference_tree_is_built_and_removed(self):
         checkout = copy_checkout(ROOT, self.base / 'reference-checkout')
-        shutil.rmtree(checkout / 'agent')
         shutil.copytree(ROOT / 'tests', checkout / 'tests',
                         ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
         tmp = self.base / 'reference-tmp'
@@ -570,7 +603,7 @@ class RealProductIsolationTests(unittest.TestCase):
     def test_seven_real_trees_stay_isolated(self):
         definitions = {name: set(definition_files(ROOT, name)) for name in self.names}
         profiles = {name: profile_of(ROOT, name) for name in self.names}
-        reference = json.loads((ROOT / 'agent/profile.json').read_text(encoding='utf-8'))['name']
+        reference = self.assembler.REFERENCE_PRODUCT
         agent_products = [name for name in self.names if name != reference]
         for own in self.names:
             tree = self.trees[own]

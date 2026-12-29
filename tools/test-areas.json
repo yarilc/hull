@@ -178,6 +178,7 @@
       "name": "launcher-core",
       "paths": [
         "launcher/core.sh",
+        "entry/hull.sh",
         "hull-core.sh",
         "agent/launcher.sh"
       ],
