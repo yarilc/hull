@@ -184,7 +184,6 @@ for root in ('/workspace', '/shared-state', '/isolated-home', '/worktree-parent'
                 raise AssertionError('external Unix socket creation escaped')
 
 frontend(connect_frontend)
-plain_http_denied(connect_frontend)
 
 if config.get('mirror'):
     def mirror_request(method, target, headers=()):
@@ -234,6 +233,10 @@ if config['tls']:
             assert raw.recv(1) == b''
         except ConnectionResetError:
             pass
+# The plain-HTTP forward denial runs after both TLS checks, inside the
+# fixture's post-TLS evidence window, so any peer connection or byte it
+# would cause is attributed to the plain-HTTP evidence alone.
+plain_http_denied(connect_frontend)
 if config['tls']:
     print('qualification-proxy-loss-ready', flush=True)
     assert sys.stdin.readline().strip() == 'proxy-removed'

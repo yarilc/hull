@@ -48,7 +48,11 @@ async def main():
     trust.load_cert_chain('/qualification/cert.pem', '/qualification/key.pem')
     counts = []
     requests = []
-    http_evidence = {'connections': 0, 'bytes': 0}
+    # Plain-HTTP peer evidence carries a phase tag. Connections after the two
+    # TLS checks (the plain-HTTP probe window) belong to this evidence alone,
+    # whatever their first byte, so a zero-byte leak can never masquerade as
+    # the expected zero-byte TLS mismatch connection in the counters.
+    http_evidence = {'phase': 'pre-tls', 'connections': 0, 'bytes': 0}
     http_log = Path('/logs/qualification-http.json')
 
     def persist_http_evidence():
@@ -60,6 +64,18 @@ async def main():
         http_evidence['connections'] += 1
         http_evidence['bytes'] += len(peek)
         persist_http_evidence()
+
+    def enter_post_tls():
+        http_evidence['phase'] = 'post-tls'
+        persist_http_evidence()
+
+    def record_tls_count(value):
+        counts.append(value)
+        Path('/logs/qualification-counts.json').write_text(json.dumps(counts))
+        if len(counts) == 2:
+            # The TLS positive and mismatch checks are complete; everything
+            # after this is plain-HTTP probe evidence.
+            enter_post_tls()
 
     # TLS handshake buffering must be counted before SSL consumes ClientHello.
     # A blocking listener in an independent thread provides MSG_PEEK counters.
@@ -78,9 +94,13 @@ async def main():
                 except OSError:
                     peek = b''
                 count = len(peek)
+                if http_evidence['phase'] == 'post-tls':
+                    # Every connection of the plain-HTTP window is evidence,
+                    # with or without bytes, TLS or not; never a TLS counter.
+                    record_http(peek)
+                    continue
                 if not count:
-                    counts.append(0)
-                    Path('/logs/qualification-counts.json').write_text(json.dumps(counts))
+                    record_tls_count(0)
                     continue
                 if peek[0] != 0x16:
                     record_http(peek)
@@ -100,8 +120,7 @@ async def main():
                     first, *fields = header.decode('ascii').split('\r\n')
                     method, target, _ = first.split(' ')
                     if target == '/':
-                        counts.append(count)
-                        Path('/logs/qualification-counts.json').write_text(json.dumps(counts))
+                        record_tls_count(count)
                         body = b'qualification-tls-positive'
                     else:
                         headers = {line.partition(':')[0].lower() for line in fields}

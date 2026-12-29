@@ -620,7 +620,8 @@ class QualificationContracts(unittest.TestCase):
             (logs / 'qualification-counts.json').write_text(json.dumps([64, 0]))
             (logs / 'qualification-mirror.json').write_text(
                 json.dumps([['GET', '/rpm/repodata/repomd.xml', False]]))
-            (logs / 'qualification-http.json').write_text(json.dumps({'connections': 0, 'bytes': 0}))
+            (logs / 'qualification-http.json').write_text(
+                json.dumps({'phase': 'post-tls', 'connections': 0, 'bytes': 0}))
             (logs / 'traffic.jsonl').write_text(json.dumps({
                 'time': 1, 'session': 'session.qualification', 'kind': 'http', 'outcome': 'denied',
                 'host': 'qualification.invalid', 'port': 8443, 'reason': 'policy-denied'}) + '\n')
@@ -673,12 +674,25 @@ class QualificationContracts(unittest.TestCase):
 
         with self.assertRaisesRegex(qualify.GateError, 'plain-HTTP'):
             self.tls_gate_case(missing)
-        for value in ({'connections': 1, 'bytes': 0}, {'connections': 0, 'bytes': 1},
-                      {'connections': 1, 'bytes': 1}, {'connections': False, 'bytes': 0}):
-            def nonzero(logs, value=value):
+        for value in ({'phase': 'post-tls', 'connections': 1, 'bytes': 0},
+                      {'phase': 'post-tls', 'connections': 0, 'bytes': 1},
+                      {'phase': 'post-tls', 'connections': 1, 'bytes': 1},
+                      {'phase': 'post-tls', 'connections': False, 'bytes': 0},
+                      {'phase': 'post-tls', 'connections': 0, 'bytes': 0, 'extra': 0},
+                      {'phase': 'pre-tls', 'connections': 0, 'bytes': 0},
+                      {'connections': 0, 'bytes': 0},
+                      {'phase': 'post-tls', 'connections': '0', 'bytes': 0}):
+            def wrong(logs, value=value):
                 (logs / 'qualification-http.json').write_text(json.dumps(value))
             with self.subTest(value=value), self.assertRaisesRegex(qualify.GateError, 'plain-HTTP'):
-                self.tls_gate_case(nonzero)
+                self.tls_gate_case(wrong)
+
+        def duplicate_keys(logs):
+            (logs / 'qualification-http.json').write_text(
+                '{"phase":"post-tls","connections":1,"connections":0,"bytes":0}')
+
+        with self.assertRaisesRegex(qualify.GateError, 'plain-HTTP'):
+            self.tls_gate_case(duplicate_keys)
 
         def unreadable(logs):
             (logs / 'qualification-http.json').write_text('{broken')
@@ -686,12 +700,35 @@ class QualificationContracts(unittest.TestCase):
         with self.assertRaisesRegex(qualify.GateError, 'plain-HTTP'):
             self.tls_gate_case(unreadable)
 
-        def no_denial(logs):
+        def no_traffic_record(logs):
             (logs / 'traffic.jsonl').unlink()
             (logs / 'denials.jsonl').unlink()
 
         with self.assertRaisesRegex(qualify.GateError, 'policy-denied'):
-            self.tls_gate_case(no_denial)
+            self.tls_gate_case(no_traffic_record)
+
+        def denials_only(logs):
+            # A denials.jsonl record alone is not the trusted proxy's traffic log.
+            (logs / 'traffic.jsonl').unlink()
+
+        with self.assertRaisesRegex(qualify.GateError, 'policy-denied'):
+            self.tls_gate_case(denials_only)
+
+        def missing_outcome(logs):
+            (logs / 'traffic.jsonl').write_text(json.dumps({
+                'time': 1, 'session': 'session.qualification', 'kind': 'http',
+                'host': 'qualification.invalid', 'port': 8443, 'reason': 'policy-denied'}) + '\n')
+
+        with self.assertRaisesRegex(qualify.GateError, 'policy-denied'):
+            self.tls_gate_case(missing_outcome)
+
+        def duplicate_traffic_keys(logs):
+            (logs / 'traffic.jsonl').write_text(
+                '{"kind":"http","kind":"http","outcome":"denied",'
+                '"host":"qualification.invalid","port":8443,"reason":"policy-denied"}\n')
+
+        with self.assertRaisesRegex(qualify.GateError, 'policy-denied'):
+            self.tls_gate_case(duplicate_traffic_keys)
 
         def wrong_kind(logs):
             (logs / 'traffic.jsonl').write_text(json.dumps({
@@ -701,10 +738,69 @@ class QualificationContracts(unittest.TestCase):
         with self.assertRaisesRegex(qualify.GateError, 'policy-denied'):
             self.tls_gate_case(wrong_kind)
 
-        def denials_only(logs):
-            (logs / 'traffic.jsonl').unlink()
+    def test_fixture_proxy_attributes_post_tls_connections_to_http_evidence(self):
+        import ast
+        import ssl
+        source = (ROOT / 'network/qualification_proxy.py').read_text()
+        main = next(node for node in ast.parse(source).body
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == 'main')
+        nested = [node for node in main.body if isinstance(node, ast.FunctionDef)]
+        self.assertTrue({'serve', 'record_http', 'record_tls_count'} <= {node.name for node in nested})
+        logs = self.scratch()
 
-        self.tls_gate_case(denials_only)
+        class Stop(Exception):
+            pass
+
+        class Raw:
+            def __init__(self, peek):
+                self.peek, self.closed = peek, False
+            def settimeout(self, _): pass
+            def recv(self, _, flags=None):
+                return self.peek
+            def close(self):
+                self.closed = True
+
+        class Secure:
+            def __init__(self, header):
+                self.header, self.sent = header, []
+            def __enter__(self): return self
+            def __exit__(self, *_): return False
+            def recv(self, _):
+                value, self.header = self.header, b''
+                return value
+            def sendall(self, data): self.sent.append(data)
+
+        class Trust:
+            def wrap_socket(self, _raw, server_side=True):
+                assert server_side
+                return Secure(b'GET / HTTP/1.1\r\nHost: qualification.invalid\r\n\r\n')
+
+        class Listener:
+            def __init__(self, connections):
+                self.connections = list(connections)
+            def accept(self):
+                if not self.connections:
+                    raise Stop()
+                return self.connections.pop(0), None
+
+        def redirected(text=''):
+            return logs / Path(text).name
+
+        http_evidence = {'phase': 'pre-tls', 'connections': 0, 'bytes': 0}
+        namespace = {'json': json, 'os': os, 'Path': redirected, 'socket': socket, 'ssl': ssl,
+                     'http_evidence': http_evidence, 'http_log': logs / 'qualification-http.json',
+                     'counts': [], 'requests': [], 'listener': Listener(
+                         [Raw(b'\x16client-hello'), Raw(b''), Raw(b'')]), 'trust': Trust()}
+        exec(compile(ast.Module(nested, []), 'qualification_proxy.py', 'exec'), namespace)
+        with self.assertRaises(Stop):
+            namespace['serve']()
+        # The TLS positive connection counts, the zero-byte mismatch connection
+        # completes the counters and enters the plain-HTTP window, and the
+        # zero-byte leak inside that window is attributed to the plain-HTTP
+        # evidence alone instead of a third TLS counter.
+        self.assertEqual(json.loads((logs / 'qualification-counts.json').read_text()), [13, 0])
+        self.assertEqual(json.loads((logs / 'qualification-http.json').read_text()),
+                         {'phase': 'post-tls', 'connections': 1, 'bytes': 0})
 
     def fixture_proxy_function(self, function):
         import ast
