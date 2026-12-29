@@ -114,6 +114,43 @@ for each product, the candidate commit, CI run, smoke runs, tag, release
 URL and published-asset check output. Mark blocked products as pending
 with their blockers. Products that pass the gate can proceed.
 
+### Smoke-test the candidate
+
+From a clean checkout at the candidate commit, package and smoke-test the
+products whose payload changed (or every product on the first run of a
+release line):
+
+```bash
+bash tools/smoke-candidate.sh --operator HANDLE --host 'HOST DESCRIPTION' --product stale
+```
+
+The helper packages `--product all`, verifies `SHA256SUMS` and the archive
+self-checks, extracts each selected product and runs its guided setup,
+`<name> --hull-version` and an offline `<name> --hull-shell -c true` session.
+It records each run in `release-smoke.json` as it finishes; use `--product
+NAME` for one product, `--product all` for every product, and `--archives DIR`
+for an already packaged directory. The helper never commits or pushes.
+
+For Windows, package the candidate on WSL with `--package-only`, copy the
+directory to Windows, and run the PowerShell helper there (it needs no
+Python):
+
+```bash
+bash tools/smoke-candidate.sh --package-only --output /path/to/hull-candidates
+```
+
+```powershell
+powershell -File tools\smoke-candidate.ps1 -Archives C:\path\hull-candidates -Operator HANDLE -HostDescription 'HOST DESCRIPTION' -Product stale
+```
+
+The PowerShell helper verifies `SHA256SUMS` with `Get-FileHash`, uses
+`candidates.json`, runs each product's PowerShell entry and managed command,
+and records the `x86_64` runs in `release-smoke.json`.
+
+After the operator runs, commit only `release-smoke.json` on top of the
+candidate commit. Do not include other files in that commit:
+`--check-smoke vX.Y.Z` and the release workflow require that record.
+
 ### Host runs and patch releases
 
 After the `vX.Y.Z` tags, run `tools/release-run.sh` once at the release's

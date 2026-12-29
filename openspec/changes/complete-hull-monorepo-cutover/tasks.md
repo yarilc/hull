@@ -128,7 +128,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
 
 ## 4. Smoke helpers
 
-- [ ] 4.1 Write `tools/smoke-candidate.sh` (design D10). Add
+- [x] 4.1 Write `tools/smoke-candidate.sh` (design D10). Add
   `tests/test_smoke_candidate.py`, which runs it under a pseudo-terminal
   against stub archives and a fake `HOME` from `tests/fixtures/smoke/`. Cover:
   - `stale`, `all` and one-product selection;
@@ -138,7 +138,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   - the golden records.
 
   Verify the tests, `bash -n`, and `bash tools/shellcheck.sh .`.
-- [ ] 4.2 Write `tools/smoke-candidate.ps1` (design D10) in ASCII, for
+- [x] 4.2 Write `tools/smoke-candidate.ps1` (design D10) in ASCII, for
   Windows PowerShell 5.1 and PowerShell 7, with
   `tests/windows/smoke_candidate_tests.ps1`. The tests cover:
   - the checksum refusal;
@@ -148,7 +148,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
 
   Make `tools/powershell.sh` run them. Verify that `bash tools/powershell.sh .`
   passes, and that a test changing one byte of a golden record fails.
-- [ ] 4.3 Write the release steps in `docs/release-cycles.md`:
+- [x] 4.3 Write the release steps in `docs/release-cycles.md`:
   - "Smoke-test the candidate", with both helpers;
   - the WSL `--package-only` step for Windows;
   - the commit of `release-smoke.json` alone.
