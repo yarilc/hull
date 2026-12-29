@@ -1,7 +1,45 @@
 # Status
 
-Updated: 2026-12-28
+Updated: 2026-12-29
 
+- **`add-audited-network-mode` merged locally (2026-12-29):** archived
+  (`c443c5b0`) and merged `--no-ff` onto local `hull-core` `main`
+  (`1d658de3`, not yet pushed); adds restricted `<P>_NETWORK=audited`
+  (public HTTPS `:443`, mandatory initial/retried SNI, special-address,
+  IP-literal and plain-HTTP refusals, empty `id`), six fixed loopback proxy
+  settings for egress session engines (`--egress 1`, plus `http_proxy = false`
+  in `launcher/engine/containers.conf`), `--hull-netlog --summary`, audited
+  qualification and setup/platform entries, keeping the C guard and revisions
+  unchanged (`MUX_PROTOCOL = 3`, `GUARD_MUX = 2`,
+  `REVISION = local-enforcement-v3`), syncing `audited-network-mode` and eight
+  modified specs (45/45 specs valid). Setup must be rerun to rebuild the egress
+  proxy and engine images and requalify. The maintenance update
+  `polish-tls-proxy-fixture-and-sync-memory` fixes `tests/test_tls_proxy.py`
+  fixture isolation (W1/S2) and syncs shared memory before pushing `hull-core`
+  `main` and tagging `hull-ref-25`.
+  [Change add-audited-network-mode (2026-12-29)](../../../docs/validation.md#change-add-audited-network-mode-2026-12-29).
+- **`add-local-egress-endpoints` merged locally (2026-12-29):** archived
+  (`7f0b4c14`) and merged `--no-ff` onto local `hull-core` `main`
+  (`294b8210`, not yet pushed); adds global host-managed `--hull-local`
+  endpoints (plain HTTP and HTTPS on explicit ports across local/LAN address
+  classes only, refusing metadata, loopback and public addresses),
+  `MUX_PROTOCOL = 3` (`HTTP_OPEN = 9`, unchanged C guard `GUARD_MUX = 2`),
+  bounded trusted plain-HTTP forward proxy, IP-literal HTTPS `CONNECT`
+  requiring no SNI (private CAs via `TRUST_HOST_CA`), `http` traffic-log
+  records, and qualification `local-enforcement-v3` (`http-forward-denied`),
+  syncing `local-egress-endpoints` and five modified specs. Setup must rebuild
+  the egress proxy image and requalify.
+  [Change add-local-egress-endpoints (2026-12-28)](../../../docs/validation.md#change-add-local-egress-endpoints-2026-12-28).
+- **`support-large-mirror-indexes` published (2026-12-28):** archived
+  (`3a71ce1e`), merged `--no-ff` onto `hull-core` `main` (`083800ab`), and
+  pushed by the operator (`origin/main` `083800ab`) with operator-reported
+  green hosted CI (`hull-ref-25` tag and wrapper adoption held to bundle with
+  `add-local-egress-endpoints` and `add-audited-network-mode`). Streams large
+  npm packuments and compressed mirror indexes inside the 256 MiB proxy memory
+  budget (verified at 8 concurrent 63 MiB npm requests, peak 133.6 MiB),
+  syncing `dependency-mirror` (+3 requirements); setup rebuilds the egress
+  proxy image and requalifies.
+  [Change support-large-mirror-indexes (2026-12-28)](../../../docs/validation.md#change-support-large-mirror-indexes-2026-12-28).
 - **`hull-jade` `disable-codex-daemon-in-all-modes` (2026-12-28):**
   archived (`85dda88`) and merged `--no-ff` onto `hull-jade` `main`
   (`eacbd35f`, CI run `52318773668` `completed / success`, 12/12 steps); it

@@ -13,16 +13,19 @@ import sys
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'network'))
 # Helpers live beside this file; do not depend on the runner's start directory.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import local_endpoints
-import mux
-import proxy
-import qualify
-import relay
-import tls_client_hello as tls
-from test_tls_client_hello import CCS, EARLY, HRR, extension, message, record, records, server_hello, sni
+from sandbox_profile import NETWORK, ROOT  # noqa: E402
+if sys.path[:1] != [str(NETWORK)]:
+    sys.path.insert(0, str(NETWORK))
+import local_endpoints  # noqa: E402
+import mux  # noqa: E402
+from policy import canonical  # noqa: E402
+import proxy  # noqa: E402
+import qualify  # noqa: E402
+import relay  # noqa: E402
+import tls_client_hello as tls  # noqa: E402
+from test_tls_client_hello import CCS, EARLY, HRR, extension, message, record, records, server_hello, sni  # noqa: E402
 
 
 def certificate(directory):
@@ -893,8 +896,8 @@ class LocalEndpointPrecedenceTests(LocalEndpointProxyTests):
         self.assertNotEqual(local_endpoints.entry('https://granted.test:443')['id'], self.GRANT['id'])
 
 
-class AuditedProxyTests(ProxyHarness):
-    """Audited public HTTPS rule, special-address refusal and TLS checks (design D3)."""
+class _AuditedHarness(ProxyHarness):
+    """Shared helpers for the audited proxy tests; no tests of its own."""
 
     def make_proxy(self, audit):
         return proxy.Proxy(None, audit, mirror_profiles={}, audited=True)
@@ -948,6 +951,10 @@ class AuditedProxyTests(ProxyHarness):
         except mux.StreamClosed as error:
             return error.reason
         self.fail('refused CONNECT opened a stream')
+
+
+class AuditedProxyTests(_AuditedHarness):
+    """Audited public HTTPS rule, special-address refusal and TLS checks (design D3)."""
 
     async def test_public_https_admitted_with_matching_sni_and_empty_id_records(self):
         directory = tempfile.TemporaryDirectory()
@@ -1063,7 +1070,9 @@ class AuditedProxyTests(ProxyHarness):
             self.assertEqual(raised.exception.reason, 'unsafe-address')
 
 
+class AuditedQualificationRecordTests(_AuditedHarness):
     async def test_real_audited_proxy_records_pass_audited_gate(self):
+        self.assertEqual(qualify.ROOT, ROOT)
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         session = 'session.qualification'
@@ -1324,7 +1333,7 @@ class ProxyMainTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(error, ValueError)
         self.assertIn('qualification CONNECT fixture requires mirror mode', str(error))
         # The production entrypoint passes no qualification fixture.
-        source = (Path(__file__).resolve().parents[1] / 'network/proxy.py').read_text()
+        source = (ROOT / 'network/proxy.py').read_text()
         self.assertIn('    asyncio.run(main())\n', source)
 
 
@@ -1353,7 +1362,6 @@ class LocalSnapshotManifestTests(unittest.TestCase):
     def test_local_snapshot_digest_and_readiness_identity(self):
         snapshot = local_endpoints.snapshot({'schema': 1, 'endpoints': [
             local_endpoints.entry('http://192.168.1.50:11434')]})
-        from policy import canonical
         content = canonical(snapshot)
         digest = hashlib.sha256(content).hexdigest()
         with tempfile.TemporaryDirectory() as directory:

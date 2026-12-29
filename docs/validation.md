@@ -1,5 +1,71 @@
 # Validation record
 
+## Maintenance: `polish-tls-proxy-fixture-and-sync-memory` (2026-12-29)
+
+**Start and session.** Branch `polish-tls-proxy-fixture-and-sync-memory` from
+`main` `1d658de32ab1d677ab4e9e0d411290de694f53d4`, with commit `82059f0`
+(fixture isolation and shared memory sync) and this record commit. Host: Linux
+`7.2.11-300.fc45.aarch64` `aarch64`, host Python 3.11.2, workspace on
+`virtiofs`, rootless Podman client 4.3.1 / server 6.2.1 (`cgroupfs`,
+Netavark), `localhost/docgen:1.1.0` (Python 3.12.3) and
+`localhost/al2023-systemd:1.1.0` (Python 3.9.25). Unit runs used `-B`, unset
+`XDG_CACHE_HOME`, `XDG_DATA_HOME` and `XDG_STATE_HOME`, removed `/usr/local/bin`
+from `PATH`, and private `0700` `HULL_TEST_TMPDIR` directories under
+`.scratch/polish-tls-proxy-fixture-and-sync-memory/runner/tmp/` on the host and
+on private tmpfs inside the images.
+
+**Changes.** `tests/test_tls_proxy.py` no longer inserts the checkout's
+`network/` directory directly on `sys.path`; it imports `sandbox_profile`
+first, puts the fixture `NETWORK` first before any `network/` module, imports
+`canonical` at module level, reads `network/proxy.py` through `ROOT`, and
+extracts `_AuditedHarness` so the audited gate test runs once in the leaf class
+`AuditedQualificationRecordTests` with `qualify.ROOT == ROOT`. The three memory
+files (`README.md`, `status.md`, `open-items.md`) record the local merges of
+`add-local-egress-endpoints` and `add-audited-network-mode`, the publication of
+`support-large-mirror-indexes`, the next `hull-ref-25` adoption and host
+follow-ups, the updated preview budget, and the low-priority
+`qualification_proxy.py` hardening note; all 54 relative Markdown links and
+anchors resolve.
+
+**Selection.** `python3 -I tools/select-tests.py main HEAD` reported 4 changed
+paths at tier default; map sha256
+`491c8cfa1268c5fdb292e67e10141f7d951987db7bd0e941213cb76d1c2eb412`: unit
+`test_tls_proxy`, Python 3.9 compile of `tests/test_tls_proxy.py`, `git diff
+--check`, and `legacy-names.py`.
+
+**Results.**
+
+- Standalone `python3 -I -B -m unittest discover -s tests -p test_tls_proxy.py
+  -v` passed on host Python 3.11.2 (48 tests), `localhost/docgen:1.1.0` Python
+  3.12.3 (48 tests) and `localhost/al2023-systemd:1.1.0` Python 3.9.25 (48
+  tests, 1 skipped: `openssl` CLI unavailable). The selected `python3 -B
+  tools/parallel_tests.py test_tls_proxy` also passed 48 tests on the host.
+  `test_real_audited_proxy_records_pass_audited_gate` ran exactly once under
+  `AuditedQualificationRecordTests` and passed on all three interpreters.
+- Host import-isolation proof: importing `tests.test_tls_proxy` alone and
+  importing `tests.test_acl`, `tests.test_tls_client_hello`,
+  `tests.test_tls_proxy` in sequence in one fresh process each gave
+  `qualify.ROOT == sandbox_profile.ROOT` (a `hull-fixture-*` directory) `!=
+  sandbox_profile.REAL_ROOT` (the checkout), with
+  `qualify.PROFILE.name == sandbox_profile.PROFILE.name == fixture-agent`.
+- Targeted modules on host Python (`tests.test_alignment`,
+  `tests.test_parity`, `tests.test_tls_client_hello`,
+  `tests.test_qualification`, `tests.test_local_forward`, `tests.test_mux`)
+  passed 229 tests (9 skipped): 55, 24, 13, 75, 28 and 34 tests respectively.
+- Python 3.9.25 `compile()` of `tests/test_tls_proxy.py` in
+  `localhost/al2023-systemd:1.1.0` reported `PY39_COMPILE_OK`.
+- `python3 -I tools/render_docs.py --check`, `python3 -I tools/parity.py check`
+  (all sections aligned), `python3 -I tools/legacy-names.py .`, `openspec
+  validate --specs` (45 passed, 0 failed; only pre-existing long-requirement
+  warnings) and `git diff --check main` all exited 0.
+- `python3 -I -B .github/scripts/privacy.py staged` passed before each commit
+  and `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passed on the
+  final head.
+
+**Shared engine.** The two container runs (`docgen:1.1.0` and
+`al2023-systemd:1.1.0`) ran concurrently as two containers on the shared
+rootless engine; the Python 3.9 compile ran alone. Host runs used no containers.
+
 ## Change: `add-audited-network-mode` (2026-12-29)
 
 **Start and session.** Branch `add-audited-network-mode` from `main`
