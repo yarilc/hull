@@ -1,5 +1,1335 @@
 # Validation record
 
+## Change: import-hull-wrappers-into-monorepo (2026-12-29)
+
+**Starting state and session.** Branch `import-hull-wrappers-into-monorepo`
+created from `hull-core` `main` at
+`7b43d32e8b84280a704364dddcea3b007406c140`. The work is committed in focused
+commits `69ae4a3` (change artifacts), `892f4b9` (product definitions),
+`c915caa` (static product checks and classes), `ece7128` (documents, records
+and spike), `bb0195c` (setup guides), `a85ecfa` (product test trees and
+profile-driven end-to-end tests), `44c1b2a` (pin inventory and test map),
+`7069f5f` (CI and lint), `c7f392b` (shared-state path fix), `ebe64c0`
+(quartz setup runtime check), followed by this record commit. Session: Linux
+`aarch64` (`7.2.11-300.fc45.aarch64`), host Python 3.11.2, workspace on
+`virtiofs`, rootless Podman server 6.2.1 (client 4.3.1) over TCP
+(`CONTAINER_HOST=tcp://127.0.0.1:2375`), `SELinux=false`. The session seccomp
+policy denies `AF_UNIX` binds on the host and build containers have no external
+DNS; the session HTTP proxy works only on the host network. Cached images
+included `localhost/hull-core:latest` (Python 3.11.2, git 2.39.5),
+`localhost/al2023-systemd:1.1.0` (Python 3.9.25), `localhost/powershell:1.1.0`,
+the pinned ShellCheck, actionlint and PowerShell images. Unit and product
+containers ran with `--network=none`, a private tmpfs and a read-only
+workspace; the Python 3.9 container additionally mounted a portable Git 2.39.5
+tree copied to scratch because the AL2023 image has no `git`.
+
+**Import commits.** The six product definitions were imported from the full
+wrappers' `main` commits (design D1):
+
+- `hull-amber` `543db97382cf6bda83995a45f8c4e3b605d99b6a`
+- `hull-cobalt` `fe3ee22f8ead46764a921e655265d49aca659b88`
+- `hull-jade` `3b7381e8d2a25a0a76e2898e7e99a58c5f9be660`
+- `hull-opal` `5c754b117c4f362ca177f9ad5314e14ca2e6628f`
+- `hull-quartz` `cc2a2019cc229822c4976400064e9190b0f0a58d`
+- `hull-slate` `e21aae6d8151a5000d191604850dd0ab57cbc865`
+
+**Selection.** `python3 -I tools/select-tests.py main` printed 156 changed paths
+at tier default and selected `tests/run-runtime.sh` in `full`, so it selects
+everything. Its output follows; map SHA-256 is
+`675b68bb1a1a4c017035bf7f913accbc168306c534c5bc433aaab95ac0e861de`.
+
+```text
+156 changed paths since main (working tree), tier default
+Images:
+  localhost/hull-core:latest
+  localhost/hull-core-guard-toolchain:development
+Prepare:
+  podman build --pull=never --tag localhost/hull-core-engine:latest launcher/engine
+Unit tests:
+  python3 -B tools/parallel_tests.py
+Lint:
+  bash tools/shellcheck.sh .
+  bash tools/powershell.sh .
+  compile with Python 3.9 (Rocky 9 image): .github/scripts/package_release.py tests/network_tls_fixture.py tests/products/hull-amber/test_image_pins_agent.py tests/products/hull-amber/test_network_runtime_agent.py tests/products/hull-amber/test_runtime_agent.py tests/products/hull-amber/test_setup_runtime_agent.py tests/products/hull-amber/test_setup_wrapper_agent.py tests/products/hull-amber/test_wrapper_agent.py tests/products/hull-cobalt/test_image_pins_agent.py tests/products/hull-cobalt/test_network_runtime_agent.py tests/products/hull-cobalt/test_runtime_agent.py tests/products/hull-cobalt/test_setup_runtime_agent.py tests/products/hull-cobalt/test_setup_wrapper_agent.py tests/products/hull-cobalt/test_wrapper_agent.py tests/products/hull-jade/test_image_pins_agent.py tests/products/hull-jade/test_network_runtime_agent.py tests/products/hull-jade/test_runtime_agent.py tests/products/hull-jade/test_setup_runtime_agent.py tests/products/hull-jade/test_setup_wrapper_agent.py tests/products/hull-jade/test_wrapper_agent.py tests/products/hull-opal/test_image_pins_agent.py tests/products/hull-opal/test_network_runtime_agent.py tests/products/hull-opal/test_policy_agent.py tests/products/hull-opal/test_runtime_agent.py tests/products/hull-opal/test_setup_runtime_agent.py tests/products/hull-opal/test_setup_wrapper_agent.py tests/products/hull-opal/test_wrapper_agent.py tests/products/hull-quartz/test_image_pins_agent.py tests/products/hull-quartz/test_network_runtime_agent.py tests/products/hull-quartz/test_runtime_agent.py tests/products/hull-quartz/test_setup_runtime_agent.py tests/products/hull-quartz/test_setup_wrapper_agent.py tests/products/hull-quartz/test_wrapper_agent.py tests/products/hull-slate/test_image_pins_agent.py tests/products/hull-slate/test_network_runtime_agent.py tests/products/hull-slate/test_runtime_agent.py tests/products/hull-slate/test_setup_runtime_agent.py tests/products/hull-slate/test_setup_wrapper_agent.py tests/products/hull-slate/test_wrapper_agent.py tests/test_alignment.py tests/test_areas.py tests/test_image_pins.py tests/test_network_runtime.py tests/test_network_tls_fixture.py tests/test_parity.py tests/test_product_packaging.py tests/test_product_tests.py tests/test_products.py tests/test_render_docs.py tests/test_runtime.py tests/test_setup_runtime.py tests/test_setup_wrapper.py tests/test_spike_rovo_dev.py tests/test_update_check.py tests/test_wrapper.py tests/wrapper_harness.py tools/assemble.py tools/legacy-names.py tools/product-tests.py tools/render_docs.py tools/select-tests.py tools/spike_rovo_dev.py
+Checks:
+  git diff --check
+  python3 -I tools/parity.py check block section
+  python3 -I tools/render_docs.py --check
+  python3 -I tools/legacy-names.py
+  python3 -I tools/assemble.py check
+  python3 -I tools/product-tests.py --product hull-amber
+  python3 -I tools/product-tests.py --product hull-cobalt
+  python3 -I tools/product-tests.py --product hull-jade
+  python3 -I tools/product-tests.py --product hull-opal
+  python3 -I tools/product-tests.py --product hull-quartz
+  python3 -I tools/product-tests.py --product hull-slate
+  python3 -I -B .github/scripts/package_release.py --report-smoke
+  podman run --rm -v "$PWD/toolchain-kit:$PWD/toolchain-kit:ro" -w "$PWD/toolchain-kit" docker.io/rhysd/actionlint:1.7.7 -no-color .github/workflows/ci.yml .github/workflows/release.yml
+  openspec validate import-hull-wrappers-into-monorepo --strict
+Runner modes:
+  bash tests/run-runtime.sh --setup
+  bash tests/run-runtime.sh --setup-runtime
+  bash tests/run-runtime.sh --qualification
+  bash tests/run-runtime.sh --wrapper
+  bash tests/run-runtime.sh
+  bash tests/run-runtime.sh --network-feasibility
+  bash tests/run-runtime.sh --network-policy
+  bash tests/run-runtime.sh --mux
+  bash tests/run-runtime.sh --guard
+  bash tests/run-runtime.sh --network
+Manual:
+  python3 -I tools/product-tests.py --product hull-amber --mode runtime
+  python3 -I tools/product-tests.py --product hull-amber --mode wrapper
+  python3 -I tools/product-tests.py --product hull-amber --mode setup
+  python3 -I tools/product-tests.py --product hull-amber --mode setup-runtime
+  python3 -I tools/product-tests.py --product hull-amber --mode qualification
+  python3 -I tools/product-tests.py --product hull-amber --mode network-feasibility
+  python3 -I tools/product-tests.py --product hull-amber --mode network
+  python3 -I tools/product-tests.py --product hull-amber --mode network-policy
+  python3 -I tools/product-tests.py --product hull-amber --mode mux
+  python3 -I tools/product-tests.py --product hull-amber --mode guard
+  python3 -I tools/product-tests.py --product hull-amber --mode guard-idle
+  python3 -I tools/product-tests.py --product hull-cobalt --mode runtime
+  python3 -I tools/product-tests.py --product hull-cobalt --mode wrapper
+  python3 -I tools/product-tests.py --product hull-cobalt --mode setup
+  python3 -I tools/product-tests.py --product hull-cobalt --mode setup-runtime
+  python3 -I tools/product-tests.py --product hull-cobalt --mode qualification
+  python3 -I tools/product-tests.py --product hull-cobalt --mode network-feasibility
+  python3 -I tools/product-tests.py --product hull-cobalt --mode network
+  python3 -I tools/product-tests.py --product hull-cobalt --mode network-policy
+  python3 -I tools/product-tests.py --product hull-cobalt --mode mux
+  python3 -I tools/product-tests.py --product hull-cobalt --mode guard
+  python3 -I tools/product-tests.py --product hull-cobalt --mode guard-idle
+  python3 -I tools/product-tests.py --product hull-jade --mode runtime
+  python3 -I tools/product-tests.py --product hull-jade --mode wrapper
+  python3 -I tools/product-tests.py --product hull-jade --mode setup
+  python3 -I tools/product-tests.py --product hull-jade --mode setup-runtime
+  python3 -I tools/product-tests.py --product hull-jade --mode qualification
+  python3 -I tools/product-tests.py --product hull-jade --mode network-feasibility
+  python3 -I tools/product-tests.py --product hull-jade --mode network
+  python3 -I tools/product-tests.py --product hull-jade --mode network-policy
+  python3 -I tools/product-tests.py --product hull-jade --mode mux
+  python3 -I tools/product-tests.py --product hull-jade --mode guard
+  python3 -I tools/product-tests.py --product hull-jade --mode guard-idle
+  python3 -I tools/product-tests.py --product hull-opal --mode runtime
+  python3 -I tools/product-tests.py --product hull-opal --mode wrapper
+  python3 -I tools/product-tests.py --product hull-opal --mode setup
+  python3 -I tools/product-tests.py --product hull-opal --mode setup-runtime
+  python3 -I tools/product-tests.py --product hull-opal --mode qualification
+  python3 -I tools/product-tests.py --product hull-opal --mode network-feasibility
+  python3 -I tools/product-tests.py --product hull-opal --mode network
+  python3 -I tools/product-tests.py --product hull-opal --mode network-policy
+  python3 -I tools/product-tests.py --product hull-opal --mode mux
+  python3 -I tools/product-tests.py --product hull-opal --mode guard
+  python3 -I tools/product-tests.py --product hull-opal --mode guard-idle
+  python3 -I tools/product-tests.py --product hull-quartz --mode runtime
+  python3 -I tools/product-tests.py --product hull-quartz --mode wrapper
+  python3 -I tools/product-tests.py --product hull-quartz --mode setup
+  python3 -I tools/product-tests.py --product hull-quartz --mode setup-runtime
+  python3 -I tools/product-tests.py --product hull-quartz --mode qualification
+  python3 -I tools/product-tests.py --product hull-quartz --mode network-feasibility
+  python3 -I tools/product-tests.py --product hull-quartz --mode network
+  python3 -I tools/product-tests.py --product hull-quartz --mode network-policy
+  python3 -I tools/product-tests.py --product hull-quartz --mode mux
+  python3 -I tools/product-tests.py --product hull-quartz --mode guard
+  python3 -I tools/product-tests.py --product hull-quartz --mode guard-idle
+  python3 -I tools/product-tests.py --product hull-slate --mode runtime
+  python3 -I tools/product-tests.py --product hull-slate --mode wrapper
+  python3 -I tools/product-tests.py --product hull-slate --mode setup
+  python3 -I tools/product-tests.py --product hull-slate --mode setup-runtime
+  python3 -I tools/product-tests.py --product hull-slate --mode qualification
+  python3 -I tools/product-tests.py --product hull-slate --mode network-feasibility
+  python3 -I tools/product-tests.py --product hull-slate --mode network
+  python3 -I tools/product-tests.py --product hull-slate --mode network-policy
+  python3 -I tools/product-tests.py --product hull-slate --mode mux
+  python3 -I tools/product-tests.py --product hull-slate --mode guard
+  python3 -I tools/product-tests.py --product hull-slate --mode guard-idle
+  copy the Darwin dispatch from the reference Bash entry into the wrapper Bash entry, then verify setup and launch on Apple Silicon with rootless libkrun using the docs/macos.md checklist
+  on a Windows host, from hull-core: .\tools\windows-validate.ps1 -Checkout <the Windows checkout>, on Windows PowerShell 5.1
+Selects everything: tests/run-runtime.sh (listed in "full")
+map sha256 675b68bb1a1a4c017035bf7f913accbc168306c534c5bc433aaab95ac0e861de
+```
+
+**Unit results.**
+
+| Run | Result |
+| --- | --- |
+| Session Python 3.11.2 (`localhost/hull-core:latest`, `python3 -B tools/parallel_tests.py`, `unit-py311.log`) | `Ran 1643 tests in 198.453s with 4 workers`, `FAILED (failures=5, skipped=109)`, 0 errors. All five failures are expected session baseline: three SELinux-label baseline failures (`test_launcher` isolated/shared, `test_setup` SELinux smoke) and the two pre-sync `test_parity` checks (`test_real_agent_capabilities_match_products` and `test_every_reference_capability_has_one_class`) reporting that the six `agent-hull-*` capabilities have no main spec yet. No change-specific failure. |
+| Python 3.9.25 (`localhost/al2023-systemd:1.1.0` with portable Git, `python3 -B tools/parallel_tests.py`, `unit-py39.log`) | `Ran 1643 tests in 227.694s with 4 workers`, `FAILED (failures=9, errors=10, skipped=123)`. All failures and errors are session-environment or pre-existing: 5 `test_powershell_tool` errors from Python 3.9 lacking `Path.write_text(newline=...)`; 2 `PurePath.parents` slice errors (`test_network_runtime`, `test_qualification`); missing `hostname` and archive tools in the AL2023 image (`test_adoption_run`, `test_release_run`); three SELinux baseline failures (`test_launcher`, `test_setup`); and the two pre-sync `test_parity` failures. Changed host modules pass where the environment supports them; no change-specific failure. |
+| Host Python 3.11.2 targeted fix tests (`python3 -B tools/parallel_tests.py test_render_docs test_products test_product_tests`) | `Ran 50 tests in 18.155s with 4 workers`, `OK`; includes the new setup-guide shared-state assertions and the quartz label adaptation. |
+| Python 3.9 syntax check of 62 selected Python files (`localhost/al2023-systemd:1.1.0`) | `PY39_COMPILE_OK 62`, exit 0. |
+
+The two pre-sync `test_parity` failures are expected at the stop boundary:
+`tools/spec-classes.json` lists the six `agent-hull-*` capabilities and the new
+family capability `product-assembly` while their main specs are not yet synced
+into `openspec/specs/`. The runner must not sync specs; they pass after the
+closure sync. The SELinux baseline is the pre-existing rootless `cgroupfs`
+session behavior recorded in Phase 1.
+
+**Product host suites.** `python3 -I tools/product-tests.py --product all` in
+`localhost/hull-core:latest` (private tmpfs, read-only checkout) exited 0:
+`hull-amber` 105 tests OK (skipped 50), `hull-cobalt` 124 OK (skipped 57),
+`hull-jade` 112 OK (skipped 52), `hull-opal` 122 OK (skipped 45),
+`hull-quartz` 121 OK (skipped 53), `hull-slate` 116 OK (skipped 53). Skipped
+cases are the image-backed runtime cases.
+
+**Task 5.1 name comparison.** The scratch name diff of the generic wrapper,
+setup-wrapper and image-pin modules against `main` showed the same 32 common
+cases with the same results; the three `main`-only `ProductRecipeTests` moved
+to `tests/test_products.py` by task 2.1.
+
+**Task 1.2 label grep.** Grep of `hull-core` and the six wrapper test trees for
+`org.opencontainers.image` found one hit outside the reference: `../hull-quartz/tests/test_setup_runtime.py:323`,
+which read the dropped `org.opencontainers.image.version` label. The ported
+`tests/products/hull-quartz/test_setup_runtime_agent.py` replaces that check
+with an assertion that the label is absent, citing the D2 fragment's build-time
+`test "$(pi --version)" = "${PI_VERSION}"` check. No other test reads a dropped
+OCI label.
+
+**Task 4.2 setup diff review.** The full reviewed diff of the root
+`docs/setup.md` is in the appendix below. The reference guide loses
+`hull-amber.ps1` and `ANTHROPIC_API_KEY` and states its own mirror/offline
+defaults, absent authentication methods, absence of approval bypass, the
+`bash` smoke check and the `hull-core` names. `TestRenderDocs` passes. The final
+review caught and `c7f392b` fixed a doubled dot in the derived shared-state
+path (`~/..config/hull-core` became `~/.config/hull-core`, and likewise for
+every product), with assertions added for reference and agent guides.
+
+**Packaging, archive identities and functional digests.** At
+`SOURCE_DATE_EPOCH=1798568495` (HEAD `ebe64c0`),
+`python3 -I -B .github/scripts/package_release.py --product all --output-dir <scratch>`
+exited 0 and wrote 14 archives and a `SHA256SUMS` of 14 filename-sorted lines.
+`sha256sum -c SHA256SUMS` reported 14 OK; `--verify-archives` verified all
+seven product archive pairs (92 to 94 files each), with identical trees,
+complete manifests and passing `--hull-version`/`--hull-help`.
+
+| Product | Archive | Bytes | SHA-256 |
+| --- | --- | --- | --- |
+| hull-amber | `hull-amber-v1.2.0.tar.gz` | 404749 | `952a8d9f2a406efdcf73be4904e11b9aeebcd43a05391f381537b39d0eb73f31` |
+| hull-amber | `hull-amber-v1.2.0.zip` | 1492567 | `1b9e137137754ee412634a2810e2aa9795db96e3fe93cf4d492d039d937944f9` |
+| hull-cobalt | `hull-cobalt-v1.2.0.tar.gz` | 412122 | `a0f255ddb5ca6438106a0b4a5a237df34dda570a472ad3d1f3c3f6b77d7c155d` |
+| hull-cobalt | `hull-cobalt-v1.2.0.zip` | 1514989 | `c064535285191003aec1d18d1a721465b591bcd0553b7a6ca02affb8a28c08c4` |
+| hull-core | `hull-core-v1.2.0.tar.gz` | 400119 | `890f0004016506c0dec111793305d3da097f16b3c278bfebd6d3081ed33b949a` |
+| hull-core | `hull-core-v1.2.0.zip` | 1479148 | `aa125e31b1a42111165606444ec2c32ba21621a5d2664caf338e05a26390c454` |
+| hull-jade | `hull-jade-v1.2.0.tar.gz` | 406747 | `3d38f7fa13c4686353282fae3dfb4439cffe831e467f8c399178e55f3cd7dbf5` |
+| hull-jade | `hull-jade-v1.2.0.zip` | 1497881 | `84ef74370465c3681ed3a8a64f18b3ea382c1921191deccb828523f8d9a00903` |
+| hull-opal | `hull-opal-v1.2.0.tar.gz` | 407749 | `557bc9e5adbc0cc3b364e80cf317041e514df77e2199e17db4d7606280d9cf43` |
+| hull-opal | `hull-opal-v1.2.0.zip` | 1502394 | `58159fd52841c044a360a8c31bde8c06b1b66e220c669920a598419046a5e616` |
+| hull-quartz | `hull-quartz-v1.2.0.tar.gz` | 412374 | `61e6d3c6d93042370f190f4fea4f1d0bdd1003d98ece0ccd9481d8562f4210bc` |
+| hull-quartz | `hull-quartz-v1.2.0.zip` | 1519039 | `817782c0b46e37922c749f181062451f2527580c6053e7d93c2a6156cfc69389` |
+| hull-slate | `hull-slate-v1.2.0.tar.gz` | 414586 | `380fb7d6d3b10dda0c3c84bb4c3ff0065e28954c8ba65fbb74f02fb1f48b6648` |
+| hull-slate | `hull-slate-v1.2.0.zip` | 1524385 | `4feabbc3653278a7efb9df10caf5cadb1d63c06ba15c0c179088b74ba04e5626` |
+
+Functional payload digests (`--verify-archives`, printed per product):
+`hull-amber` `49cd3d0d5f4db909062970c7c0f0ffe537df797404c4eb375b5b68330804d54a`
+(93 files), `hull-cobalt`
+`e30c7d3321173e9c01ad66ef087091b00cc8a2eb00425b0d0331278cb304834b` (94),
+`hull-core` `7af0b58361d6a66e11c8b6b06fcc016aa553205c0a27f49c3bd9ea5fc97c5ae2`
+(92; unchanged from Phase 1), `hull-jade`
+`609326adcb5457596d3ab9c0176f8740a44633e061a616a3f4361d924b667158` (93),
+`hull-opal` `7e9c71720ada763043d689225372c4f725dbe18df65eda32ab125dc6dff0635c`
+(93), `hull-quartz`
+`48e9cffb84b602d84f05c2d3f4caa9874d703b1cf4a070d37e5c9d1bf0e3b820` (94),
+`hull-slate` `bc7f533a82a61555289f107caf060c94d897c40f1596c8c1136be2b8cad82520`
+(94).
+
+**Checks.**
+
+| Check | Result |
+| --- | --- |
+| `git diff --check main` | exit 0. |
+| `python3 -I tools/legacy-names.py .` | exit 0, no output. |
+| `python3 -I tools/parity.py check block section` | `block: aligned`, `section: aligned`, `claude: aligned`; exit 0. |
+| `bash tools/shellcheck.sh .` | exit 0, including the generated launcher parts of every product; only the Podman platform-mismatch warning. |
+| `bash tools/powershell.sh .` | `78 cases, 0 failed`; exit 0. |
+| `python3 -I tools/assemble.py check` | exit 0. |
+| `python3 -I tools/render_docs.py --check` | exit 0. |
+| `podman run … actionlint:1.7.7 … .github/workflows/{ci,release}.yml` | exit 0, no output. |
+| `python3 -I -B .github/scripts/package_release.py --report-smoke` | exit 0 with the expected stale `release-smoke.json` note for v1.2.0. |
+| `python3 -I tools/update-check.py inventory` | exit 0; every expected owner and copy found, `Inventory gaps` and `Copies that differ` empty. |
+| Inventory on a scratch clone of `hull-core` alone (`--repo hull-core --workspace <scratch>`) | exit 0; `Inventory gaps` and `Copies that differ` empty. |
+| `openspec validate import-hull-wrappers-into-monorepo --strict` | `Change 'import-hull-wrappers-into-monorepo' is valid`. |
+| `openspec validate --all --strict` | `35 passed, 12 failed (47 items)`; the 12 failures are the unchanged main specs with requirements over 500 characters (`container-isolation`, `container-launcher`, `container-setup`, `dependency-mirror`, `host-ca-trust`, `macos-launcher`, `network-egress`, `persistent-state`, `session-container-engine`, `toolchain-library`, `windows-installation`, `windows-launcher`); the change and all new specs validate. |
+| `git diff --stat main...HEAD` boundary check | 156 changed paths: no sibling wrapper or kit checkout, no file under `openspec/specs/`, none of `release.yml`, `release-smoke.json`, `tools/propagate.py`, `tools/parity.py`, `tools/adoption-run.sh` or `tests/spec_alignment.py`; every delta-spec capability is classed `family` (no `product`-class requirement). No change-authored artifact names an AI model (subagents are described as "a cheaper, faster model"); the imported per-product validation records and copied wrapper guides preserve upstream history verbatim. |
+
+**Images and runner modes (task 8.1).**
+
+| Item | Result |
+| --- | --- |
+| Agent image builds for all six products (`HULL_<PREFIX>_NETWORK=unrestricted HULL_<PREFIX>_MAINTENANCE=1 ./<name>.sh --hull-build` from each assembled tree) | **Unavailable in this session**: every product exited 1 before any build with `<name>: remote TCP/SSH Podman contexts are not supported; use a local Unix socket`. The session has only a TCP Podman service (`CONTAINER_HOST=tcp://127.0.0.1:2375`), seccomp denies `AF_UNIX` binds on the host, no local Unix socket exists, and build containers lack external DNS (the session proxy works only on the host network). No agent image exists. |
+| `tests/image-smoke.sh` for all six products | **Unavailable**: requires a built product image; no agent image exists (builds unavailable above). |
+| `python3 -I tools/product-tests.py --product <name> --mode <mode>` for all six products and all 11 runner modes | **Unavailable**: all 66 invocations exited 1 with `product-tests: <name> image localhost/<name>:latest is missing; build it from the assembled tree:` and the `--hull-build` command. |
+| `podman image inspect --format '{{.RootFS.Layers}}'` comparison of two products up to the base step | **Unavailable**: no agent image was built; the base-layer sharing measurement moves to follow-up. |
+
+**Checks that shared an engine.** The rootless Podman server over TCP served
+every container invocation. The two full unit containers (Python 3.11.2 in
+`localhost/hull-core:latest` and Python 3.9.25 in
+`localhost/al2023-systemd:1.1.0`) ran concurrently (peak 2 containers, 4
+workers each). Then the static-checks container sequence (ShellCheck,
+PowerShell, actionlint and Python 3.9 compile, one container at a time) ran
+concurrently with the one `product-tests.py --product all` container (peak 2
+containers). Packaging and the host targeted tests used no container. All
+container runs used the same engine; the workspace was mounted read-only and
+private tmpfs storage was used inside each container.
+
+**Stop boundary.** The session did not sync specs into `openspec/specs/`, did
+not archive the change, merge into `main`, tag, propagate, update the shared
+memory, delete the branch or push. The six sibling wrappers and kits were not
+modified. `git status` is clean on `import-hull-wrappers-into-monorepo`; the
+session scratch directory was removed after this record (task 9.4).
+
+### Follow-up after closure (pending)
+
+- Build the six agent images and run `tests/image-smoke.sh` and every runner
+  mode from task 8.1, and compare the base layers of two built products, where
+  the session recorded them unavailable.
+- Run the product runner modes on WSL and on the macOS Podman Machine at the
+  next product release's host runs.
+- Run the Windows entry and shim of an assembled agent product on Windows
+  PowerShell 5.1.
+- Run operator checks with real accounts for each agent product built from
+  `hull-core`, before Phase 3 releases it.
+- Adopt the next reference tag in the six wrappers with the changed shared
+  `tests/test_alignment.py`, `.github/scripts/package_release.py` and
+  `.github/workflows/ci.yml`; their checklists must pass with no new spec
+  exception.
+- Sync the delta specs into `openspec/specs/` and archive this change after
+  closure; the two pre-sync `test_parity` checks pass then.
+
+### Task 3.1 review list: wrapper network-contract statements -> location
+
+```text
+# Task 3.1 review list: wrapper network-contract statements -> location
+
+Family contract path: `docs/network-contract.md` (the assembled family file in
+every product). Product definitions keep the same profile/policy/image facts
+in `products/<name>/`.
+
+## Shared statements (same in the wrapper contract and the family contract)
+
+Each wrapper contract starts with the shared remote-inference confidentiality
+statement, the shared dependency-mirror section, the shared mode semantics, the
+shared kernel/IPC/TLS/limits statements and the shared parity table header and
+rows. Those are already stated by `docs/network-contract.md`, whose table rows
+are byte-identical to the wrapper rows. The wrapper's old status links to
+`docs/validation.md` now point to the product record `docs/validation/<name>.md`
+through the product guides and owner record. The wrapper's copied shared files
+(`.github/`, `network/`, `setup/`, `launcher/`, shared tests) remain described
+by the family contract and the propagation guide.
+
+## hull-amber (`docs/claude.md`)
+
+- Claude migration examples (offline qualify, offline shell, restricted
+  `anthropic-api` provider invocation with policy/runtime/egress variables,
+  `anthropic-account` selection, unrestricted fallback, maintenance build) ->
+  moved to `products/hull-amber/docs/claude.md#claude-migration-examples`.
+- Approved host table with policy revision `anthropic-2026-11-08-v2`,
+  `anthropic-api` (`api.anthropic.com`) and `anthropic-account`
+  (`api.anthropic.com`, `platform.claude.com`) -> moved to
+  `products/hull-amber/docs/claude.md#approved-provider-hosts`.
+- `claude.ai`/`claude.com` removal, separate-profile requirement, and the
+  2.1.316/2.1.325/2.1.335/2.1.352 dated inventories -> moved to the same
+  section; the dates and anchors remain in `docs/validation/hull-amber.md`.
+- Default `provider` mode, offline cannot reach the Claude API, and
+  `ANTHROPIC_API_KEY` forwarded only to `anthropic-api` -> moved to
+  `products/hull-amber/docs/claude.md#network-profile` (also stated in its
+  existing `#provider-mode-and-claudes-own-traffic` section).
+- Claude's protected-environment list in the parity checklist -> product
+  definition `products/hull-amber/agent/profile.json`; the generic
+  `protected_env` rule is already stated by the family contract's parity
+  checklist.
+- Claude parity-table row -> family contract parity table (same row). Claude's
+  limits statement (not exclusive Anthropic access) -> family contract Limits
+  general provider statement.
+
+## hull-cobalt (`docs/antigravity.md`)
+
+- Default `provider` mode, no `HULL_COBALT_PODMAN=1` delegation, private engine,
+  guard entrypoint `/usr/local/bin/hull-cobalt-entrypoint`, session settings
+  `AGY_CLI_DISABLE_AUTO_UPDATE`, removed `DBUS_SESSION_BUS_ADDRESS`, restricted
+  `GODEBUG=tlsechgrease=0` -> moved to
+  `products/hull-cobalt/docs/antigravity.md#network-profile`; shared mode and
+  engine semantics are already stated by the family contract's "Portable
+  behavior", "Required kernel and IPC boundary" and "Session container engine".
+- Both provider-profile rows (`google-account` seven hosts/account token,
+  `gemini-api` host/`GEMINI_API_KEY`), measured/dated statuses, browser sign-in
+  hosts, the two 2026-11-11 session endpoint findings, `www.googleapis.com`
+  Drive and `play.googleapis.com` telemetry disclosures, provisional
+  `cloudcode-pa.googleapis.com`, denied sandbox Cloud Code variants, no
+  Vertex/enterprise/ADC profile, and `GEMINI_API_KEY` forwarding/skip rules ->
+  moved to `products/hull-cobalt/docs/antigravity.md#provider-profiles`;
+  telemetry is also in its `#telemetry` section.
+- Measured optional traffic and client behavior bullets (auto-update, TLS 1.3
+  GREASE ECH, telemetry, `HTTPS_PROXY`, `SSL_CERT_FILE`/`AGY_CA_CERT`, loopback
+  language server and Bubblewrap sandbox) -> moved to
+  `products/hull-cobalt/docs/antigravity.md#optional-traffic-and-client-behavior-measured-on-153-and-161`;
+  TLS and sandbox details are also in its existing `#tls-grease-ech-compatibility`
+  and `#known-internal-sandbox-incompatibility` sections.
+- Intentional-differences table (profile identity/prefix/images/state/approval/
+  methods/install file, policy revision `antigravity-2026-12-07-v1`,
+  entrypoint, pinned `agy` 1.6.4 image, no keyring, copied relay modules) ->
+  product definition files under `products/hull-cobalt/`; summarized in
+  `products/hull-cobalt/docs/antigravity.md#intentional-differences-and-port-status`.
+- Port-status table (copy, suites, runtime, auth, setup) -> moved to the same
+  `#intentional-differences-and-port-status` section and
+  `docs/validation/hull-cobalt.md`.
+- The setup link to the hand-written `macos-and-windows-with-podman-machine`
+  anchor now targets `setup.md#windows-with-podman-machine`, a rendered guide
+  heading.
+
+## hull-jade (`docs/codex.md`)
+
+- Default `provider` mode, missing-mode setup guidance, offline/mirror cannot
+  reach OpenAI, protected `--no-daemon`, restricted
+  `-c sandbox_mode="danger-full-access"`, provider-only overrides and no
+  delegation -> moved to `products/hull-jade/docs/codex.md#network-profile`;
+  shared modes and engine are already in the family contract's "Portable
+  behavior" and "Session container engine".
+- Provider-profile table (`openai-api`, `openai-account`, `openai-api-docs`) with
+  all listed hosts, dated Codex 0.173.0/0.179.0/0.180.0 status, API-key
+  forwarding/withholding and notice rules, exact-base-profile policy, removal
+  of `openai-account-docs`, device-auth sign-in, `-c` optional-traffic
+  overrides, remote MCP policy, embedded `--no-daemon` and sandbox override ->
+  moved to the same guide's `#network-profile` and its existing
+  `#provider-profiles-and-codexs-own-traffic`, `#codexs-own-sandbox` and
+  `#approval-bypass` sections.
+- Intentional-differences table values (profile identity/prefix/images/state/
+  approval, policy revision `openai-2026-11-11-v1`, hooks, `network/revisions.py`
+  build input) -> product definition files and the guide's
+  `#intentional-differences-and-port-status`.
+- Port-status table (copy, suites, runtime, auth) -> same guide section and
+  `docs/validation/hull-jade.md`.
+- Codex parity row and general OpenAI limits statement -> family contract
+  parity table and generalized Limits.
+
+## hull-opal (`docs/rovo-dev.md`)
+
+- Default `provider` mode, no delegation, private engine, guard entrypoint
+  `/usr/local/bin/acli`, restricted-session restrictions and budgets -> moved to
+  `products/hull-opal/docs/rovo-dev.md#network-profile`; shared mode, ACL,
+  mirror, kernel and engine semantics are already stated by the family
+  contract.
+- `rovodev-account` profile row with `as.atlassian.com:443`,
+  `api.atlassian.com:443`, `api.statsig.com:443`, `mcp.atlassian.com:443`,
+  `acli.atlassian.com:443`, private credential state and
+  `rovodev-2026-12-18-v4`/ACLI `1.3.43-stable` status -> moved to the guide's
+  `#provider-profile`; provenance remains in its existing
+  `#provider-mode-and-exact-destinations`.
+- Optional traffic denied by policy, dynamic destinations require an explicit
+  policy decision, ACL/traffic-log scope and retention -> moved to the same
+  `#network-profile`; shared ACL and limits rules remain in the family contract.
+- Intentional-differences table (policy revision, thin entries, protected
+  `acli rovodev` hooks, `HULL_OPAL_YOLO`, cache dir, no unverified optional
+  traffic flags, pinned base/ACLI image with temporary CA bundle, no OpenSpec
+  CLI, relay copies) -> product definition files and
+  `#intentional-differences-and-port-status`.
+- Contract adoption row/paragraph, `hull-ref-13` start and the 2026-12-23
+  operator real-account results -> same guide section and
+  `docs/validation/hull-opal.md`.
+
+## hull-quartz (`docs/providers.md`)
+
+- Default `provider` mode, no `HULL_QUARTZ_PODMAN=1`/`PI_NETWORK`, private
+  engine, no approval layer and guard/proxy as only enforcement -> moved to
+  `products/hull-quartz/docs/providers.md#network-profile`; shared mode, engine
+  and kernel semantics are already stated by the family contract.
+- `pi` provider-profile row (35 hosts / 38 providers, `/login`,
+  `HULL_QUARTZ_ENV_VARS`, `HULL_QUARTZ_PROVIDER`, dated 1.8.0/1.10.0/1.12.0
+  status), unified-profile security trade-off, single-credential rule,
+  base-URL forwarding corrected to `audited` and `unrestricted`, excluded
+  providers, restricted `PI_OFFLINE=1`/`PI_SKIP_VERSION_CHECK=1`, legacy
+  `PI_TELEMETRY`, and MCP destination policy/loopback OAuth -> moved to the
+  guide's `#provider-profile` and existing provider table; shared limits remain
+  in the family contract.
+- Dependency routes (mirror/provider channel, installed defaults/workspace
+  names/toolchain registries, credential-free GET/HEAD, upstream visibility,
+  protected profile scopes) -> moved to
+  `products/hull-quartz/docs/providers.md#dependency-routes`; shared mirror
+  rules are already stated by the family contract's "Dependency mirror".
+- Intentional-differences table (single `pi` policy revision
+  `pi-2026-12-07-v3`, hooks, `.version`, protected settings, image relay copies)
+  -> product definition files and `#intentional-differences-and-port-status`.
+- Port-status table (copy, suites, runtime, auth, setup) -> same section and
+  `docs/validation/hull-quartz.md`.
+- The pinned-release update steps from `CONTRIBUTING.md` -> moved to
+  `products/hull-quartz/docs/providers.md#updating-the-pinned-pi-release`.
+
+## hull-slate (`docs/providers.md`)
+
+- Default `provider` mode, no `HULL_SLATE_PODMAN=1` delegation, private engine,
+  restricted-session restrictions and budgets, fixed `NO_PROXY`, loopback
+  `--standalone` server, OpenTUI under the guard and unavailable named Unix
+  sockets -> moved to `products/hull-slate/docs/providers.md#network-profile`;
+  shared mode, engine and kernel rules are already stated by the family
+  contract.
+- `opencode` profile row (32 hosts, `auth login`/`ENV_VARS`/`PROVIDER`, dated
+  2.6.5 status), single-credential rule, `OPENAI_BASE_URL` corrected to
+  `audited` and `unrestricted`, excluded providers and narrower custom policy
+  -> moved to the guide's `#network-profile` and `#provider-profile`; the
+  existing provider table lists every host.
+- Dependency-mirror routes, `--network=host` requirement, `offline` inactive
+  profiles, Go checksum/sumdb behavior, unknown workspace notices, omitted
+  toolchain-suggested profiles, and all restricted-session toggle rules
+  (`OPENCODE_DISABLE_AUTOUPDATE`/`MODELS_FETCH`, removed v1 switches,
+  `OPENCODE_DISABLE_FREE_MODELS`, upgrade/plugin denial) -> moved to
+  `products/hull-slate/docs/providers.md#dependency-mirror-and-restricted-settings`;
+  shared mirror rules remain in the family contract.
+- Limits rows (OpenAI-compatible general limits, `opencode.ai` web content,
+  mirror visibility, hosted tools, LSP/npm plugin downloads, maintenance,
+  local qualification) -> shared general limits in the family contract, plus
+  the product-specific LSP/plugin limits in `#intentional-differences-and-port-status`.
+- Intentional-differences table (single `opencode` policy revision
+  `opencode-2026-12-06-v2`, thin entries, image relay copies) -> product
+  definition files and `#intentional-differences-and-port-status`.
+- Port-status table -> same guide section and `docs/validation/hull-slate.md`.
+```
+
+### Task 4.1 review list: wrapper setup guide lines missing from the render
+
+```text
+# Task 4.1 review list: wrapper setup guide lines missing from the render
+
+Compared each wrapper's hand-written `docs/setup.md` with the rendered
+`docs/setup.md` for its product profile and `agent/setup-notes.md` slots.
+Shared setup prose that differs only in wording, structure or an older family
+revision is stated by `docs/templates/setup.md.tmpl` (rendered in every product
+guide); the product-specific statements are mapped below. Line numbers are in
+each wrapper's `docs/setup.md` at its recorded import commit.
+
+## hull-amber
+
+- 4-5 archived change link: shared historical reference, replaced by the
+  durable `container-setup` link in the template; no product fact.
+- 8-14 setup command, prerequisites, terminal/standalone checks and help:
+  template intro and Help/Windows sections derive them from the profile.
+- 28-31 desktop CA import before guest setup: template CA paragraphs and
+  Windows section.
+- 33-38 basic setup selects provider/Claude account, shared defaults, enables
+  `HULL_AMBER_YOLO`, follow-up: setup-notes `preparation` paragraphs 1-2 and
+  template derived basic/approval tokens.
+- 40-47 `--hull-advanced-setup`, account/API policy choice, fresh advanced
+  defaults, mirror without auth: setup-notes `preparation` paragraph 2.
+- 50-59 managed network choice, `HULL_AMBER_NETWORK` provider default and that
+  offline/mirror cannot reach Claude API: template derived mode paragraphs and
+  `docs/claude.md#network-profile`; setup-notes `preparation` provider notes.
+- 74-78 optional login in private temporary workspace and
+  `HULL_AMBER_ALLOW_UNSAFE_WORKSPACE`: setup-notes `readiness` paragraph 1 and
+  template workspace paragraph.
+- 113-119 OpenSpec migration: shared `docs/toolchains.md` and README; no
+  product setup fact.
+- 131-138 provider TLS/SNI and Anthropic exclusion: `docs/network-contract.md`
+  and `docs/claude.md#network-profile`.
+- 147-154 SNI identity/rollback update note: shared network contract and
+  template qualification section.
+- 194-219 budgets/proxy budgets: template budget paragraphs derived from the
+  profile (`HULL_AMBER_*` limits).
+- 236-245 idle-channel update note: historical shared maintenance note, now
+  part of the shared launcher/proxy contract; no product fact.
+- 249-260 qualification/endpoint rules: template derived qualification and
+  endpoint sections.
+- 272-299 mirror/toolchain detail wording: template shared paragraphs; removed
+  bundled catalogs no longer apply.
+- 317-352 mirror management commands and catalog names: template uses
+  `HULL_AMBER_*` derived prefix; bundled catalog prose no longer applies.
+- 376-388, 413-414 older mirror catalog/Go wording: removed bundle catalogs;
+  template's shared mirror section states the current profile rules.
+- 448-453 default paths and egress state: template derives installation and
+  command names; setup-notes `preparation` states `.claude`, the isolated home
+  and `~/.local/state/hull-amber-egress`.
+- 455-459, 485-492 desktop sandbox/state permissions: template shared state
+  rules and derived `HULL_AMBER`/`CLAUDE_CONFIG_DIR` text.
+- 518 shell command: template derived `--hull-shell` example.
+- 531 `CLAUDE_CONFIG_DIR` conflict: template now uses the profile's
+  `CONFIG_DIR_ENV` and renders `CLAUDE_CONFIG_DIR`.
+- 692-718 desktop machine host table, shared paths and preferences: template
+  derived desktop paths/section.
+- 723-747 Windows machine/distro/user/install variables and postponed login/API
+  key steps: template Windows section derives the variables; setup-notes
+  `readiness` states `hull-amber.ps1 auth login --claudeai` and
+  `$env:ANTHROPIC_API_KEY`.
+- 752-756 smoke checks the Claude executable: template smoke token now
+  renders `It checks the \`claude\` executable;`.
+- 769-771 readiness table rows: template derived table; setup-notes
+  `readiness` states the completed account-login status wording.
+- 774-790 account login command, credential persistence, API-key forwarding
+  rules and no model request: setup-notes `readiness` paragraphs 1-2.
+- 800-end verification coverage: shared template verification and test
+  inventory; wrapper test names move to the product test tree.
+
+## hull-cobalt
+
+- 5-18 shared copy tag/archive/rerun refreshes/toolchains: family workspace,
+  propagation and template shared sections; product definition values live in
+  `products/hull-cobalt/`.
+- 20-28 setup command, `agy` arguments rejection: template intro/derived
+  command and Windows section.
+- 32-37 defaults and CA desktop handoff: template.
+- 44-48 CA bundle check before images: template.
+- 50-69 basic setup network/auth/YOLO/state/sign-in choices: setup-notes
+  `preparation` paragraphs 1-2 and template derived tokens; `~/.gemini` shared
+  note is in setup-notes `preparation` paragraph 2.
+- 71-81 basic rerun switches to provider; advanced choices/defaults: template
+  derived mode/advanced paragraphs and setup-notes `preparation` paragraph 2.
+- 83-103 shared state `.gemini`/`.config/antigravity`, `HULL_COBALT_CONFIG_DIR`,
+  isolated path `~/.local/share/hull-cobalt/home`, advanced YOLO, default
+  provider and empty override: setup-notes `preparation` paragraph 2 and 3;
+  template derived mode/default text.
+- 105-120 Unix service checks and Windows systemd namespaces: template shared
+  endpoint and Windows sections.
+- 122-157 budgets, unsafe workspace, maintenance and qualification: template
+  derived `HULL_COBALT_*` paragraphs.
+- 160 optional advanced sign-in in a private temp workspace: setup-notes
+  `readiness` paragraph 2 states the private scratch workspace.
+- 174-200 default provider/TLS/provider plan: template derived default mode
+  and shared network contract; setup-notes intro/preparation.
+- 257-383 budgets/proxy, pinned `agy` artifact and `HULL_COBALT_ENGINE=0`:
+  template shared budget/engine sections; `agy` image/update facts are in
+  `docs/antigravity.md#image-dependencies-and-project-tools` and
+  `#updates-and-rollback`.
+- 492-495 default install/command/egress/isolated paths: template derives
+  install/command/isolated names; setup-notes `preparation` states
+  `~/.local/state/hull-cobalt-egress`.
+- 719-749 desktop host paths, env vars and Windows machine selection: template
+  derived desktop/Windows sections.
+- 763-768 Windows Google sign-in and `$env:GEMINI_API_KEY`: setup-notes
+  `readiness` paragraphs 2-3.
+- 777-778 smoke checks `agy` executable and writable
+  `HULL_COBALT_CONFIG_DIR` (`/hull-home/.gemini`): setup-notes `readiness`
+  paragraph 4 and template smoke token (`agy`).
+- 791-821 account login flow (empty `login_args`, basic no session/pending
+  action, advanced sign-in offer, URL/code flow, verified report wording,
+  token permissions/no keyring) and `gemini` key method/`modelProvider: gemini`
+  rules: setup-notes `readiness` paragraphs 1-3.
+- 831-end verification coverage: shared template/test inventory; wrapper test
+  names move to the product test tree.
+
+## hull-jade
+
+- 5-17 shared tag/archive, setup command, advanced setup, Codex argument
+  rejection and help: template intro/derived command; shared history in family.
+- 21-36 defaults/CA import: template.
+- 38-51 basic provider/account/`HULL_JADE_YOLO`, shared state/current workspace,
+  skipped optional login and pending instructions: setup-notes `preparation`
+  paragraph 1 and template derived basic/approval tokens.
+- 53-63 advanced choices/defaults, device login and machine paths: setup-notes
+  `preparation` paragraph 2.
+- 65-80 default provider, empty override, offline/mirror OpenAI API, mirror
+  acknowledgement/preparation: template derived mode/advanced paragraphs.
+- 82-105 Unix service checks and Windows namespaces: template.
+- 111-142 budgets, unsafe workspace, maintenance and qualification: template
+  derived `HULL_JADE_*` paragraphs.
+- 142-163 provider default/summary/TLS: template and `docs/codex.md#network-profile`.
+- 249-... qualification/workspace/mirror/budget shared text: template.
+- 490-493 default paths/egress/isolated home: template derives install/command
+  and isolated name; setup-notes `preparation` states `.codex`,
+  `HULL_JADE_CONFIG_DIR`/`CODEX_HOME` and `hull-jade-egress`.
+- 549 `CODEX_HOME` conflict: template now uses `CONFIG_DIR_ENV` and renders
+  `CODEX_HOME`.
+- 718-760 Windows advanced setup, machine/distro/user overrides, installed
+  copy, postponed login `hull-jade.ps1 login --device-auth` and
+  `$env:OPENAI_API_KEY`: template Windows derived variables; setup-notes
+  `readiness` paragraph 2.
+- 766-767 Windows shared credentials path: template desktop shared-state paths
+  now derive `hull-jade/config`.
+- 785-807 desktop default paths/preferences/toolchain restore: template
+  derived shared paths; toolchain restore is shared template text.
+- 831 smoke checks Codex executable: template smoke token renders `codex`.
+- 841 readiness table account-login row and 845-865 device-code login,
+  browser callback unsupported, API key forwarding rules: setup-notes
+  `readiness` paragraphs 1-2 and template readiness table.
+- 876-end verification coverage: shared template/test inventory.
+- 924-933 Codex's own sandbox in restricted modes (Bubblewrap Netlink denial,
+  protected `-c sandbox_mode="danger-full-access"`, operator override,
+  unrestricted keeps sandbox): setup-notes `preparation` paragraph 3.
+
+## hull-opal
+
+- 3-18 durable links, shared copy tag, setup command and Rovo Dev argument
+  rejection: template intro/derived command; shared history in family;
+  product guide link is in the template/intro.
+- 22-34 defaults/CA: template.
+- 36-47 basic provider/account, `rovodev-account` exact five destinations,
+  no credential collection, mirror acknowledgement: setup-notes
+  `preparation` paragraph 1.
+- 49-62 shared state `.rovodev`, `HULL_OPAL_CONFIG_DIR`, private `.config/acli`,
+  desktop paths/preferences, `HULL_OPAL_YOLO` ordinary `run` sessions: setup-notes
+  `preparation` paragraphs 1-2.
+- 64-82 advanced choices/defaults, saved mode, empty override and offline:
+  setup-notes `preparation` paragraph 1 and template derived mode/advanced.
+- 84-109 budgets, unsafe workspace, maintenance, qualification: template
+  derived `HULL_OPAL_*`.
+- 111-117 `HULL_OPAL_AGENTS_DIR=1` read-only skills mount and error behavior:
+  setup-notes `preparation` paragraph 4.
+- 119-130 OpenSpec/toolchain shared: template shared toolchain paragraph and
+  shared docs; no product fact.
+- 259-260 Atlassian download host for image preparation: `docs/rovo-dev.md`
+  image/provider sections; maintenance builds are shared template text.
+- 479-486 two private state directories, plugin guest cache
+  `.local/share/acli` with `exec: true`, `HULL_OPAL_STATE_DIR` conflict:
+  setup-notes `preparation` paragraphs 2-3 and `docs/rovo-dev.md` private state
+  section; template conflict sentence uses `HULL_OPAL_CONFIG_DIR`.
+- 532 `HULL_OPAL_CONFIG_DIR` conflict: template derived `CONFIG_DIR_ENV`.
+- 708-783 Windows machine/distro/user/install, `hull-opal.ps1 auth login`:
+  template Windows derived variables; setup-notes `readiness` paragraph 1.
+- 798-807 macOS managed command paths: template Apple Silicon section derives
+  `hull-opal`.
+- 839 smoke label `hull-opal: smoke:` and smoke checks: template derives name.
+- 845-860 optional login assistance after smoke, `hull-opal auth login` /
+  `hull-opal.ps1 auth login`, no credential storage, authentication complete/
+  pending/not-applicable states: setup-notes `readiness` paragraphs 1-3.
+- 873-874 version/help confirmation: generic wrapper commands, not product
+  specific; template verification covers the wrapper checks.
+- 878-end verification coverage: shared template/test inventory.
+
+## hull-quartz
+
+- 5-15 shared tag/archive, setup command and Pi argument rejection: template
+  intro/derived command; shared history in family.
+- 19-29 basic provider/single `pi` method, fresh/rerun/saved method reset,
+  advanced only `pi` in provider/unrestricted, no API-key prompt: setup-notes
+  `preparation` paragraph 1.
+- 31-35 Pi has no approval layer, YOLO saved 0/1 with notice on 1, version
+  fact `Pi 1.12.0`: setup-notes `preparation` paragraph 2; pinned version in
+  `docs/providers.md` and policy `tested.cli`.
+- 37-39 project trust, `--approve`, `/trust`, `~/.pi/agent/trust.json`:
+  setup-notes `preparation` paragraph 3.
+- 41-49 saved choices/default provider/empty override/offline: template derived
+  mode/advanced paragraphs.
+- 51-76 Unix service checks and Windows namespaces: template.
+- 78-100 budgets/unsafe workspace/maintenance/qualification: template derived
+  `HULL_QUARTZ_*`.
+- 103-137 provider default/TLS/provider plan: template and
+  `docs/providers.md#network-profile`.
+- 176-380 shared mirror/toolchain/engine/budget text: template shared sections;
+  old catalog/engine tag wording superseded by template.
+- 435-438 default paths/egress/isolated: template derives install/command and
+  isolated name; setup-notes `preparation` states `.pi` and
+  `hull-quartz-egress`.
+- 479 shell command: template derived `--hull-shell`.
+- 655-665 Windows install, desktop host paths and `HULL_QUARTZ_AGENTS_DIR=1`:
+  template derived Windows/desktop paths; setup-notes `preparation` states
+  agents-dir opt-in and desktop config/state paths.
+- 679-682 smoke checks `pi` executable and writable
+  `HULL_QUARTZ_CONFIG_DIR` (`/hull-home/.pi`): setup-notes `readiness`
+  paragraph 3 and template smoke token (`pi`).
+- 690 readiness not-applicable row: template derived table.
+- 693-707 single `pi` no credential variable, interactive sign-in session,
+  pending command, provider/audited/unrestricted variable forwarding,
+  `~/.pi/agent/auth.json`, restricted `/login` unsupported, unrestricted
+  env-var example: setup-notes `readiness` paragraphs 1-2 (base-URL details
+  corrected to audited and unrestricted in `docs/providers.md#network-profile`
+  and the rendered README).
+- 717-end verification coverage: shared template/test inventory.
+
+## hull-slate
+
+- 5-17 shared tag/archive, setup command and OpenCode argument rejection:
+  template intro/derived command; shared history in family.
+- 20-33 basic provider/single `opencode` method, saved method, advanced
+  choices/defaults, no key prompt: setup-notes `preparation` paragraph 1.
+- 34-67 saved choices/default provider/empty override/offline, Unix service
+  checks and Windows namespaces: template derived mode/advanced/Windows sections.
+- 69-91 budgets/unsafe workspace/maintenance/qualification: template derived
+  `HULL_SLATE_*`.
+- 101-123 provider default/TLS/provider plan and provider guide link: template
+  and `docs/providers.md#network-profile`.
+- 179-433 shared budgets/mirror/engine/toolchain/Go mirror text: template shared
+  sections; old mirror catalog wording superseded by template.
+- 443-446 default paths/egress/isolated: template derives install/command and
+  isolated name; setup-notes `preparation` states
+  `~/.config/opencode`, shared dirs and `hull-slate-egress`.
+- 487 shell command: template derived `--hull-shell`.
+- 655-684 Windows install, desktop paths, `HULL_SLATE_AGENTS_DIR=1`, credentials
+  and `HULL_SLATE_ENV_VARS`: template derived Windows/desktop; setup-notes
+  `preparation` paragraph 2 and `readiness` paragraph 2.
+- 696-699 smoke checks `opencode` executable and `HULL_SLATE_CONFIG_DIR`
+  writable directory: setup-notes `readiness` paragraph 3 and template smoke
+  token (`opencode`).
+- 707 readiness not-applicable row: template derived table.
+- 710-723 single `opencode` profile, no credential variable, pending
+  `hull-slate auth login` next action, advanced offer, provider/audited/
+  unrestricted forwarding, stored auth keys, unsupported browser/OAuth logins,
+  unrestricted env-var forwarding: setup-notes `readiness` paragraphs 1-2
+  (with base-URL modes corrected in `docs/providers.md#network-profile`).
+- 733-end verification coverage: shared template/test inventory.
+```
+
+### Task 4.2 setup diff review
+
+```diff
+diff --git a/docs/setup.md b/docs/setup.md
+index f2e8ee3..523c090 100644
+--- a/docs/setup.md
++++ b/docs/setup.md
+@@ -30,39 +30,35 @@ Invalid budget answers are asked again. A budget requires a positive limit,
+ and memory requires a unit. On Windows and macOS, the CA file must be readable
+ inside the Linux Podman Machine.
+ 
+-Basic setup selects `provider` for profiles with authentication methods and
+-`mirror` for profiles without them, including this reference shell. The setup plan names the provider profile used for remote inference.
++Basic setup selects `mirror` for this profile, which declares no authentication
++methods and cannot enter provider mode. Provider mode is unavailable, so the setup
++plan names no provider profile.
+ For the destinations allowed by each profile, see the README. Scripts that drive
+ the setup prompts should omit the former provider acknowledgement answer.
+ Both setup commands reuse the first mirror acknowledgement in the protected
+ installation. Approved dependency upstreams can observe request paths and timing.
+ 
+-For wrappers that enable the basic provider question, setup lists the methods
+-declared by the protected profile. Choose one explicitly on a fresh install.
+-On rerun, Enter keeps a compatible method from the active release or restored
+-desktop preferences. The selected method determines the protected provider
+-policy and credential instructions. Setup saves the method when it activates
+-the release and never asks for an API key.
++Authentication methods are not applicable: this profile declares none, so
++setup does not ask for a method and never asks for an API key.
+ 
+ On a fresh installation, basic setup uses shared state and the current
+-workspace. On native Linux, shared state defaults to `~/.config/<wrapper>` and
++workspace. On native Linux, shared state defaults to `~/.config/hull-core` and
+ the profile's shared directories; on macOS and Windows Podman Machine hosts, shared state
+-defaults to `${HOME}/.config/hull/<wrapper>/config` (and isolated state
+-defaults to `${HOME}/.config/hull/<wrapper>/state`) with shared
++defaults to `${HOME}/.config/hull/hull-core/config` (and isolated state
++defaults to `${HOME}/.config/hull/hull-core/state`) with shared
+ directories under `${HOME}/.config/hull/shared/<relative>`, so user data
+ survives machine recreation. When a host sandbox directory is active, setup
+ saves portable non-secret choices (`schema_version: 1`) atomically to
+-`${HOME}/.config/hull/<wrapper>/preferences.json` on activation and seeds
++`${HOME}/.config/hull/hull-core/preferences.json` on activation and seeds
+ fresh-machine setup defaults from it without copying or importing guest-local
+ credentials. Reruns offer the same resource and CA defaults and reuse
+ applicable defaults for omitted choices such as installation location, state
+-and session lifetime. Basic setup enables YOLO for agent profiles that support
+-it.
++and session lifetime. Approval bypass is not applicable: this profile declares no bypass variable.
+ 
+ Run `--hull-advanced-setup` to choose networking, authentication, state,
+ workspace scope, installation paths, Podman endpoint, permission bypass where
+ supported, CA settings, session lifetime and maintenance. Fresh advanced setup
+-proposes `provider` where available and `offline` for this reference shell.
++proposes `offline` because this profile declares no authentication methods.
+ Advanced setup offers the saved settings on rerun.
+ 
+ Basic setup checks explicit, saved and default Unix endpoints for a verified
+@@ -133,7 +129,7 @@ re-verification and offers interactively to restore them via
+ leaves the activated sandbox ready and prints the manual restore command.
+ 
+ Setup and qualification refuse provider mode for this profile before any
+-image, proxy or container operation. Each agent wrapper documents its provider profiles.
++image, proxy or container operation because it declares no authentication methods.
+ 
+ Restricted modes admit native Linux and WSL2 x86_64, and Linux aarch64 on Apple
+ Silicon Podman Machine, with a matching guard and usable Landlock ABI >= 3,
+@@ -482,14 +478,16 @@ or inaccessible existing roots are diagnosed before maintenance confirmation.
+ The configuration directory, or the isolated state directory, must belong to
+ the caller, permit read/write/traverse access and deny all group/other
+ permissions. Whether shared directories (the profile's `native.shared_dirs`;
+-this shell declares none) must also be private depends on the optional
++this profile declares none) must also be private depends on the optional
+ profile field `native.private_shared_dirs`:
+ 
+-- `false`, the default and this shell's value: shared directories are created
+-  privately when missing and must be accessible. Existing modes are kept.
++- `false`: shared directories are created privately when missing and must be
++  accessible. Existing modes are kept.
+ - `true`: the wrapper refuses non-private shared directories. Setup then checks
+   them the same way as the configuration directory, before any image work.
+ 
++This profile's `native.private_shared_dirs` is `false`.
++
+ A refusal names the path and the reason: not a directory, another owner,
+ missing access, or group/other permissions with the observed mode. Setup never
+ changes permissions itself; for example, a host tool that created a directory
+@@ -640,7 +638,7 @@ persistent effects remain and are reported; setup does not remove shared
+ engine resources or undo service enablement automatically.
+ 
+ Each wrapper owns its setup image IDs. Setup labels the proxy, engine and
+-guard toolchain images it builds with `io.hull.product=<wrapper>`, so different
++guard toolchain images it builds with `io.hull.product=hull-core`, so different
+ wrappers on the same Podman engine get distinct immutable image IDs while
+ Podman still shares their underlying filesystem layers on disk. Multiple
+ releases of the same wrapper can still share an image ID when build inputs are
+@@ -664,7 +662,7 @@ names it and no release records its image ID, in every installation root of
+ every wrapper that uses that engine. Run the commands below where the
+ installations and their images are: on Linux and WSL as the user who ran setup,
+ and on macOS and Windows inside the machine (`podman machine ssh hull`). The
+-glob covers the default installation roots, `~/.local/lib/<wrapper>`; add
++glob covers the default installation roots, `~/.local/lib/hull-core`; add
+ `<root>/releases/*/setup.json` for every other root, which the `installation=`
+ line of its managed command names. The commands change nothing: they print the
+ tags that can be removed, and stop when they find no release.
+@@ -748,15 +746,8 @@ No Windows variable is forwarded to setup, except `WRAPPER_WINDOWS_SETUP=1`,
+ machine start so guest setup does not ask a second time), and an optional
+ `WRAPPER_WINDOWS_INSTALLATION`. That setup marker makes setup leave out the
+ Linux `PATH` guidance and the managed-command lines, and print that the Windows
+-entry starts sessions; the entry then prints the exact command. In an agent
+-wrapper, the pending authentication steps are for PowerShell too:
+-
+-- a login that the user postpones is `<name>.ps1` followed by the login
+-  arguments, for example `hull-amber.ps1 auth login --claudeai`, or
+-  `<name>.ps1` alone for an interactive sign-in;
+-- an API key method asks to set `$env:<KEY> = '...'` in PowerShell before
+-  `<name>.ps1`, for example `$env:ANTHROPIC_API_KEY`. The entry forwards that
+-  variable by name.
++entry starts sessions; the entry then prints the exact command. Authentication steps are not applicable for PowerShell: this profile declares
++no authentication methods and needs no login or API key.
+ 
+ `.\hull-core.ps1 --hull-install` runs the same checks, copies
+ the checkout's setup inputs and Windows scripts into
+@@ -809,15 +800,15 @@ stay on guest storage (see [macOS guide](macos.md#host-persistence-confighull-vs
+ Setup from the macOS entry also installs the managed command on the Mac
+ (`install-macos-managed-command`):
+ - Before contacting the guest, the entry refuses an unrelated file at
+-  `~/.local/bin/<name>`, or a `~/.local/lib/<name>` that is not a private
++  `~/.local/bin/hull-core`, or a `~/.local/lib/hull-core` that is not a private
+   directory of the operator.
+ - Both setup plans list `macOS command: <path>` before applying. Basic setup
+   resolves the Linux paths automatically. In advanced setup, the path prompts
+   identify settings that refer to the Linux guest.
+ - Only when the guest setup completes does the entry write the Mac copy:
+   - every setup input, with the bytes sent to the guest, into a new private
+-    `~/.local/lib/<name>/releases/<id>`;
+-  - an atomic replacement of `~/.local/lib/<name>/current`;
++    `~/.local/lib/hull-core/releases/<id>`;
++  - an atomic replacement of `~/.local/lib/hull-core/current`;
+   - the managed command, a `/bin/sh` script that runs the copy's entry.
+ 
+   Setup run from the installed copy keeps that copy. A declined, failed or
+@@ -866,10 +857,11 @@ manifest digest are published in the [Rocky Linux ARM64 manifest](https://hub.do
+ ## Readiness and authentication
+ 
+ Setup smoke-checks the actual installed wrapper with the selected state, network
+-and CA settings, without credentials in its environment. It checks the Bash
+-shell; offline smoke also exercises enforced Unix socket denial, direct egress
+-denial and own-loopback/pair compatibility. ABI query success alone is not
+-accepted. Failure prevents activation and returns nonzero.
++and CA settings, without credentials in its environment.
++It checks the `bash` shell;
++offline smoke also exercises enforced Unix socket denial, direct egress denial
++and own-loopback/pair compatibility. ABI query success alone is not accepted.
++Failure prevents activation and returns nonzero.
+ 
+ When the smoke launch fails, or does not confirm readiness, setup prints the
+ last lines of the wrapper's standard error, labeled `hull-core: smoke:`,
+@@ -882,12 +874,11 @@ Completion distinguishes:
+ 
+ | Result | Meaning |
+ | --- | --- |
+-| `Sandbox: ready`, authentication not applicable | Installation and smoke passed. The reference profile has nothing to authenticate. |
++| `Sandbox: ready`, authentication not applicable | Installation and smoke passed. This profile declares no authentication methods. |
+ | setup incomplete | A prerequisite/preparation/smoke step failed. Setup returns nonzero and leaves the last activated release selected. |
+ 
+-Profiles with authentication methods (the agent wrappers) add login assistance
+-and a separate authentication status here; the reference shell never asks for
+-a login or a key.
++Login assistance is not applicable: this profile declares no authentication
++methods and never asks for a login or a key.
+ 
+ The wrapper reclassifies Podman 4.3's successful `Should restart: false` message
+ as informational (`INFO[...]` or `level=info`), preserving its timestamp and
+```
+
+### Task 5.4 comparison list
+
+```text
+## hull-amber
+test_wrapper::AccountInventoryTests.test_removed_account_hosts_require_a_separate_profile  run (agent test_wrapper_agent)
+test_wrapper::AccountInventoryTests.test_shipped_inventories_are_exact  run (agent test_wrapper_agent)
+test_wrapper::ProviderTests.test_account_profile_never_receives_the_api_key  run (agent test_wrapper_agent)
+test_wrapper::ProviderTests.test_api_profile_receives_the_key_and_the_provider_settings  run (agent test_wrapper_agent)
+test_wrapper::ProviderTests.test_audited_runs_mirror_relay_without_provider_settings_or_reserved_key  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_bypass_precedes_claude_arguments_and_never_reaches_the_shell  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_four_independent_permission_combinations  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_help_documents_the_approval_bypass  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_invalid_bypass_value_stops_before_the_engine  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_revision_input_change_requires_runtime_image_rebuild  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_unrestricted_sessions_get_no_provider_settings_or_api_key  run (agent test_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_basic_questionnaire_uses_claude_defaults_without_acknowledgement  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_help_bypasses_corrupt_json_python_and_podman  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_real_wrapper_admits_saved_modes_and_preserves_network_overrides  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_rerun_reviews_saved_defaults_without_inheriting_launch_values  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_missing_mode_keeps_help_setup_and_fixed_qualification_dispatch  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_podman_setup_recovers_api_preferences_and_uses_host_ca_choice  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_pty_questionnaire_before_invalid_provider_runtime_and_missing_image  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_questionnaire_cancellation_has_no_mutation  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_entry_rejects_pipes_and_mixed_arguments_but_help_is_independent  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_plan_names_unenforced_budgets_without_a_question  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_without_a_launch_service_offers_only_unrestricted_networking  run (agent test_setup_wrapper_agent)
+test_image_pins::BuildContextTests.test_missing_containerignore_entry_or_copied_import_is_detected  run (generic test_image_pins)
+test_image_pins::BuildContextTests.test_shipped_containerfiles_match_containerignore_and_local_imports  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_cli_install_trusts_the_optional_build_ca  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_debian_profile_is_bookworm_profile  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_insecure_transport_recipes_are_rejected  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_login_path_edit_behaves_under_sh_and_bash  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_login_path_recipes_are_rejected  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_mutated_recipes_are_rejected  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_package_sources_use_verified_https  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_shipped_recipe_is_pinned_and_matches_policy  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_shipped_recipe_keeps_login_shell_path  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_workdir_exists_in_the_image  run (generic test_image_pins)
+test_image_pins::ToolchainRecipeTests.test_toolchain_recipe_is_pinned_and_takes_ca_only_as_secret  run (generic test_image_pins)
+test_runtime::RuntimeTests.test_build_context_excludes_sensitive_and_unrelated_files  run (agent test_runtime_agent)
+test_runtime::RuntimeTests.test_image_smoke_both_state_modes  run (agent test_runtime_agent)
+test_runtime::RuntimeTests.test_native_help_and_version_without_tty  run (agent test_runtime_agent)
+test_network_runtime::NetworkRuntime.test_actual_claude_bash_tool_with_synthetic_messages_api  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_cli_permission_modes_and_optional_controls_both_state_modes  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_guarded_arguments_stdin_status_and_tty_both_state_modes  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_leftover_delegation_opt_in_and_other_values  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_provider_uses_real_proxy_and_cleans_resources  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_tls_destination_binding_controlled_profiles  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntimeInstallation.test_checkout_installation_holds_every_qualified_file  run (agent test_network_runtime_agent)
+test_setup_runtime::SetupRuntime.test_fresh_provider_new_terminal_rerun_offline_and_failed_update  run (agent test_setup_runtime_agent)
+test_setup_runtime::SetupRuntime.test_unrestricted_fresh_setup_and_shell  run (agent test_setup_runtime_agent)
+test_reference_copy::ReferenceCopy.test_manifest_detects_changed_missing_and_extra_files  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_scan_detects_an_injected_identifier  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_shared_files_contain_no_agent_identifiers  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_shared_files_match_the_reference_manifest  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_sibling_checkout_at_the_reference_tag_matches  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+
+## hull-cobalt
+test_wrapper::RestrictedTests.test_account_profile_never_receives_the_api_key  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_audited_disables_grease_ech_and_reserves_no_api_key  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_offline_forwards_no_api_key_by_default  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_operator_profile_receives_no_api_key  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_provider_api_key_per_profile  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_qualification_probe_receives_no_agent_arguments  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_restricted_application_is_the_entrypoint  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_restricted_godebug_wins_over_toolchain_and_forwarding  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_restricted_sessions_pass_godebug_without_grease_ech  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_restricted_shell_receives_no_agent_arguments  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_approval_bypass_keeps_session_hardening  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_fixed_settings_win_over_toolchain_and_forwarded_variables  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_help_documents_the_agent_variables_and_the_provider_hosts  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_revision_input_change_requires_runtime_image_rebuild  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_unrestricted_api_key_only_by_explicit_name  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_unrestricted_godebug_is_only_forwarded_by_name  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_unrestricted_sessions_use_the_image_entrypoint  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_yolo_values_and_shell_mode  run (agent test_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_basic_account_sign_in_is_named_without_a_prompt  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_basic_pty_never_acknowledges_provider_after_failed_refresh  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_basic_requires_a_verified_service_without_asking_or_mutating  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_basic_rerun_keeps_saved_gemini_method  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_help_bypasses_corrupt_json_python_and_podman  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_real_wrapper_admits_saved_modes_and_preserves_network_overrides  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_rerun_reviews_saved_defaults_without_inheriting_launch_values  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_mirror_questionnaire_requires_acknowledgement_and_skips_authentication  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_missing_mode_keeps_help_setup_and_fixed_qualification_dispatch  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_podman_machine_basic_setup_restores_gemini_preferences_and_keeps_them_on_failed_smoke  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_pty_questionnaire_before_invalid_provider_runtime_and_missing_image  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_questionnaire_cancellation_has_no_mutation  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_entry_rejects_pipes_and_mixed_arguments_but_help_is_independent  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_plan_names_unenforced_budgets_without_a_question  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_without_a_launch_service_offers_only_unrestricted_networking  run (agent test_setup_wrapper_agent)
+test_image_pins::BuildContextTests.test_missing_containerignore_entry_or_copied_import_is_detected  run (generic test_image_pins)
+test_image_pins::BuildContextTests.test_shipped_containerfiles_match_containerignore_and_local_imports  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_agy_version_matches_the_tested_policy_version  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_artifact_download_honors_the_optional_host_ca  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_debian_profile_is_bookworm_profile  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_insecure_transport_recipes_are_rejected  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_login_path_edit_behaves_under_sh_and_bash  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_login_path_recipes_are_rejected  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_mutated_recipes_are_rejected  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_package_sources_use_verified_https  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_shipped_recipe_is_pinned  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_shipped_recipe_keeps_login_shell_path  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_workdir_exists_in_the_image  run (generic test_image_pins)
+test_image_pins::ToolchainRecipeTests.test_toolchain_recipe_is_pinned_and_takes_ca_only_as_secret  run (generic test_image_pins)
+test_runtime::RuntimeTests.test_account_session_has_no_bus_and_uses_file_tokens  run (agent test_runtime_agent)
+test_runtime::RuntimeTests.test_antigravity_settings_win_over_toolchain_variables  run (agent test_runtime_agent)
+test_runtime::RuntimeTests.test_build_context_allows_only_required_inputs  run (agent test_runtime_agent)
+test_runtime::RuntimeTests.test_image_smoke  run (agent test_runtime_agent)
+test_runtime::RuntimeTests.test_native_help_and_api_missing_key_without_tty  run (agent test_runtime_agent)
+test_runtime::RuntimeTests.test_tools_without_capabilities  run (agent test_runtime_agent)
+test_network_runtime::NetworkRuntime.test_actual_agy_tool_with_synthetic_gemini_api  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_agy_tui_starts_and_quits_under_the_guard  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_cli_credentials_and_optional_controls_both_state_modes  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_guarded_arguments_stdin_status_and_tty_both_state_modes  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_leftover_delegation_opt_in_and_other_values  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_provider_uses_real_proxy_and_cleans_resources  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_tls_destination_binding_controlled_profiles  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntimeInstallation.test_checkout_installation_holds_every_qualified_file  run (agent test_network_runtime_agent)
+test_setup_runtime::SetupRuntime.test_fresh_provider_new_terminal_rerun_offline_and_failed_update  run (agent test_setup_runtime_agent)
+test_setup_runtime::SetupRuntime.test_provider_account_sign_in_declined_and_accepted  run (agent test_setup_runtime_agent)
+test_setup_runtime::SetupRuntime.test_provider_gemini_transcript  run (agent test_setup_runtime_agent)
+test_setup_runtime::SetupRuntime.test_shared_state_choice_launches_with_host_gemini  run (agent test_setup_runtime_agent)
+test_setup_runtime::SetupRuntime.test_unrestricted_fresh_setup_and_shell  run (agent test_setup_runtime_agent)
+test_reference_copy::ReferenceCopy.test_manifest_detects_changed_missing_and_extra_files  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_scan_detects_an_injected_identifier  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_shared_files_contain_no_agent_identifiers  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_shared_files_match_the_reference_manifest  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_sibling_checkout_at_the_reference_tag_matches  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+
+## hull-jade
+test_wrapper::RestrictedTests.test_account_profile_never_receives_the_api_key  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_audited_runs_with_mirror_relay_and_no_provider_overrides  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_mirror_protected_arguments_without_provider_overrides  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_offline_protected_arguments_precede_the_bypass_and_user_arguments  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_operator_profile_follows_its_authentication_method  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_provider_protected_arguments_and_api_key_per_profile  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_qualification_probe_receives_no_codex_arguments  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_restricted_shell_receives_no_codex_arguments  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_help_documents_the_bypass_and_the_provider_hosts  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_permissions_and_hardening_independent_of_yolo  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_revision_input_change_requires_runtime_image_rebuild  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_shell_mode_receives_no_codex_arguments  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_unrestricted_api_key_only_by_explicit_name  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_unrestricted_codex_keeps_its_own_sandbox  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_yolo_case_insensitive_and_no_socket  run (agent test_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_basic_pty_never_acknowledges_provider_after_failed_refresh  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_basic_requires_a_verified_service_without_asking_or_mutating  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_help_bypasses_corrupt_json_python_and_podman  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_real_wrapper_admits_saved_modes_and_preserves_network_overrides  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_rerun_reviews_saved_defaults_without_inheriting_launch_values  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_missing_mode_keeps_help_setup_and_fixed_qualification_dispatch  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_podman_setup_recovers_api_preferences_and_uses_host_ca_choice  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_pty_questionnaire_before_invalid_provider_runtime_and_missing_image  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_questionnaire_cancellation_has_no_mutation  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_entry_rejects_pipes_and_mixed_arguments_but_help_is_independent  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_plan_names_unenforced_budgets_without_a_question  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_without_a_launch_service_offers_only_unrestricted_networking  run (agent test_setup_wrapper_agent)
+test_image_pins::BuildContextTests.test_missing_containerignore_entry_or_copied_import_is_detected  run (generic test_image_pins)
+test_image_pins::BuildContextTests.test_shipped_containerfiles_match_containerignore_and_local_imports  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_build_context_admits_only_the_relay_inputs  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_debian_profile_is_bookworm_profile  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_insecure_transport_recipes_are_rejected  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_login_path_edit_behaves_under_sh_and_bash  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_login_path_recipes_are_rejected  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_mutated_recipes_are_rejected  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_package_sources_use_verified_https  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_shipped_recipe_is_pinned_and_matches_policy  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_shipped_recipe_keeps_login_shell_path  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_workdir_exists_in_the_image  run (generic test_image_pins)
+test_image_pins::ToolchainRecipeTests.test_toolchain_recipe_is_pinned_and_takes_ca_only_as_secret  run (generic test_image_pins)
+test_runtime::RuntimeTests.test_build_context_excludes_sensitive_and_unknown_inputs  run (agent test_runtime_agent)
+test_runtime::RuntimeTests.test_tools_and_codex_sandbox_without_capabilities  run (agent test_runtime_agent)
+test_network_runtime::NetworkRuntime.test_actual_codex_shell_tool_with_synthetic_responses_api  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_cli_permission_modes_api_key_and_optional_controls_both_state_modes  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_codex_native_sandbox_fails_closed_under_the_guard  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_documentation_mcp_host_only_with_account_and_api_docs  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_guarded_arguments_stdin_status_and_tty_both_state_modes  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_leftover_delegation_opt_in_and_other_values  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_provider_uses_real_proxy_and_cleans_resources  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_real_documentation_mcp_through_the_production_proxy  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_tls_destination_binding_controlled_profiles  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntimeInstallation.test_checkout_installation_holds_every_qualified_file  run (agent test_network_runtime_agent)
+test_setup_runtime::SetupRuntime.test_fresh_provider_new_terminal_rerun_offline_and_failed_update  run (agent test_setup_runtime_agent)
+test_setup_runtime::SetupRuntime.test_unrestricted_fresh_setup_and_shell  run (agent test_setup_runtime_agent)
+test_reference_copy::ReferenceCopy.test_manifest_detects_changed_missing_and_extra_files  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_scan_detects_an_injected_identifier  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_shared_files_contain_no_agent_identifiers  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_shared_files_match_the_reference_manifest  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_sibling_checkout_at_the_reference_tag_matches  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+
+## hull-opal
+test_wrapper::ProviderTests.test_account_profile_is_exact_and_carries_no_credentials  run (agent test_wrapper_agent)
+test_wrapper::ProviderTests.test_audited_runs_acli_rovodev_behind_mirror_relay  run (agent test_wrapper_agent)
+test_wrapper::ProviderTests.test_old_three_and_four_host_policies_are_rejected_when_selected  run (agent test_wrapper_agent)
+test_wrapper::ProviderTests.test_provider_yolo_does_not_change_hardening_or_policy  run (agent test_wrapper_agent)
+test_wrapper::ProviderTests.test_provider_yolo_flag_follows_the_run_subcommand  run (agent test_wrapper_agent)
+test_wrapper::ProviderTests.test_undeclared_destination_is_not_in_the_shipped_policy  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_account_login_uses_rovodev_auth_login  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_arguments_are_forwarded_after_the_protected_prefix  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_explicit_run_is_consumed_and_arguments_keep_their_boundaries  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_global_skills_require_exact_opt_in_and_are_read_only  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_help_documents_provider_hosts_and_skills_opt_in  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_help_has_no_engine_or_state_side_effects  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_invalid_yolo_value_stops_before_the_engine  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_missing_global_skills_stops_before_the_engine  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_native_permission_flags_are_forwarded_without_the_managed_flag  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_other_native_commands_ignore_the_approval_preference  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_plugin_runtime_is_an_executable_project_guest_cache  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_revision_input_change_requires_runtime_image_rebuild  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_shared_configuration_maps_the_discovered_acli_dir  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_shell_mode_ignores_the_approval_preference  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_shell_mode_never_adds_the_rovodev_prefix  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_state_conflict_stops_before_the_engine  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_yolo_does_not_change_container_construction  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_yolo_flag_is_added_only_for_bare_and_explicit_run_sessions  run (agent test_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_advanced_questionnaire_saves_the_chosen_approval_preference  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_basic_questionnaire_uses_rovo_defaults_without_acknowledgement  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_help_bypasses_corrupt_json_python_and_podman  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_real_wrapper_admits_saved_modes_and_preserves_network_overrides  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_rerun_reviews_saved_defaults_without_inheriting_launch_values  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_missing_mode_keeps_help_setup_and_fixed_qualification_dispatch  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_podman_setup_recovers_api_preferences_and_uses_host_ca_choice  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_pty_questionnaire_before_invalid_provider_runtime_and_missing_image  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_questionnaire_cancellation_has_no_mutation  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_saved_preference_loads_and_caller_environment_takes_precedence  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_entry_rejects_pipes_and_mixed_arguments_but_help_is_independent  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_plan_names_unenforced_budgets_without_a_question  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_without_a_launch_service_offers_only_unrestricted_networking  run (agent test_setup_wrapper_agent)
+test_image_pins::DownloadCaTests.test_acli_download_trusts_the_optional_build_ca  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_debian_profile_is_bookworm_profile  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_floating_and_drifted_inputs_are_rejected  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_login_path_edit_behaves_under_sh_and_bash  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_login_path_recipes_are_rejected  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_shipped_recipe_is_pinned_and_matches_policy  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_shipped_recipe_keeps_login_shell_path  run (generic test_image_pins)
+test_runtime::RuntimeTests.test_both_state_modes  run (agent test_runtime_agent)
+test_runtime::RuntimeTests.test_unauthenticated_version_and_argument_boundaries  run (agent test_runtime_agent)
+test_network_runtime::NetworkRuntimeTests.test_provider_mode_without_prepared_policy_stops_before_application  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntimeTests.test_undeclared_destination_has_no_unrestricted_fallback  run (agent test_network_runtime_agent)
+test_setup_runtime::SetupRuntime.test_fresh_provider_new_terminal_rerun_offline_and_failed_update  run (agent test_setup_runtime_agent)
+test_setup_runtime::SetupRuntime.test_unrestricted_fresh_setup_and_shell  run (agent test_setup_runtime_agent)
+test_rovo_policy::RovoPolicyTests.test_different_port_is_rejected  run (agent test_policy_agent)
+test_rovo_policy::RovoPolicyTests.test_no_unrestricted_fallback_profile  run (agent test_policy_agent)
+test_rovo_policy::RovoPolicyTests.test_old_four_host_policy_is_rejected  run (agent test_policy_agent)
+test_rovo_policy::RovoPolicyTests.test_old_three_host_policy_is_rejected  run (agent test_policy_agent)
+test_rovo_policy::RovoPolicyTests.test_shipped_policy_is_exact_and_accepted  run (agent test_policy_agent)
+test_rovo_policy::RovoPolicyTests.test_undeclared_destination_requires_a_separate_profile  run (agent test_policy_agent)
+test_rovo_policy::RovoPolicyTests.test_undeclared_host_replacing_a_required_host_is_rejected  run (agent test_policy_agent)
+test_rovo_policy::RovoPolicyTests.test_wildcard_or_ip_destination_is_rejected  run (agent test_policy_agent)
+test_spike_rovo_dev::MetadataTests.test_parse_authority_rejects_non_connect_and_invalid_targets  not ported: maintainer test tests/test_spike_rovo_dev.py (task 3.5)
+test_spike_rovo_dev::MetadataTests.test_snapshot_records_metadata_without_contents_or_arguments  not ported: maintainer test tests/test_spike_rovo_dev.py (task 3.5)
+test_spike_rovo_dev::ObserverTests.test_connect_relay_logs_only_authorities_and_rejects_other_methods  not ported: maintainer test tests/test_spike_rovo_dev.py (task 3.5)
+test_spike_rovo_dev::RedactionTests.test_redaction_is_recursive  not ported: maintainer test tests/test_spike_rovo_dev.py (task 3.5)
+test_spike_rovo_dev::RedactionTests.test_synthetic_secret_values_are_removed  not ported: maintainer test tests/test_spike_rovo_dev.py (task 3.5)
+test_spike_rovo_dev::ScriptIntegrationTests.test_authenticated_mode_requires_explicit_flag  not ported: maintainer test tests/test_spike_rovo_dev.py (task 3.5)
+test_spike_rovo_dev::ScriptIntegrationTests.test_default_mode_never_invokes_login_and_report_is_redacted  not ported: maintainer test tests/test_spike_rovo_dev.py (task 3.5)
+test_spike_rovo_dev::ScriptIntegrationTests.test_help_documents_every_option  not ported: maintainer test tests/test_spike_rovo_dev.py (task 3.5)
+test_spike_rovo_dev::ScriptIntegrationTests.test_observe_startup_is_bounded_without_login  not ported: maintainer test tests/test_spike_rovo_dev.py (task 3.5)
+test_reference_copy::ReferenceCopy.test_manifest_detects_changed_missing_and_extra_files  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_scan_detects_an_injected_identifier  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_shared_files_contain_no_agent_identifiers  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_shared_files_match_the_reference_manifest  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_sibling_checkout_at_the_reference_tag_matches  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+
+## hull-quartz
+test_wrapper::RestrictedTests.test_audited_forwards_provider_values_and_pi_settings  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_mirror_keeps_pi_settings_and_native_arguments  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_offline_forwards_no_provider_key  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_provider_mode_forwarding_and_provider_shorthand  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_restricted_application_and_settings  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_restricted_settings_win_over_toolchain_and_forwarded_variables  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_restricted_shell_and_probe_receive_no_yolo_notice  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_global_skills_require_exact_opt_in_and_are_read_only  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_help_documents_the_agent_variables_and_the_provider_hosts  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_host_gitconfig_is_never_mounted  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_missing_global_skills_stops_before_the_engine  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_npm_cache_below_an_isolated_home_uses_the_guest_cache  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_npm_cache_is_no_longer_a_tmpfs  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_pi_version_from_the_installation  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_revision_input_change_requires_runtime_image_rebuild  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_unrestricted_sessions_get_no_restricted_settings_or_unlisted_keys  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_yolo_notice_only_for_enabled_values  run (agent test_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_basic_pty_never_acknowledges_provider_after_failed_refresh  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_basic_requires_a_verified_service_without_asking_or_mutating  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_basic_rerun_keeps_saved_pi_method  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_basic_selects_single_pi_profile_without_provider_prompt  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_help_bypasses_corrupt_json_python_and_podman  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_real_wrapper_admits_saved_modes_and_preserves_network_overrides  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_rerun_reviews_saved_defaults_without_inheriting_launch_values  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_mirror_questionnaire_requires_acknowledgement_and_skips_authentication  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_missing_mode_keeps_help_setup_and_fixed_qualification_dispatch  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_podman_machine_basic_setup_restores_pi_preferences_and_keeps_them_on_failed_smoke  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_pty_questionnaire_before_invalid_provider_runtime_and_missing_image  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_questionnaire_cancellation_has_no_mutation  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_saved_legacy_method_migrates_to_pi_on_setup_rerun  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_entry_rejects_pipes_and_mixed_arguments_but_help_is_independent  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_plan_names_unenforced_budgets_without_a_question  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_without_a_launch_service_offers_only_unrestricted_networking  run (agent test_setup_wrapper_agent)
+test_image_pins::BuildContextTests.test_missing_containerignore_entry_or_copied_import_is_detected  run (generic test_image_pins)
+test_image_pins::BuildContextTests.test_shipped_containerfiles_match_containerignore_and_local_imports  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_debian_profile_is_bookworm_profile  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_insecure_transport_recipes_are_rejected  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_login_path_edit_behaves_under_sh_and_bash  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_login_path_recipes_are_rejected  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_mutated_recipes_are_rejected  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_nanorc_directive_message_names_the_line  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_package_sources_use_verified_https  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_shipped_recipe_is_pinned  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_shipped_recipe_keeps_login_shell_path  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_version_matches_policy_tested_cli  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_workdir_needs_no_engine_creation  run (agent test_image_pins_agent)
+test_image_pins::ToolchainRecipeTests.test_toolchain_recipe_is_pinned_and_takes_ca_only_as_secret  run (generic test_image_pins)
+test_runtime::RuntimeTests.test_build_context_excludes_sensitive_and_unknown_inputs  run (agent test_runtime_agent)
+test_runtime::RuntimeTests.test_home_layout_tools_and_isolated_state  run (agent test_runtime_agent)
+test_runtime::RuntimeTests.test_native_pi_help_version_npm_git_and_no_bun  run (agent test_runtime_agent)
+test_network_runtime::NetworkRuntime.test_actual_pi_bash_tool_with_synthetic_chat_api  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_cli_credentials_and_optional_controls_both_state_modes  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_guarded_arguments_stdin_status_and_tty_both_state_modes  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_leftover_delegation_opt_in_and_other_values  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_pi_tui_starts_and_quits_under_the_guard  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_tls_destination_binding_controlled_profiles  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntimeInstallation.test_checkout_installation_holds_every_qualified_file  run (agent test_network_runtime_agent)
+test_setup_runtime::SetupRuntime.test_fresh_provider_new_terminal_rerun_offline_and_failed_update  run (agent test_setup_runtime_agent)
+test_setup_runtime::SetupRuntime.test_mirror_setup_and_new_terminal_launch  run (agent test_setup_runtime_agent)
+test_setup_runtime::SetupRuntime.test_provider_pi_transcript  run (agent test_setup_runtime_agent)
+test_setup_runtime::SetupRuntime.test_unrestricted_fresh_setup_and_shell  run (agent test_setup_runtime_agent)
+test_setup_runtime::SetupRuntime.test_wrapper_built_runtime_passes_the_staleness_check  run (agent test_setup_runtime_agent)
+test_reference_copy::ReferenceCopy.test_manifest_detects_changed_missing_and_extra_files  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_scan_detects_an_injected_identifier  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_shared_files_contain_no_agent_identifiers  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_shared_files_match_the_reference_manifest  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_sibling_checkout_at_the_reference_tag_matches  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+
+## hull-slate
+test_wrapper::RestrictedTests.test_audited_forwards_provider_values_and_restricted_settings  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_offline_forwards_no_provider_variable  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_provider_credentials_via_env_vars_and_provider_selector  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_provider_selector_in_provider_mode_omits_openai_base_url  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_restricted_application_settings_and_native_variables  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_restricted_shell_and_probe_get_no_bypass  run (agent test_wrapper_agent)
+test_wrapper::RestrictedTests.test_restricted_switches_win_over_toolchain_and_forwarded_variables  run (agent test_wrapper_agent)
+test_wrapper::WindowsForwardingTests.test_forwarded_env_matches_fixed_host_provider_sets  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_fixed_xdg_bases_and_unrestricted_layout  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_help_documents_the_agent_variables_and_the_provider_hosts  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_integrations_require_exact_opt_in  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_isolated_state_keeps_the_guest_cache_and_scratch_directories  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_missing_integration_stops_before_engine  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_native_variables_by_name  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_provider_variable_sets_in_unrestricted_mode  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_revision_input_change_requires_runtime_image_rebuild  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_standalone_flag_injection_and_exclusions  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_unrestricted_credentials_only_by_name  run (agent test_wrapper_agent)
+test_wrapper::WrapperTests.test_yolo_sets_the_permission_outside_shell_mode  run (agent test_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_basic_setup_selects_unified_opencode_profile_without_provider_question  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_help_bypasses_corrupt_json_python_and_podman  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_real_wrapper_admits_saved_modes_and_preserves_network_overrides  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_managed_rerun_reviews_saved_defaults_without_inheriting_launch_values  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_missing_mode_keeps_help_setup_and_fixed_qualification_dispatch  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_podman_machine_basic_setup_restores_opencode_preferences_and_keeps_them_on_failed_smoke  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_pty_questionnaire_before_invalid_provider_runtime_and_missing_image  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_questionnaire_cancellation_has_no_mutation  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_entry_rejects_pipes_and_mixed_arguments_but_help_is_independent  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_plan_names_unenforced_budgets_without_a_question  run (agent test_setup_wrapper_agent)
+test_setup_wrapper::SetupWrapperTests.test_setup_without_a_launch_service_offers_only_unrestricted_networking  run (agent test_setup_wrapper_agent)
+test_image_pins::BuildContextTests.test_missing_containerignore_entry_or_copied_import_is_detected  run (generic test_image_pins)
+test_image_pins::BuildContextTests.test_shipped_containerfiles_match_containerignore_and_local_imports  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_artifact_download_honors_the_optional_host_ca  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_debian_profile_is_bookworm_profile  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_insecure_transport_recipes_are_rejected  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_login_path_edit_behaves_under_sh_and_bash  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_login_path_recipes_are_rejected  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_mutated_recipes_are_rejected  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_package_sources_use_verified_https  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_shipped_recipe_is_pinned_and_matches_policy  run (agent test_image_pins_agent)
+test_image_pins::ImagePinTests.test_shipped_recipe_keeps_login_shell_path  run (generic test_image_pins)
+test_image_pins::ImagePinTests.test_workdir_exists_in_the_image  run (generic test_image_pins)
+test_image_pins::ToolchainRecipeTests.test_toolchain_recipe_is_pinned_and_takes_ca_only_as_secret  run (generic test_image_pins)
+test_runtime::RuntimeTests.test_build_context  run (agent test_runtime_agent)
+test_runtime::RuntimeTests.test_mounts_state_identity_and_entrypoint  run (agent test_runtime_agent)
+test_runtime::RuntimeTests.test_opentui_renderer  run (agent test_runtime_agent)
+test_runtime::RuntimeTests.test_tools_without_capabilities  run (agent test_runtime_agent)
+test_runtime::RuntimeTests.test_version  run (agent test_runtime_agent)
+test_runtime::RuntimeTests.test_yolo_resolved_permission  run (agent test_runtime_agent)
+test_network_runtime::NetworkRuntime.test_actual_opencode_shell_tool_with_synthetic_chat_api  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_cli_credentials_permission_and_optional_controls_both_state_modes  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_guarded_arguments_stdin_status_and_tty_both_state_modes  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_leftover_delegation_opt_in_and_other_values  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_opentui_starts_and_quits_under_the_guard  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntime.test_tls_destination_binding_controlled_profiles  run (agent test_network_runtime_agent)
+test_network_runtime::NetworkRuntimeInstallation.test_checkout_installation_holds_every_qualified_file  run (agent test_network_runtime_agent)
+test_setup_runtime::SetupRuntime.test_fresh_provider_new_terminal_rerun_offline_and_failed_update  run (agent test_setup_runtime_agent)
+test_setup_runtime::SetupRuntime.test_unrestricted_fresh_setup_and_shell  run (agent test_setup_runtime_agent)
+test_reference_copy::ReferenceCopy.test_manifest_detects_changed_missing_and_extra_files  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_scan_detects_an_injected_identifier  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_shared_files_contain_no_agent_identifiers  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_shared_files_match_the_reference_manifest  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+test_reference_copy::ReferenceCopy.test_sibling_checkout_at_the_reference_tag_matches  not ported: wrapper checkout reference-copy manifest; test_alignment covers shared file copies
+```
+
 ## Change: consolidate-hull-monorepo-foundation (2026-12-29)
 
 **Starting state and session.** Branch `consolidate-hull-monorepo-foundation`

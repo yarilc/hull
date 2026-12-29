@@ -304,7 +304,7 @@ six wrappers only, and change none of them. Put session scratch under
 
 ## 8. Images and runner modes
 
-- [ ] 8.1 If the session can build images, run these for each agent product:
+- [x] 8.1 If the session can build images, run these for each agent product:
   - `HULL_<PREFIX>_NETWORK=unrestricted HULL_<PREFIX>_MAINTENANCE=1 ./<name>.sh --hull-build`
     from its assembled tree;
   - `tests/image-smoke.sh`;
@@ -323,7 +323,7 @@ six wrappers only, and change none of them. Put session scratch under
 
 ## 9. Integration verification and record
 
-- [ ] 9.1 Run what `python3 -I tools/select-tests.py` prints for the changed
+- [x] 9.1 Run what `python3 -I tools/select-tests.py` prints for the changed
   files. It selects everything, because `tests/run-runtime.sh` is in `full`.
   Run independent checks in parallel subagents on a cheaper, faster model,
   each with a prepared script, its own scratch directory and log. Run the
@@ -346,7 +346,7 @@ six wrappers only, and change none of them. Put session scratch under
     over 500 characters, which stay unchanged;
   - the `test_parity` pending-sync failure of 2.4;
   - the session-environment failures that Phase 1 recorded.
-- [ ] 9.2 Check that `git diff --stat main...HEAD` touches:
+- [x] 9.2 Check that `git diff --stat main...HEAD` touches:
   - no sibling wrapper or kit checkout;
   - no file under `openspec/specs/`;
   - none of `release.yml`, `release-smoke.json`, `tools/propagate.py`,
@@ -354,7 +354,7 @@ six wrappers only, and change none of them. Put session scratch under
   - no `product`-class requirement.
 
   Check that no artifact names an AI model.
-- [ ] 9.3 At the top of `docs/validation.md`, below the title, add a dated
+- [x] 9.3 At the top of `docs/validation.md`, below the title, add a dated
   record headed `## Change: import-hull-wrappers-into-monorepo (<date>)`. It
   states:
   - the six import commits;
@@ -373,7 +373,7 @@ six wrappers only, and change none of them. Put session scratch under
   `python3 -I -B .github/scripts/privacy.py staged`. Verify that
   `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passes and that
   `git status` is clean.
-- [ ] 9.4 Remove the session's own scratch subdirectories under
+- [x] 9.4 Remove the session's own scratch subdirectories under
   `.scratch/import-hull-wrappers-into-monorepo/`, keeping the unit brief.
   Verify that they no longer exist. Stop here: the session does not sync
   specs, archive, merge, tag, propagate, update the shared memory, delete the
