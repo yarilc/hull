@@ -354,6 +354,7 @@ class AssembleTests(unittest.TestCase):
             ('export', original + b'export LC_ALL=POSIX\n', ['LC_ALL']),
             ('optind', original + b'OPTIND=5\n', ['OPTIND']),
             ('declare-export', original + b'declare -x UPPERX=1\n', ['UPPERX']),
+            ('declare-unset-upper', original + b'declare -x UNSET_UPPER\n', ['UNSET_UPPER']),
             ('unset-path', original + b'unset PATH\n', ['PATH']),
             ('prints', original + b"printf 'noise\\n'\n", ['prints output']),
             ('agent-help', original + b'agent_help() { :; }\n', ['agent_help']),
@@ -425,6 +426,62 @@ class AssembleTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(read_tree(output3 / 'fixture-agent'), agent_after)
         self.assertNotEqual(read_tree(output3 / 'fixture-shell'), shell_files)
+
+
+class HookSnapshotTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location('assemble_hook_snapshot', TOOL)
+        cls.assemble = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.assemble)
+
+    MARKER = '\0--VARS--\0'
+
+    def snapshot(self, entries, functions=('agent_validate', 'snapshot')):
+        parts = [''.join(f'declare -f {name}\n' for name in functions), self.MARKER]
+        for name, decl in entries:
+            parts.extend((name, '\0', decl, '\0'))
+        return ''.join(parts)
+
+    def test_multiline_and_valueless_declarations(self):
+        ifs = 'declare -- IFS=" \t\n"\n'
+        braces = "declare -- COMP_WORDBREAKS=\" \t\n\\\"'><=;|&(:\"\n"
+        foo = 'declare -x FOO\n'
+        functions, variables = self.assemble._hook_snapshot(
+            self.snapshot((('IFS', ifs), ('COMP_WORDBREAKS', braces), ('FOO', foo))),
+            'fixture-agent')
+        self.assertEqual(functions, {'agent_validate', 'snapshot'})
+        self.assertEqual(variables['IFS'], ifs[:-1])
+        self.assertIn('\n', variables['IFS'])
+        self.assertEqual(variables['COMP_WORDBREAKS'], braces[:-1])
+        self.assertIn('\n', variables['COMP_WORDBREAKS'])
+        self.assertEqual(variables['FOO'], 'declare -x FOO')
+
+    def test_reads_raw_bytes_from_path(self):
+        text = self.snapshot((('IFS', 'declare -- IFS=" \n"\n'),))
+        with tempfile.TemporaryDirectory(prefix='hook-snapshot-', dir=test_setting('TEST_TMPDIR')) as temp:
+            path = Path(temp) / 'snapshot'
+            path.write_bytes(text.encode('utf-8'))
+            functions, variables = self.assemble._hook_snapshot(path, 'fixture-agent')
+        self.assertEqual(functions, {'agent_validate', 'snapshot'})
+        self.assertEqual(variables['IFS'], 'declare -- IFS=" \n"')
+
+    def test_malformed_snapshots_are_refused(self):
+        cases = {
+            'missing marker': 'declare -f snapshot\n',
+            'multiple markers': self.snapshot((('IFS', 'declare -- IFS=x\n'),)).replace(
+                self.MARKER, self.MARKER + self.MARKER),
+            'bad function line': 'not a function\n' + self.MARKER,
+            'bad variable name': self.snapshot((('1BAD', 'declare -x BAD\n'),)),
+            'bad declaration': self.snapshot((('FOO', 'value\n'),)),
+            'odd trailing token': self.MARKER + 'FOO\0declare -x FOO\n\0BAR\0',
+            'missing terminal NUL': self.MARKER + 'FOO\0declare -x FOO\n',
+        }
+        for label, text in cases.items():
+            with self.subTest(label=label):
+                with self.assertRaisesRegex(self.assemble.AssembleError,
+                                            'cannot parse the Bash hook check output'):
+                    self.assemble._hook_snapshot(text, 'fixture-agent')
 
 
 class RootConsistencyTests(unittest.TestCase):
