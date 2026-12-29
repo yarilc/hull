@@ -13,17 +13,50 @@
     "test_guard": "--guard",
     "test_network_runtime": "--network"
   },
-  "mode_order": ["--setup", "--setup-runtime", "--qualification", "--wrapper", "", "--network-feasibility",
-                 "--network-policy", "--mux", "--guard", "--network"],
-  "wrapper_modes": ["--setup-runtime", "--qualification", "--wrapper", "", "--network"],
-  "workspace_checks": ["guidelines"],
+  "mode_order": [
+    "--setup",
+    "--setup-runtime",
+    "--qualification",
+    "--wrapper",
+    "",
+    "--network-feasibility",
+    "--network-policy",
+    "--mux",
+    "--guard",
+    "--network"
+  ],
+  "wrapper_modes": [
+    "--setup-runtime",
+    "--qualification",
+    "--wrapper",
+    "",
+    "--network"
+  ],
+  "workspace_checks": [
+    "guidelines"
+  ],
   "unselected_modes": {
     "--guard-idle": "the opt-in idle-resume case of --guard, run on request"
   },
   "images": {
-    "always": ["agent"],
-    "modes": {"--qualification": ["toolchain"], "--guard": ["toolchain"], "--network": ["toolchain"]},
-    "tags": {"agent": "latest", "toolchain": "development"}
+    "always": [
+      "agent"
+    ],
+    "modes": {
+      "--qualification": [
+        "toolchain"
+      ],
+      "--guard": [
+        "toolchain"
+      ],
+      "--network": [
+        "toolchain"
+      ]
+    },
+    "tags": {
+      "agent": "latest",
+      "toolchain": "development"
+    }
   },
   "prepare": {
     "engine": "podman build --pull=never --tag {agent}-engine:latest launcher/engine"
@@ -32,7 +65,16 @@
     "shellcheck": "bash tools/shellcheck.sh .",
     "powershell": "bash tools/powershell.sh ."
   },
-  "lint_rules": [["*.sh", "shellcheck"], ["*.ps1", "powershell"]],
+  "lint_rules": [
+    [
+      "*.sh",
+      "shellcheck"
+    ],
+    [
+      "*.ps1",
+      "powershell"
+    ]
+  ],
   "checks": {
     "diff": "git diff --check",
     "render": "python3 -I tools/render_docs.py --check",
@@ -40,194 +82,1241 @@
     "guidelines": "python3 -I tools/parity.py check block section",
     "smoke-report": "python3 -I -B .github/scripts/package_release.py --report-smoke",
     "assemble": "python3 -I tools/assemble.py check",
-  "actionlint-kit": "podman run --rm -v \"$PWD/toolchain-kit:$PWD/toolchain-kit:ro\" -w \"$PWD/toolchain-kit\" docker.io/rhysd/actionlint:1.7.7 -no-color .github/workflows/ci.yml .github/workflows/release.yml"
+    "actionlint-kit": "podman run --rm -v \"$PWD/toolchain-kit:$PWD/toolchain-kit:ro\" -w \"$PWD/toolchain-kit\" docker.io/rhysd/actionlint:1.7.7 -no-color .github/workflows/ci.yml .github/workflows/release.yml",
+    "product-hull-amber": "python3 -I tools/product-tests.py --product hull-amber",
+    "product-hull-cobalt": "python3 -I tools/product-tests.py --product hull-cobalt",
+    "product-hull-jade": "python3 -I tools/product-tests.py --product hull-jade",
+    "product-hull-opal": "python3 -I tools/product-tests.py --product hull-opal",
+    "product-hull-quartz": "python3 -I tools/product-tests.py --product hull-quartz",
+    "product-hull-slate": "python3 -I tools/product-tests.py --product hull-slate"
   },
   "manual": {
     "windows": "on a Windows host, from hull-core: .\\tools\\windows-validate.ps1 -Checkout <the Windows checkout>, on Windows PowerShell 5.1",
-    "macos": "copy the Darwin dispatch from the reference Bash entry into the wrapper Bash entry, then verify setup and launch on Apple Silicon with rootless libkrun using the docs/macos.md checklist"
+    "macos": "copy the Darwin dispatch from the reference Bash entry into the wrapper Bash entry, then verify setup and launch on Apple Silicon with rootless libkrun using the docs/macos.md checklist",
+    "product-hull-amber-runtime": "python3 -I tools/product-tests.py --product hull-amber --mode runtime",
+    "product-hull-amber-wrapper": "python3 -I tools/product-tests.py --product hull-amber --mode wrapper",
+    "product-hull-amber-setup": "python3 -I tools/product-tests.py --product hull-amber --mode setup",
+    "product-hull-amber-setup-runtime": "python3 -I tools/product-tests.py --product hull-amber --mode setup-runtime",
+    "product-hull-amber-qualification": "python3 -I tools/product-tests.py --product hull-amber --mode qualification",
+    "product-hull-amber-network-feasibility": "python3 -I tools/product-tests.py --product hull-amber --mode network-feasibility",
+    "product-hull-amber-network": "python3 -I tools/product-tests.py --product hull-amber --mode network",
+    "product-hull-amber-network-policy": "python3 -I tools/product-tests.py --product hull-amber --mode network-policy",
+    "product-hull-amber-mux": "python3 -I tools/product-tests.py --product hull-amber --mode mux",
+    "product-hull-amber-guard": "python3 -I tools/product-tests.py --product hull-amber --mode guard",
+    "product-hull-amber-guard-idle": "python3 -I tools/product-tests.py --product hull-amber --mode guard-idle",
+    "product-hull-cobalt-runtime": "python3 -I tools/product-tests.py --product hull-cobalt --mode runtime",
+    "product-hull-cobalt-wrapper": "python3 -I tools/product-tests.py --product hull-cobalt --mode wrapper",
+    "product-hull-cobalt-setup": "python3 -I tools/product-tests.py --product hull-cobalt --mode setup",
+    "product-hull-cobalt-setup-runtime": "python3 -I tools/product-tests.py --product hull-cobalt --mode setup-runtime",
+    "product-hull-cobalt-qualification": "python3 -I tools/product-tests.py --product hull-cobalt --mode qualification",
+    "product-hull-cobalt-network-feasibility": "python3 -I tools/product-tests.py --product hull-cobalt --mode network-feasibility",
+    "product-hull-cobalt-network": "python3 -I tools/product-tests.py --product hull-cobalt --mode network",
+    "product-hull-cobalt-network-policy": "python3 -I tools/product-tests.py --product hull-cobalt --mode network-policy",
+    "product-hull-cobalt-mux": "python3 -I tools/product-tests.py --product hull-cobalt --mode mux",
+    "product-hull-cobalt-guard": "python3 -I tools/product-tests.py --product hull-cobalt --mode guard",
+    "product-hull-cobalt-guard-idle": "python3 -I tools/product-tests.py --product hull-cobalt --mode guard-idle",
+    "product-hull-jade-runtime": "python3 -I tools/product-tests.py --product hull-jade --mode runtime",
+    "product-hull-jade-wrapper": "python3 -I tools/product-tests.py --product hull-jade --mode wrapper",
+    "product-hull-jade-setup": "python3 -I tools/product-tests.py --product hull-jade --mode setup",
+    "product-hull-jade-setup-runtime": "python3 -I tools/product-tests.py --product hull-jade --mode setup-runtime",
+    "product-hull-jade-qualification": "python3 -I tools/product-tests.py --product hull-jade --mode qualification",
+    "product-hull-jade-network-feasibility": "python3 -I tools/product-tests.py --product hull-jade --mode network-feasibility",
+    "product-hull-jade-network": "python3 -I tools/product-tests.py --product hull-jade --mode network",
+    "product-hull-jade-network-policy": "python3 -I tools/product-tests.py --product hull-jade --mode network-policy",
+    "product-hull-jade-mux": "python3 -I tools/product-tests.py --product hull-jade --mode mux",
+    "product-hull-jade-guard": "python3 -I tools/product-tests.py --product hull-jade --mode guard",
+    "product-hull-jade-guard-idle": "python3 -I tools/product-tests.py --product hull-jade --mode guard-idle",
+    "product-hull-opal-runtime": "python3 -I tools/product-tests.py --product hull-opal --mode runtime",
+    "product-hull-opal-wrapper": "python3 -I tools/product-tests.py --product hull-opal --mode wrapper",
+    "product-hull-opal-setup": "python3 -I tools/product-tests.py --product hull-opal --mode setup",
+    "product-hull-opal-setup-runtime": "python3 -I tools/product-tests.py --product hull-opal --mode setup-runtime",
+    "product-hull-opal-qualification": "python3 -I tools/product-tests.py --product hull-opal --mode qualification",
+    "product-hull-opal-network-feasibility": "python3 -I tools/product-tests.py --product hull-opal --mode network-feasibility",
+    "product-hull-opal-network": "python3 -I tools/product-tests.py --product hull-opal --mode network",
+    "product-hull-opal-network-policy": "python3 -I tools/product-tests.py --product hull-opal --mode network-policy",
+    "product-hull-opal-mux": "python3 -I tools/product-tests.py --product hull-opal --mode mux",
+    "product-hull-opal-guard": "python3 -I tools/product-tests.py --product hull-opal --mode guard",
+    "product-hull-opal-guard-idle": "python3 -I tools/product-tests.py --product hull-opal --mode guard-idle",
+    "product-hull-quartz-runtime": "python3 -I tools/product-tests.py --product hull-quartz --mode runtime",
+    "product-hull-quartz-wrapper": "python3 -I tools/product-tests.py --product hull-quartz --mode wrapper",
+    "product-hull-quartz-setup": "python3 -I tools/product-tests.py --product hull-quartz --mode setup",
+    "product-hull-quartz-setup-runtime": "python3 -I tools/product-tests.py --product hull-quartz --mode setup-runtime",
+    "product-hull-quartz-qualification": "python3 -I tools/product-tests.py --product hull-quartz --mode qualification",
+    "product-hull-quartz-network-feasibility": "python3 -I tools/product-tests.py --product hull-quartz --mode network-feasibility",
+    "product-hull-quartz-network": "python3 -I tools/product-tests.py --product hull-quartz --mode network",
+    "product-hull-quartz-network-policy": "python3 -I tools/product-tests.py --product hull-quartz --mode network-policy",
+    "product-hull-quartz-mux": "python3 -I tools/product-tests.py --product hull-quartz --mode mux",
+    "product-hull-quartz-guard": "python3 -I tools/product-tests.py --product hull-quartz --mode guard",
+    "product-hull-quartz-guard-idle": "python3 -I tools/product-tests.py --product hull-quartz --mode guard-idle",
+    "product-hull-slate-runtime": "python3 -I tools/product-tests.py --product hull-slate --mode runtime",
+    "product-hull-slate-wrapper": "python3 -I tools/product-tests.py --product hull-slate --mode wrapper",
+    "product-hull-slate-setup": "python3 -I tools/product-tests.py --product hull-slate --mode setup",
+    "product-hull-slate-setup-runtime": "python3 -I tools/product-tests.py --product hull-slate --mode setup-runtime",
+    "product-hull-slate-qualification": "python3 -I tools/product-tests.py --product hull-slate --mode qualification",
+    "product-hull-slate-network-feasibility": "python3 -I tools/product-tests.py --product hull-slate --mode network-feasibility",
+    "product-hull-slate-network": "python3 -I tools/product-tests.py --product hull-slate --mode network",
+    "product-hull-slate-network-policy": "python3 -I tools/product-tests.py --product hull-slate --mode network-policy",
+    "product-hull-slate-mux": "python3 -I tools/product-tests.py --product hull-slate --mode mux",
+    "product-hull-slate-guard": "python3 -I tools/product-tests.py --product hull-slate --mode guard",
+    "product-hull-slate-guard-idle": "python3 -I tools/product-tests.py --product hull-slate --mode guard-idle"
   },
-  "ignore": ["LICENSE", ".gitignore", "docs/validation.md"],
-  "full": ["tests/sandbox_profile.py", "tests/fixtures/agent/", "tests/fixtures/shell-agent/", "tests/run-runtime.sh",
-           "network/agent_profile.py"],
+  "ignore": [
+    "LICENSE",
+    ".gitignore",
+    "docs/validation.md",
+    "docs/validation/"
+  ],
+  "full": [
+    "tests/sandbox_profile.py",
+    "tests/fixtures/agent/",
+    "tests/fixtures/shell-agent/",
+    "tests/run-runtime.sh",
+    "network/agent_profile.py"
+  ],
   "areas": [
-    {"name": "launcher-core",
-     "paths": ["launcher/core.sh", "hull-core.sh", "agent/launcher.sh"],
-     "unit": ["test_launcher", "test_wrapper", "test_setup", "test_alignment"],
-     "modes": ["--wrapper", "", "--network", "--qualification", "--setup-runtime"],
-     "checks": ["assemble"]},
-    {"name": "core-entry-points",
-     "paths": ["setup/toolchains.py", "setup/mirrors.py", "setup/engine.py", "setup/diagnostics.py", "setup/setup.py",
-               "network/session.py", "network/qualify.py"],
-     "unit": ["test_launcher", "test_wrapper"],
-     "modes": ["--wrapper"]},
-    {"name": "project-acl",
-     "paths": ["setup/acl.py", "network/hull-fetch"],
-     "unit": ["test_acl", "test_launcher", "test_mirror_profiles", "test_dependency_mirror"],
-     "modes": ["--wrapper", "--network", "--qualification"]},
-    {"name": "traffic-log",
-     "paths": ["setup/netlog.py"],
-     "unit": ["test_netlog", "test_launcher", "test_setup"],
-     "modes": ["--wrapper", "--network", "--qualification"]},
-    {"name": "local-endpoints",
-     "paths": ["setup/local.py", "network/local_endpoints.py", "docs/templates/help/local.txt.tmpl", "help/local.txt",
-               "tests/test_local.py", "tests/test_local_endpoints.py", "tests/test_local_forward.py"],
-     "unit": ["test_local", "test_local_endpoints", "test_local_forward", "test_launcher", "test_setup",
-              "test_macos_launcher", "test_netlog", "test_session", "test_tls_proxy", "test_tls_client_hello",
-              "test_qualification", "test_mux", "test_render_docs"],
-     "modes": ["--setup", "--setup-runtime", "--qualification", "--wrapper", "", "--network-policy", "--mux", "--network"],
-     "checks": ["render"]},
-    {"name": "guest-cache",
-     "paths": ["setup/cache.py"],
-     "unit": ["test_cache", "test_launcher", "test_wrapper", "test_setup"],
-     "modes": ["--wrapper"]},
-    {"name": "toolchain-state",
-     "paths": ["setup/family-paths.json"],
-     "unit": ["test_toolchains", "test_alignment", "test_launcher", "test_setup"],
-     "modes": ["--wrapper"]},
-    {"name": "setup",
-     "paths": ["setup/"],
-     "unit": ["test_setup", "test_setup_wrapper"],
-     "modes": ["--setup", "--setup-runtime"]},
-    {"name": "reference-profile",
-     "paths": ["agent/profile.json", "agent/policies/default.json"],
-     "unit": ["test_agent_profile", "test_alignment", "test_wrapper", "test_setup_wrapper", "test_render_docs"],
-     "modes": ["--wrapper", "", "--network", "--qualification", "--setup-runtime"],
-     "checks": ["render", "assemble"]},
-    {"name": "agent-budgets",
-     "paths": ["network/agent_budgets.py"],
-     "unit": ["test_launcher", "test_session", "test_qualification"],
-     "modes": ["--wrapper", "", "--network", "--qualification"]},
-    {"name": "engine",
-     "paths": ["launcher/engine/", "setup/engine.py"],
-     "unit": ["test_engine", "test_image_pins", "test_update_check"],
-     "prepare": ["engine"],
-     "selections": [
-       {"mode": "", "name": "runtime-engine", "file": "tests/test_runtime.py",
-        "pattern": "(?m)^(?:class SessionEngineTests\\b|from engine_runtime_cases import .*\\bSessionEngineTests\\b)",
-        "selection": "-k SessionEngineTests"},
-       {"mode": "--network", "name": "network-engine", "file": "tests/test_network_runtime.py",
-        "pattern": "(?m)^\\s+def test_offline_session_engine_has_no_external_path\\b",
-        "selection": "-k test_offline_session_engine_has_no_external_path"}]},
-    {"name": "engine-runtime-cases",
-     "paths": ["tests/engine_runtime_cases.py"],
-     "unit": ["test_runtime", "test_update_check"],
-     "modes": [""],
-     "prepare": ["engine"]},
-    {"name": "common-runtime-cases",
-     "paths": ["tests/common_runtime_cases.py"],
-     "unit": ["test_runtime"],
-     "modes": [""]},
-    {"name": "systemd-sample",
-     "paths": ["tests/systemd-sample.*.Containerfile"],
-     "unit": ["test_image_pins", "test_runtime", "test_update_check"],
-     "modes": [""]},
-    {"name": "guard",
-     "paths": ["network/guard.c", "network/guard_landlock.h", "network/guard_seccomp.h", "network/build-guard.sh",
-               "network/guard-build.Containerfile"],
-     "unit": ["test_guard", "test_setup", "test_image_pins", "test_update_check"],
-     "modes": ["--guard", "--qualification", "--network", "--setup-runtime"]},
-    {"name": "relay-and-multiplex",
-     "paths": ["network/relay.py", "network/mux.py", "network/revisions.py", "network/resolv.conf"],
-     "unit": ["test_mux", "test_tls_proxy", "test_guard", "test_launcher"],
-     "modes": ["--mux", "--guard", "--network", ""]},
-    {"name": "proxy-policy-session",
-     "paths": ["network/proxy.py", "network/policy.py", "network/control.py", "network/proxy_hardening.py",
-               "network/tls_client_hello.py", "network/session.py", "network/mirror*.py"],
-     "unit": ["test_session", "test_network_policy", "test_tls_proxy", "test_dependency_mirror", "test_mirror_profiles"],
-     "modes": ["--network-policy", "--network", "--qualification"]},
-    {"name": "qualification",
-     "paths": ["network/qualif*", "network/platform_check.py", "network/release_acceptance.json"],
-     "unit": ["test_qualification", "test_platform"],
-     "modes": ["--qualification"]},
-    {"name": "proxy-image",
-     "paths": ["network/Containerfile", "network/.containerignore"],
-     "unit": ["test_image_pins", "test_setup", "test_update_check"],
-     "modes": ["--network", "--qualification"]},
-    {"name": "runtime-image",
-     "paths": ["Containerfile", ".containerignore", "Containerfile.base"],
-     "unit": ["test_image_pins", "test_launcher", "test_setup", "test_update_check"],
-     "modes": ["", "--wrapper"],
-     "checks": ["assemble"]},
-    {"name": "macos",
-     "paths": ["launcher/macos/", "tests/smoke-macos.sh"],
-     "unit": ["test_macos_launcher"],
-     "manual": ["macos"]},
-    {"name": "windows",
-     "paths": ["launcher/windows/", "*.ps1", "tests/windows/"],
-     "unit": ["test_windows_bootstrap", "test_windows_enter", "test_alignment", "test_update_check"],
-     "lint": ["powershell"],
-     "manual": ["windows"]},
-    {"name": "network-docs",
-     "paths": ["network/README.md"]},
-    {"name": "propagation",
-     "paths": ["tools/propagate.py", "tools/adoption-run.sh", "tools/run-common.sh"],
-     "unit": ["test_propagate", "test_adoption_run", "test_release_run", "test_parity"]},
-    {"name": "release-runner", "paths": ["tools/release-run.sh"], "unit": ["test_release_run"]},
-    {"name": "help",
-     "paths": ["help/", "agent/help.txt", "docs/templates/help/"],
-     "unit": ["test_render_docs", "test_launcher", "test_wrapper", "test_macos_launcher", "test_setup_wrapper",
-              "test_alignment"],
-     "modes": ["--wrapper"],
-     "checks": ["render", "assemble"]},
-    {"name": "rendered-docs",
-     "paths": ["tools/render_docs.py", "docs/templates/", "agent/readme-notes.md", "agent/setup-notes.md"],
-     "unit": ["test_render_docs", "test_propagate"],
-     "checks": ["render", "assemble"]},
-    {"name": "legacy-names", "paths": ["tools/legacy-names.py"], "unit": ["test_legacy_names"], "checks": ["legacy"]},
-    {"name": "family-alignment", "paths": ["tools/parity.py", "tools/spec-classes.json"],
-     "unit": ["test_parity"]},
-    {"name": "reference-specs", "paths": ["openspec/specs/"], "unit": ["test_parity", "test_alignment"]},
-    {"name": "family-guidelines", "paths": ["AGENTS.md", "CLAUDE.md"], "checks": ["guidelines"]},
-    {"name": "parallel-runner",
-     "paths": ["tools/parallel_tests.py"],
-     "unit": ["test_parallel_tests"]},
-    {"name": "mirror-validation",
-     "paths": ["tools/mirror-validate.sh", "tools/mirror-validate.ps1", "tests/fixtures/mirror-molecule/"],
-     "unit": ["test_mirror_validate", "test_update_check"]},
-    {"name": "lint-tools",
-     "paths": ["tools/shellcheck.sh", "tools/powershell.sh", "tools/powershell.Containerfile"],
-     "unit": ["test_powershell_tool", "test_update_check"],
-     "lint": ["shellcheck", "powershell"]},
-    {"name": "update-check",
-     "paths": ["tools/update-check.py", "tools/update-inputs.json", "tests/fixtures/update-check/"],
-     "unit": ["test_update_check"]},
-    {"name": "pinned-test-modules",
-     "paths": ["tests/test_runtime.py", "tests/test_network_runtime.py", "tests/test_setup.py"],
-     "unit": ["test_update_check"]},
-    {"name": "test-selection",
-     "paths": ["tools/test-areas.json", "tools/areas.py", "tools/select-tests.py"],
-     "unit": ["test_areas", "test_propagate"]},
-    {"name": "docs",
-     "paths": ["docs/", "README.md", "AGENTS.md", "CLAUDE.md"],
-     "checks": ["render", "legacy", "assemble"]},
-    {"name": "line-endings",
-     "paths": [".gitattributes"],
-     "unit": ["test_alignment"]},
-    {"name": "github-releases",
-     "paths": [".github/", "VERSION", "CHANGELOG.md"],
-     "unit": ["test_release_packaging", "test_verify_published_release", "test_alignment", "test_launcher",
-              "test_macos_launcher", "test_setup", "test_update_check"]},
-    {"name": "publication-privacy",
-     "paths": [".github/scripts/privacy.py", "toolchain-kit/.github/scripts/privacy.py", "tests/test_privacy.py"],
-     "unit": ["test_privacy"]},
-    {"name": "release-verification",
-     "paths": ["tools/verify-published-release.py"],
-     "unit": ["test_verify_published_release"]},
-    {"name": "release-smoke",
-     "paths": ["release-smoke.json"],
-     "checks": ["smoke-report"]},
-    {"name": "toolchain-kit",
-     "paths": ["toolchain-kit/", "tools/propagate_kit.py"],
-     "unit": ["test_kit_packaging", "test_update_check"],
-     "checks": ["actionlint-kit"]},
-    {"name": "product-assembly",
-      "paths": ["tools/assemble.py", "products/", "Containerfile.base", "tests/test_assemble.py",
-                "tests/test_product_packaging.py", "tests/fixtures/products/"],
-      "unit": ["test_assemble", "test_product_packaging", "test_image_pins", "test_update_check",
-               "test_alignment", "test_render_docs"],
-      "checks": ["assemble", "render"]},
-    {"name": "openspec",
-     "paths": ["openspec/"],
-     "checks": ["legacy"]}
+    {
+      "name": "launcher-core",
+      "paths": [
+        "launcher/core.sh",
+        "hull-core.sh",
+        "agent/launcher.sh"
+      ],
+      "unit": [
+        "test_launcher",
+        "test_wrapper",
+        "test_setup",
+        "test_alignment"
+      ],
+      "modes": [
+        "--wrapper",
+        "",
+        "--network",
+        "--qualification",
+        "--setup-runtime"
+      ],
+      "checks": [
+        "assemble"
+      ]
+    },
+    {
+      "name": "core-entry-points",
+      "paths": [
+        "setup/toolchains.py",
+        "setup/mirrors.py",
+        "setup/engine.py",
+        "setup/diagnostics.py",
+        "setup/setup.py",
+        "network/session.py",
+        "network/qualify.py"
+      ],
+      "unit": [
+        "test_launcher",
+        "test_wrapper"
+      ],
+      "modes": [
+        "--wrapper"
+      ]
+    },
+    {
+      "name": "project-acl",
+      "paths": [
+        "setup/acl.py",
+        "network/hull-fetch"
+      ],
+      "unit": [
+        "test_acl",
+        "test_launcher",
+        "test_mirror_profiles",
+        "test_dependency_mirror"
+      ],
+      "modes": [
+        "--wrapper",
+        "--network",
+        "--qualification"
+      ]
+    },
+    {
+      "name": "traffic-log",
+      "paths": [
+        "setup/netlog.py"
+      ],
+      "unit": [
+        "test_netlog",
+        "test_launcher",
+        "test_setup"
+      ],
+      "modes": [
+        "--wrapper",
+        "--network",
+        "--qualification"
+      ]
+    },
+    {
+      "name": "local-endpoints",
+      "paths": [
+        "setup/local.py",
+        "network/local_endpoints.py",
+        "docs/templates/help/local.txt.tmpl",
+        "help/local.txt",
+        "tests/test_local.py",
+        "tests/test_local_endpoints.py",
+        "tests/test_local_forward.py"
+      ],
+      "unit": [
+        "test_local",
+        "test_local_endpoints",
+        "test_local_forward",
+        "test_launcher",
+        "test_setup",
+        "test_macos_launcher",
+        "test_netlog",
+        "test_session",
+        "test_tls_proxy",
+        "test_tls_client_hello",
+        "test_qualification",
+        "test_mux",
+        "test_render_docs"
+      ],
+      "modes": [
+        "--setup",
+        "--setup-runtime",
+        "--qualification",
+        "--wrapper",
+        "",
+        "--network-policy",
+        "--mux",
+        "--network"
+      ],
+      "checks": [
+        "render"
+      ]
+    },
+    {
+      "name": "guest-cache",
+      "paths": [
+        "setup/cache.py"
+      ],
+      "unit": [
+        "test_cache",
+        "test_launcher",
+        "test_wrapper",
+        "test_setup"
+      ],
+      "modes": [
+        "--wrapper"
+      ]
+    },
+    {
+      "name": "toolchain-state",
+      "paths": [
+        "setup/family-paths.json"
+      ],
+      "unit": [
+        "test_toolchains",
+        "test_alignment",
+        "test_launcher",
+        "test_setup"
+      ],
+      "modes": [
+        "--wrapper"
+      ]
+    },
+    {
+      "name": "setup",
+      "paths": [
+        "setup/"
+      ],
+      "unit": [
+        "test_setup",
+        "test_setup_wrapper"
+      ],
+      "modes": [
+        "--setup",
+        "--setup-runtime"
+      ]
+    },
+    {
+      "name": "reference-profile",
+      "paths": [
+        "agent/profile.json",
+        "agent/policies/default.json"
+      ],
+      "unit": [
+        "test_agent_profile",
+        "test_alignment",
+        "test_wrapper",
+        "test_setup_wrapper",
+        "test_render_docs"
+      ],
+      "modes": [
+        "--wrapper",
+        "",
+        "--network",
+        "--qualification",
+        "--setup-runtime"
+      ],
+      "checks": [
+        "render",
+        "assemble"
+      ]
+    },
+    {
+      "name": "agent-budgets",
+      "paths": [
+        "network/agent_budgets.py"
+      ],
+      "unit": [
+        "test_launcher",
+        "test_session",
+        "test_qualification"
+      ],
+      "modes": [
+        "--wrapper",
+        "",
+        "--network",
+        "--qualification"
+      ]
+    },
+    {
+      "name": "engine",
+      "paths": [
+        "launcher/engine/",
+        "setup/engine.py"
+      ],
+      "unit": [
+        "test_engine",
+        "test_image_pins",
+        "test_update_check"
+      ],
+      "prepare": [
+        "engine"
+      ],
+      "selections": [
+        {
+          "mode": "",
+          "name": "runtime-engine",
+          "file": "tests/test_runtime.py",
+          "pattern": "(?m)^(?:class SessionEngineTests\\b|from engine_runtime_cases import .*\\bSessionEngineTests\\b)",
+          "selection": "-k SessionEngineTests"
+        },
+        {
+          "mode": "--network",
+          "name": "network-engine",
+          "file": "tests/test_network_runtime.py",
+          "pattern": "(?m)^\\s+def test_offline_session_engine_has_no_external_path\\b",
+          "selection": "-k test_offline_session_engine_has_no_external_path"
+        }
+      ]
+    },
+    {
+      "name": "engine-runtime-cases",
+      "paths": [
+        "tests/engine_runtime_cases.py"
+      ],
+      "unit": [
+        "test_runtime",
+        "test_update_check"
+      ],
+      "modes": [
+        ""
+      ],
+      "prepare": [
+        "engine"
+      ]
+    },
+    {
+      "name": "common-runtime-cases",
+      "paths": [
+        "tests/common_runtime_cases.py"
+      ],
+      "unit": [
+        "test_runtime"
+      ],
+      "modes": [
+        ""
+      ]
+    },
+    {
+      "name": "systemd-sample",
+      "paths": [
+        "tests/systemd-sample.*.Containerfile"
+      ],
+      "unit": [
+        "test_image_pins",
+        "test_runtime",
+        "test_update_check"
+      ],
+      "modes": [
+        ""
+      ]
+    },
+    {
+      "name": "guard",
+      "paths": [
+        "network/guard.c",
+        "network/guard_landlock.h",
+        "network/guard_seccomp.h",
+        "network/build-guard.sh",
+        "network/guard-build.Containerfile"
+      ],
+      "unit": [
+        "test_guard",
+        "test_setup",
+        "test_image_pins",
+        "test_update_check"
+      ],
+      "modes": [
+        "--guard",
+        "--qualification",
+        "--network",
+        "--setup-runtime"
+      ]
+    },
+    {
+      "name": "relay-and-multiplex",
+      "paths": [
+        "network/relay.py",
+        "network/mux.py",
+        "network/revisions.py",
+        "network/resolv.conf"
+      ],
+      "unit": [
+        "test_mux",
+        "test_tls_proxy",
+        "test_guard",
+        "test_launcher"
+      ],
+      "modes": [
+        "--mux",
+        "--guard",
+        "--network",
+        ""
+      ]
+    },
+    {
+      "name": "proxy-policy-session",
+      "paths": [
+        "network/proxy.py",
+        "network/policy.py",
+        "network/control.py",
+        "network/proxy_hardening.py",
+        "network/tls_client_hello.py",
+        "network/session.py",
+        "network/mirror*.py"
+      ],
+      "unit": [
+        "test_session",
+        "test_network_policy",
+        "test_tls_proxy",
+        "test_dependency_mirror",
+        "test_mirror_profiles"
+      ],
+      "modes": [
+        "--network-policy",
+        "--network",
+        "--qualification"
+      ]
+    },
+    {
+      "name": "qualification",
+      "paths": [
+        "network/qualif*",
+        "network/platform_check.py",
+        "network/release_acceptance.json"
+      ],
+      "unit": [
+        "test_qualification",
+        "test_platform"
+      ],
+      "modes": [
+        "--qualification"
+      ]
+    },
+    {
+      "name": "proxy-image",
+      "paths": [
+        "network/Containerfile",
+        "network/.containerignore"
+      ],
+      "unit": [
+        "test_image_pins",
+        "test_setup",
+        "test_update_check"
+      ],
+      "modes": [
+        "--network",
+        "--qualification"
+      ]
+    },
+    {
+      "name": "runtime-image",
+      "paths": [
+        "Containerfile",
+        ".containerignore",
+        "Containerfile.base"
+      ],
+      "unit": [
+        "test_image_pins",
+        "test_launcher",
+        "test_setup",
+        "test_update_check"
+      ],
+      "modes": [
+        "",
+        "--wrapper"
+      ],
+      "checks": [
+        "assemble"
+      ]
+    },
+    {
+      "name": "macos",
+      "paths": [
+        "launcher/macos/",
+        "tests/smoke-macos.sh"
+      ],
+      "unit": [
+        "test_macos_launcher"
+      ],
+      "manual": [
+        "macos"
+      ]
+    },
+    {
+      "name": "windows",
+      "paths": [
+        "launcher/windows/",
+        "*.ps1",
+        "tests/windows/"
+      ],
+      "unit": [
+        "test_windows_bootstrap",
+        "test_windows_enter",
+        "test_alignment",
+        "test_update_check"
+      ],
+      "lint": [
+        "powershell"
+      ],
+      "manual": [
+        "windows"
+      ]
+    },
+    {
+      "name": "network-docs",
+      "paths": [
+        "network/README.md"
+      ]
+    },
+    {
+      "name": "propagation",
+      "paths": [
+        "tools/propagate.py",
+        "tools/adoption-run.sh",
+        "tools/run-common.sh"
+      ],
+      "unit": [
+        "test_propagate",
+        "test_adoption_run",
+        "test_release_run",
+        "test_parity"
+      ]
+    },
+    {
+      "name": "release-runner",
+      "paths": [
+        "tools/release-run.sh"
+      ],
+      "unit": [
+        "test_release_run"
+      ]
+    },
+    {
+      "name": "help",
+      "paths": [
+        "help/",
+        "agent/help.txt",
+        "docs/templates/help/"
+      ],
+      "unit": [
+        "test_render_docs",
+        "test_launcher",
+        "test_wrapper",
+        "test_macos_launcher",
+        "test_setup_wrapper",
+        "test_alignment"
+      ],
+      "modes": [
+        "--wrapper"
+      ],
+      "checks": [
+        "render",
+        "assemble"
+      ]
+    },
+    {
+      "name": "rendered-docs",
+      "paths": [
+        "tools/render_docs.py",
+        "docs/templates/",
+        "agent/readme-notes.md",
+        "agent/setup-notes.md"
+      ],
+      "unit": [
+        "test_render_docs",
+        "test_propagate"
+      ],
+      "checks": [
+        "render",
+        "assemble"
+      ]
+    },
+    {
+      "name": "legacy-names",
+      "paths": [
+        "tools/legacy-names.py"
+      ],
+      "unit": [
+        "test_legacy_names"
+      ],
+      "checks": [
+        "legacy"
+      ]
+    },
+    {
+      "name": "family-alignment",
+      "paths": [
+        "tools/parity.py",
+        "tools/spec-classes.json"
+      ],
+      "unit": [
+        "test_parity"
+      ]
+    },
+    {
+      "name": "reference-specs",
+      "paths": [
+        "openspec/specs/"
+      ],
+      "unit": [
+        "test_parity",
+        "test_alignment"
+      ]
+    },
+    {
+      "name": "family-guidelines",
+      "paths": [
+        "AGENTS.md",
+        "CLAUDE.md"
+      ],
+      "checks": [
+        "guidelines"
+      ]
+    },
+    {
+      "name": "parallel-runner",
+      "paths": [
+        "tools/parallel_tests.py"
+      ],
+      "unit": [
+        "test_parallel_tests"
+      ]
+    },
+    {
+      "name": "mirror-validation",
+      "paths": [
+        "tools/mirror-validate.sh",
+        "tools/mirror-validate.ps1",
+        "tests/fixtures/mirror-molecule/"
+      ],
+      "unit": [
+        "test_mirror_validate",
+        "test_update_check"
+      ]
+    },
+    {
+      "name": "lint-tools",
+      "paths": [
+        "tools/shellcheck.sh",
+        "tools/powershell.sh",
+        "tools/powershell.Containerfile"
+      ],
+      "unit": [
+        "test_powershell_tool",
+        "test_update_check"
+      ],
+      "lint": [
+        "shellcheck",
+        "powershell"
+      ]
+    },
+    {
+      "name": "update-check",
+      "paths": [
+        "tools/update-check.py",
+        "tools/update-inputs.json",
+        "tests/fixtures/update-check/"
+      ],
+      "unit": [
+        "test_update_check"
+      ]
+    },
+    {
+      "name": "pinned-test-modules",
+      "paths": [
+        "tests/test_runtime.py",
+        "tests/test_network_runtime.py",
+        "tests/test_setup.py"
+      ],
+      "unit": [
+        "test_update_check"
+      ]
+    },
+    {
+      "name": "test-selection",
+      "paths": [
+        "tools/test-areas.json",
+        "tools/areas.py",
+        "tools/select-tests.py"
+      ],
+      "unit": [
+        "test_areas",
+        "test_propagate"
+      ]
+    },
+    {
+      "name": "docs",
+      "paths": [
+        "docs/",
+        "README.md",
+        "AGENTS.md",
+        "CLAUDE.md"
+      ],
+      "checks": [
+        "render",
+        "legacy",
+        "assemble"
+      ]
+    },
+    {
+      "name": "line-endings",
+      "paths": [
+        ".gitattributes"
+      ],
+      "unit": [
+        "test_alignment"
+      ]
+    },
+    {
+      "name": "github-releases",
+      "paths": [
+        ".github/",
+        "VERSION",
+        "CHANGELOG.md"
+      ],
+      "unit": [
+        "test_release_packaging",
+        "test_verify_published_release",
+        "test_alignment",
+        "test_launcher",
+        "test_macos_launcher",
+        "test_setup",
+        "test_update_check"
+      ]
+    },
+    {
+      "name": "publication-privacy",
+      "paths": [
+        ".github/scripts/privacy.py",
+        "toolchain-kit/.github/scripts/privacy.py",
+        "tests/test_privacy.py"
+      ],
+      "unit": [
+        "test_privacy"
+      ]
+    },
+    {
+      "name": "release-verification",
+      "paths": [
+        "tools/verify-published-release.py"
+      ],
+      "unit": [
+        "test_verify_published_release"
+      ]
+    },
+    {
+      "name": "release-smoke",
+      "paths": [
+        "release-smoke.json"
+      ],
+      "checks": [
+        "smoke-report"
+      ]
+    },
+    {
+      "name": "toolchain-kit",
+      "paths": [
+        "toolchain-kit/",
+        "tools/propagate_kit.py"
+      ],
+      "unit": [
+        "test_kit_packaging",
+        "test_update_check"
+      ],
+      "checks": [
+        "actionlint-kit"
+      ]
+    },
+    {
+      "name": "product-assembly",
+      "paths": [
+        "tools/assemble.py",
+        "products/hull-core/",
+        "Containerfile.base",
+        "tests/test_assemble.py",
+        "tests/test_product_packaging.py",
+        "tests/fixtures/products/"
+      ],
+      "unit": [
+        "test_assemble",
+        "test_product_packaging",
+        "test_image_pins",
+        "test_update_check",
+        "test_alignment",
+        "test_render_docs"
+      ],
+      "checks": [
+        "assemble",
+        "render"
+      ]
+    },
+    {
+      "name": "agent-hull-amber",
+      "paths": [
+        "products/hull-amber/",
+        "tests/products/hull-amber/"
+      ],
+      "unit": [
+        "test_products",
+        "test_assemble",
+        "test_render_docs",
+        "test_update_check"
+      ],
+      "checks": [
+        "assemble",
+        "render",
+        "product-hull-amber"
+      ],
+      "manual": [
+        "product-hull-amber-runtime",
+        "product-hull-amber-wrapper",
+        "product-hull-amber-setup",
+        "product-hull-amber-setup-runtime",
+        "product-hull-amber-qualification",
+        "product-hull-amber-network-feasibility",
+        "product-hull-amber-network",
+        "product-hull-amber-network-policy",
+        "product-hull-amber-mux",
+        "product-hull-amber-guard",
+        "product-hull-amber-guard-idle"
+      ]
+    },
+    {
+      "name": "agent-hull-cobalt",
+      "paths": [
+        "products/hull-cobalt/",
+        "tests/products/hull-cobalt/"
+      ],
+      "unit": [
+        "test_products",
+        "test_assemble",
+        "test_render_docs",
+        "test_update_check"
+      ],
+      "checks": [
+        "assemble",
+        "render",
+        "product-hull-cobalt"
+      ],
+      "manual": [
+        "product-hull-cobalt-runtime",
+        "product-hull-cobalt-wrapper",
+        "product-hull-cobalt-setup",
+        "product-hull-cobalt-setup-runtime",
+        "product-hull-cobalt-qualification",
+        "product-hull-cobalt-network-feasibility",
+        "product-hull-cobalt-network",
+        "product-hull-cobalt-network-policy",
+        "product-hull-cobalt-mux",
+        "product-hull-cobalt-guard",
+        "product-hull-cobalt-guard-idle"
+      ]
+    },
+    {
+      "name": "agent-hull-jade",
+      "paths": [
+        "products/hull-jade/",
+        "tests/products/hull-jade/"
+      ],
+      "unit": [
+        "test_products",
+        "test_assemble",
+        "test_render_docs",
+        "test_update_check"
+      ],
+      "checks": [
+        "assemble",
+        "render",
+        "product-hull-jade"
+      ],
+      "manual": [
+        "product-hull-jade-runtime",
+        "product-hull-jade-wrapper",
+        "product-hull-jade-setup",
+        "product-hull-jade-setup-runtime",
+        "product-hull-jade-qualification",
+        "product-hull-jade-network-feasibility",
+        "product-hull-jade-network",
+        "product-hull-jade-network-policy",
+        "product-hull-jade-mux",
+        "product-hull-jade-guard",
+        "product-hull-jade-guard-idle"
+      ]
+    },
+    {
+      "name": "agent-hull-opal",
+      "paths": [
+        "products/hull-opal/",
+        "tests/products/hull-opal/"
+      ],
+      "unit": [
+        "test_products",
+        "test_assemble",
+        "test_render_docs",
+        "test_update_check"
+      ],
+      "checks": [
+        "assemble",
+        "render",
+        "product-hull-opal"
+      ],
+      "manual": [
+        "product-hull-opal-runtime",
+        "product-hull-opal-wrapper",
+        "product-hull-opal-setup",
+        "product-hull-opal-setup-runtime",
+        "product-hull-opal-qualification",
+        "product-hull-opal-network-feasibility",
+        "product-hull-opal-network",
+        "product-hull-opal-network-policy",
+        "product-hull-opal-mux",
+        "product-hull-opal-guard",
+        "product-hull-opal-guard-idle"
+      ]
+    },
+    {
+      "name": "agent-hull-quartz",
+      "paths": [
+        "products/hull-quartz/",
+        "tests/products/hull-quartz/"
+      ],
+      "unit": [
+        "test_products",
+        "test_assemble",
+        "test_render_docs",
+        "test_update_check"
+      ],
+      "checks": [
+        "assemble",
+        "render",
+        "product-hull-quartz"
+      ],
+      "manual": [
+        "product-hull-quartz-runtime",
+        "product-hull-quartz-wrapper",
+        "product-hull-quartz-setup",
+        "product-hull-quartz-setup-runtime",
+        "product-hull-quartz-qualification",
+        "product-hull-quartz-network-feasibility",
+        "product-hull-quartz-network",
+        "product-hull-quartz-network-policy",
+        "product-hull-quartz-mux",
+        "product-hull-quartz-guard",
+        "product-hull-quartz-guard-idle"
+      ]
+    },
+    {
+      "name": "agent-hull-slate",
+      "paths": [
+        "products/hull-slate/",
+        "tests/products/hull-slate/"
+      ],
+      "unit": [
+        "test_products",
+        "test_assemble",
+        "test_render_docs",
+        "test_update_check"
+      ],
+      "checks": [
+        "assemble",
+        "render",
+        "product-hull-slate"
+      ],
+      "manual": [
+        "product-hull-slate-runtime",
+        "product-hull-slate-wrapper",
+        "product-hull-slate-setup",
+        "product-hull-slate-setup-runtime",
+        "product-hull-slate-qualification",
+        "product-hull-slate-network-feasibility",
+        "product-hull-slate-network",
+        "product-hull-slate-network-policy",
+        "product-hull-slate-mux",
+        "product-hull-slate-guard",
+        "product-hull-slate-guard-idle"
+      ]
+    },
+    {
+      "name": "product-test-trees",
+      "paths": [
+        "tools/product-tests.py",
+        "tests/wrapper_harness.py",
+        "tests/test_products.py",
+        "tests/test_product_tests.py",
+        "tests/test_network_tls_fixture.py",
+        "tests/network_tls_fixture.py",
+        "tests/test_wrapper.py",
+        "tests/test_setup_wrapper.py",
+        "tests/test_image_pins.py",
+        "tests/test_runtime.py",
+        "tests/test_network_runtime.py",
+        "tests/test_setup_runtime.py",
+        "tests/run-runtime.sh",
+        "tests/image-smoke.sh"
+      ],
+      "unit": [
+        "test_products",
+        "test_product_tests",
+        "test_network_tls_fixture",
+        "test_update_check",
+        "test_wrapper",
+        "test_setup_wrapper",
+        "test_image_pins",
+        "test_runtime",
+        "test_network_runtime",
+        "test_setup_runtime",
+        "test_launcher",
+        "test_setup"
+      ],
+      "modes": [
+        "--setup",
+        "--setup-runtime",
+        "--qualification",
+        "--wrapper",
+        "",
+        "--network-feasibility",
+        "--network-policy",
+        "--mux",
+        "--guard",
+        "--network"
+      ],
+      "checks": [
+        "assemble",
+        "render",
+        "product-hull-amber",
+        "product-hull-cobalt",
+        "product-hull-jade",
+        "product-hull-opal",
+        "product-hull-quartz",
+        "product-hull-slate"
+      ],
+      "manual": [
+        "product-hull-amber-runtime",
+        "product-hull-amber-wrapper",
+        "product-hull-amber-setup",
+        "product-hull-amber-setup-runtime",
+        "product-hull-amber-qualification",
+        "product-hull-amber-network-feasibility",
+        "product-hull-amber-network",
+        "product-hull-amber-network-policy",
+        "product-hull-amber-mux",
+        "product-hull-amber-guard",
+        "product-hull-amber-guard-idle",
+        "product-hull-cobalt-runtime",
+        "product-hull-cobalt-wrapper",
+        "product-hull-cobalt-setup",
+        "product-hull-cobalt-setup-runtime",
+        "product-hull-cobalt-qualification",
+        "product-hull-cobalt-network-feasibility",
+        "product-hull-cobalt-network",
+        "product-hull-cobalt-network-policy",
+        "product-hull-cobalt-mux",
+        "product-hull-cobalt-guard",
+        "product-hull-cobalt-guard-idle",
+        "product-hull-jade-runtime",
+        "product-hull-jade-wrapper",
+        "product-hull-jade-setup",
+        "product-hull-jade-setup-runtime",
+        "product-hull-jade-qualification",
+        "product-hull-jade-network-feasibility",
+        "product-hull-jade-network",
+        "product-hull-jade-network-policy",
+        "product-hull-jade-mux",
+        "product-hull-jade-guard",
+        "product-hull-jade-guard-idle",
+        "product-hull-opal-runtime",
+        "product-hull-opal-wrapper",
+        "product-hull-opal-setup",
+        "product-hull-opal-setup-runtime",
+        "product-hull-opal-qualification",
+        "product-hull-opal-network-feasibility",
+        "product-hull-opal-network",
+        "product-hull-opal-network-policy",
+        "product-hull-opal-mux",
+        "product-hull-opal-guard",
+        "product-hull-opal-guard-idle",
+        "product-hull-quartz-runtime",
+        "product-hull-quartz-wrapper",
+        "product-hull-quartz-setup",
+        "product-hull-quartz-setup-runtime",
+        "product-hull-quartz-qualification",
+        "product-hull-quartz-network-feasibility",
+        "product-hull-quartz-network",
+        "product-hull-quartz-network-policy",
+        "product-hull-quartz-mux",
+        "product-hull-quartz-guard",
+        "product-hull-quartz-guard-idle",
+        "product-hull-slate-runtime",
+        "product-hull-slate-wrapper",
+        "product-hull-slate-setup",
+        "product-hull-slate-setup-runtime",
+        "product-hull-slate-qualification",
+        "product-hull-slate-network-feasibility",
+        "product-hull-slate-network",
+        "product-hull-slate-network-policy",
+        "product-hull-slate-mux",
+        "product-hull-slate-guard",
+        "product-hull-slate-guard-idle"
+      ]
+    },
+    {
+      "name": "product-test-helpers",
+      "paths": [
+        "tests/fake_podman.py",
+        "tests/sandbox_profile.py",
+        "tests/test_launcher.py",
+        "tests/test_setup.py",
+        "tests/common_runtime_cases.py",
+        "tests/engine_runtime_cases.py",
+        "tests/guard_terminal_probe.py",
+        "tests/guard_bind_fixture.py",
+        "tests/guard_mux_fixture.py",
+        "tests/guard_runtime_fixture.py",
+        "tests/network_fixture.py",
+        "tests/tls_binding_fixture.py",
+        "tests/proxy_budget_fixture.py",
+        "tests/mux_failure_fixture.py",
+        "tests/mux_fault_boundary.py"
+      ],
+      "checks": [
+        "assemble",
+        "render",
+        "product-hull-amber",
+        "product-hull-cobalt",
+        "product-hull-jade",
+        "product-hull-opal",
+        "product-hull-quartz",
+        "product-hull-slate"
+      ],
+      "manual": [
+        "product-hull-amber-runtime",
+        "product-hull-amber-wrapper",
+        "product-hull-amber-setup",
+        "product-hull-amber-setup-runtime",
+        "product-hull-amber-qualification",
+        "product-hull-amber-network-feasibility",
+        "product-hull-amber-network",
+        "product-hull-amber-network-policy",
+        "product-hull-amber-mux",
+        "product-hull-amber-guard",
+        "product-hull-amber-guard-idle",
+        "product-hull-cobalt-runtime",
+        "product-hull-cobalt-wrapper",
+        "product-hull-cobalt-setup",
+        "product-hull-cobalt-setup-runtime",
+        "product-hull-cobalt-qualification",
+        "product-hull-cobalt-network-feasibility",
+        "product-hull-cobalt-network",
+        "product-hull-cobalt-network-policy",
+        "product-hull-cobalt-mux",
+        "product-hull-cobalt-guard",
+        "product-hull-cobalt-guard-idle",
+        "product-hull-jade-runtime",
+        "product-hull-jade-wrapper",
+        "product-hull-jade-setup",
+        "product-hull-jade-setup-runtime",
+        "product-hull-jade-qualification",
+        "product-hull-jade-network-feasibility",
+        "product-hull-jade-network",
+        "product-hull-jade-network-policy",
+        "product-hull-jade-mux",
+        "product-hull-jade-guard",
+        "product-hull-jade-guard-idle",
+        "product-hull-opal-runtime",
+        "product-hull-opal-wrapper",
+        "product-hull-opal-setup",
+        "product-hull-opal-setup-runtime",
+        "product-hull-opal-qualification",
+        "product-hull-opal-network-feasibility",
+        "product-hull-opal-network",
+        "product-hull-opal-network-policy",
+        "product-hull-opal-mux",
+        "product-hull-opal-guard",
+        "product-hull-opal-guard-idle",
+        "product-hull-quartz-runtime",
+        "product-hull-quartz-wrapper",
+        "product-hull-quartz-setup",
+        "product-hull-quartz-setup-runtime",
+        "product-hull-quartz-qualification",
+        "product-hull-quartz-network-feasibility",
+        "product-hull-quartz-network",
+        "product-hull-quartz-network-policy",
+        "product-hull-quartz-mux",
+        "product-hull-quartz-guard",
+        "product-hull-quartz-guard-idle",
+        "product-hull-slate-runtime",
+        "product-hull-slate-wrapper",
+        "product-hull-slate-setup",
+        "product-hull-slate-setup-runtime",
+        "product-hull-slate-qualification",
+        "product-hull-slate-network-feasibility",
+        "product-hull-slate-network",
+        "product-hull-slate-network-policy",
+        "product-hull-slate-mux",
+        "product-hull-slate-guard",
+        "product-hull-slate-guard-idle"
+      ]
+    },
+    {
+      "name": "rovo-dev-spike",
+      "paths": [
+        "tools/spike-rovo-dev.sh",
+        "tools/spike_rovo_dev.py",
+        "docs/rovo-dev-spike.md",
+        "tests/test_spike_rovo_dev.py"
+      ],
+      "unit": [
+        "test_spike_rovo_dev"
+      ]
+    },
+    {
+      "name": "openspec",
+      "paths": [
+        "openspec/"
+      ],
+      "checks": [
+        "legacy"
+      ]
+    }
   ]
 }

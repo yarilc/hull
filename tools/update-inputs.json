@@ -157,7 +157,7 @@
    },
    {
     "name": "version-file",
-    "glob": ".version",
+    "glob": "*.version",
     "regex": "^(?P<pin>\\S+)$"
    },
    {
@@ -224,11 +224,25 @@
    },
    "locations": [
     {
+     "repo": "hull-core",
+     "path": "products/hull-amber/Containerfile.agent",
+     "form": "version",
+     "pattern": "^ARG CLAUDE_CODE_VERSION=(?P<pin>\\S+)$",
+     "owner": true
+    },
+    {
+     "repo": "hull-core",
+     "path": "products/hull-amber/agent/policies/default.json",
+     "form": "version",
+     "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
+     "owner": false
+    },
+    {
      "repo": "hull-amber",
      "path": "Containerfile",
      "form": "version",
      "pattern": "^ARG CLAUDE_CODE_VERSION=(?P<pin>\\S+)$",
-     "owner": true
+     "owner": false
     },
     {
      "repo": "hull-amber",
@@ -264,11 +278,25 @@
    },
    "locations": [
     {
+     "repo": "hull-core",
+     "path": "products/hull-jade/Containerfile.agent",
+     "form": "version",
+     "pattern": "^ARG CODEX_VERSION=(?P<pin>\\S+)$",
+     "owner": true
+    },
+    {
+     "repo": "hull-core",
+     "path": "products/hull-jade/agent/policies/default.json",
+     "form": "version",
+     "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
+     "owner": false
+    },
+    {
      "repo": "hull-jade",
      "path": "Containerfile",
      "form": "version",
      "pattern": "^ARG CODEX_VERSION=(?P<pin>\\S+)$",
-     "owner": true
+     "owner": false
     },
     {
      "repo": "hull-jade",
@@ -304,11 +332,32 @@
    },
    "locations": [
     {
+     "repo": "hull-core",
+     "path": "products/hull-cobalt/Containerfile.agent",
+     "form": "version",
+     "pattern": "^ARG AGY_VERSION=(?P<pin>\\S+)$",
+     "owner": true
+    },
+    {
+     "repo": "hull-core",
+     "path": "products/hull-cobalt/Containerfile.agent",
+     "form": "version",
+     "pattern": "^ARG AGY_URL_AMD64=https://storage\\.googleapis\\.com/antigravity-public/antigravity-cli/(?P<pin>[0-9.]+)-\\d+/\\S+$",
+     "owner": false
+    },
+    {
+     "repo": "hull-core",
+     "path": "products/hull-cobalt/agent/policies/default.json",
+     "form": "version",
+     "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
+     "owner": false
+    },
+    {
      "repo": "hull-cobalt",
      "path": "Containerfile",
      "form": "version",
      "pattern": "^ARG AGY_VERSION=(?P<pin>\\S+)$",
-     "owner": true
+     "owner": false
     },
     {
      "repo": "hull-cobalt",
@@ -349,11 +398,32 @@
    "final_suffix": "-stable",
    "locations": [
     {
+     "repo": "hull-core",
+     "path": "products/hull-opal/Containerfile.agent",
+     "form": "version",
+     "pattern": "^ARG ACLI_VERSION=(?P<pin>\\S+)$",
+     "owner": true
+    },
+    {
+     "repo": "hull-core",
+     "path": "products/hull-opal/agent/policies/default.json",
+     "form": "version",
+     "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
+     "owner": false
+    },
+    {
+     "repo": "hull-core",
+     "path": "products/hull-opal/agent/policies/default.json",
+     "form": "version",
+     "pattern": "\"sources\": \\[\"https://acli\\.atlassian\\.com/linux/(?P<pin>[^/\"]+)/\"",
+     "owner": false
+    },
+    {
      "repo": "hull-opal",
      "path": "Containerfile",
      "form": "version",
      "pattern": "^ARG ACLI_VERSION=(?P<pin>\\S+)$",
-     "owner": true
+     "owner": false
     },
     {
      "repo": "hull-opal",
@@ -401,11 +471,25 @@
    },
    "locations": [
     {
+     "repo": "hull-core",
+     "path": "products/hull-quartz/.version",
+     "form": "version",
+     "pattern": "^(?P<pin>\\d+\\.\\d+\\.\\d+)$",
+     "owner": true
+    },
+    {
+     "repo": "hull-core",
+     "path": "products/hull-quartz/agent/policies/default.json",
+     "form": "version",
+     "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
+     "owner": false
+    },
+    {
      "repo": "hull-quartz",
      "path": ".version",
      "form": "version",
      "pattern": "^(?P<pin>\\d+\\.\\d+\\.\\d+)$",
-     "owner": true
+     "owner": false
     },
     {
      "repo": "hull-quartz",
@@ -438,11 +522,39 @@
    },
    "locations": [
     {
+     "repo": "hull-core",
+     "path": "products/hull-slate/Containerfile.agent",
+     "form": "version",
+     "pattern": "^ARG OPENCODE_VERSION=(?P<pin>\\S+)$",
+     "owner": true
+    },
+    {
+     "repo": "hull-core",
+     "path": "products/hull-slate/Containerfile.agent",
+     "form": "version",
+     "pattern": "^ARG OPENCODE_URL_AMD64=https://github\\.com/anomalyco/opencode/releases/download/v(?P<pin>[^/]+)/\\S+$",
+     "owner": false
+    },
+    {
+     "repo": "hull-core",
+     "path": "products/hull-slate/Containerfile.agent",
+     "form": "version",
+     "pattern": "^ARG OPENCODE_URL_ARM64=https://github\\.com/anomalyco/opencode/releases/download/v(?P<pin>[^/]+)/\\S+$",
+     "owner": false
+    },
+    {
+     "repo": "hull-core",
+     "path": "products/hull-slate/agent/policies/default.json",
+     "form": "version",
+     "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
+     "owner": false
+    },
+    {
      "repo": "hull-slate",
      "path": "Containerfile",
      "form": "version",
      "pattern": "^ARG OPENCODE_VERSION=(?P<pin>\\S+)$",
-     "owner": true
+     "owner": false
     },
     {
      "repo": "hull-slate",

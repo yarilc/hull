@@ -262,7 +262,7 @@ six wrappers only, and change none of them. Put session scratch under
 
 ## 6. Pin inventory and test map
 
-- [ ] 6.1 Add the `hull-core` product locations to `tools/update-inputs.json`
+- [x] 6.1 Add the `hull-core` product locations to `tools/update-inputs.json`
   as owners, turn the wrapper locations into copies, and change the
   `version-file` glob to `*.version` (design D12). Update the inventory
   expectations of `tests/test_update_check.py`. Verify that:
@@ -270,7 +270,7 @@ six wrappers only, and change none of them. Put session scratch under
     gap and no differing copy;
   - the same holds on a scratch clone of `hull-core` alone;
   - `python3 -B tools/parallel_tests.py test_update_check` passes.
-- [ ] 6.2 Map every new file in `tools/test-areas.json` (design D13):
+- [x] 6.2 Map every new file in `tools/test-areas.json` (design D13):
   - the six `agent-<name>` areas and the `product-<name>` checks;
   - the generic test-tree area;
   - the spike area;
