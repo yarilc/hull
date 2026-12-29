@@ -323,7 +323,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
 
 ## 9. Shared memory
 
-- [ ] 9.1 Update `openspec/workspace-history/memory/` (design D20):
+- [x] 9.1 Update `openspec/workspace-history/memory/` (design D20):
   - compact `status.md` to 50 to 80 lines;
   - update `open-items.md`, `working-practices.md` and the dates of
     `README.md`.
