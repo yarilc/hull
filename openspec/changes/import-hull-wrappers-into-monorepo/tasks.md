@@ -285,7 +285,7 @@ six wrappers only, and change none of them. Put session scratch under
 
 ## 7. CI and lint
 
-- [ ] 7.1 Extend `.github/workflows/ci.yml` as design D11 describes, naming no
+- [x] 7.1 Extend `.github/workflows/ci.yml` as design D11 describes, naming no
   product:
   - ShellCheck on the generated launcher parts;
   - `tools/product-tests.py --product all`;
@@ -296,7 +296,7 @@ six wrappers only, and change none of them. Put session scratch under
   - a scratch script that runs the new step bodies in `hull-core` passes and
     reports 14 archives and a `SHA256SUMS` of 14 sorted lines;
   - the same script in a scratch tree with a wrapper's layout skips them.
-- [ ] 7.2 Make `tools/shellcheck.sh` also check the generated parts of every
+- [x] 7.2 Make `tools/shellcheck.sh` also check the generated parts of every
   product when the checkout has `tools/assemble.py` (design D11). Verify that
   `bash tools/shellcheck.sh .` passes in `hull-core`. Check also that, in a
   scratch clone, a hook with a ShellCheck warning makes it fail and name the
