@@ -2,13 +2,7 @@
  "schema": 1,
  "repositories": {
   "products": [
-   "hull-core",
-   "hull-amber",
-   "hull-cobalt",
-   "hull-jade",
-   "hull-opal",
-   "hull-quartz",
-   "hull-slate"
+   "hull-core"
   ],
   "kits": [
    "go-toolchain",
@@ -195,6 +189,10 @@
     "glob": "recipes/rocky9-systemd.*.json",
     "pattern": "recipe-version",
     "reason": "The recipe version of rocky9-systemd is the kit's own version, not an upstream pin."
+   },
+   {
+    "glob": "docs/validation/*",
+    "reason": "The validation records are historical and quote old digests of their time."
    }
   ]
  },
@@ -236,20 +234,6 @@
      "form": "version",
      "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
      "owner": false
-    },
-    {
-     "repo": "hull-amber",
-     "path": "Containerfile",
-     "form": "version",
-     "pattern": "^ARG CLAUDE_CODE_VERSION=(?P<pin>\\S+)$",
-     "owner": false
-    },
-    {
-     "repo": "hull-amber",
-     "path": "agent/policies/default.json",
-     "form": "version",
-     "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
-     "owner": false
     }
    ]
   },
@@ -287,20 +271,6 @@
     {
      "repo": "hull-core",
      "path": "products/hull-jade/agent/policies/default.json",
-     "form": "version",
-     "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": "Containerfile",
-     "form": "version",
-     "pattern": "^ARG CODEX_VERSION=(?P<pin>\\S+)$",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": "agent/policies/default.json",
      "form": "version",
      "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
      "owner": false
@@ -351,27 +321,6 @@
      "form": "version",
      "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
      "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": "Containerfile",
-     "form": "version",
-     "pattern": "^ARG AGY_VERSION=(?P<pin>\\S+)$",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": "Containerfile",
-     "form": "version",
-     "pattern": "^ARG AGY_URL_AMD64=https://storage\\.googleapis\\.com/antigravity-public/antigravity-cli/(?P<pin>[0-9.]+)-\\d+/\\S+$",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": "agent/policies/default.json",
-     "form": "version",
-     "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
-     "owner": false
     }
    ]
   },
@@ -417,27 +366,6 @@
      "form": "version",
      "pattern": "\"sources\": \\[\"https://acli\\.atlassian\\.com/linux/(?P<pin>[^/\"]+)/\"",
      "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": "Containerfile",
-     "form": "version",
-     "pattern": "^ARG ACLI_VERSION=(?P<pin>\\S+)$",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": "agent/policies/default.json",
-     "form": "version",
-     "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": "agent/policies/default.json",
-     "form": "version",
-     "pattern": "\"sources\": \\[\"https://acli\\.atlassian\\.com/linux/(?P<pin>[^/\"]+)/\"",
-     "owner": false
     }
    ]
   },
@@ -480,20 +408,6 @@
     {
      "repo": "hull-core",
      "path": "products/hull-quartz/agent/policies/default.json",
-     "form": "version",
-     "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": ".version",
-     "form": "version",
-     "pattern": "^(?P<pin>\\d+\\.\\d+\\.\\d+)$",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": "agent/policies/default.json",
      "form": "version",
      "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
      "owner": false
@@ -548,34 +462,6 @@
      "form": "version",
      "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
      "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": "Containerfile",
-     "form": "version",
-     "pattern": "^ARG OPENCODE_VERSION=(?P<pin>\\S+)$",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": "Containerfile",
-     "form": "version",
-     "pattern": "^ARG OPENCODE_URL_AMD64=https://github\\.com/anomalyco/opencode/releases/download/v(?P<pin>[^/]+)/\\S+$",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": "Containerfile",
-     "form": "version",
-     "pattern": "^ARG OPENCODE_URL_ARM64=https://github\\.com/anomalyco/opencode/releases/download/v(?P<pin>[^/]+)/\\S+$",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": "agent/policies/default.json",
-     "form": "version",
-     "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
-     "owner": false
     }
    ]
   },
@@ -609,55 +495,6 @@
      "form": "index",
      "pattern": "^FROM docker\\.io/library/node:24-bookworm-slim@(?P<pin>sha256:[0-9a-f]{64})$",
      "owner": true
-    },
-    {
-     "repo": "hull-core",
-     "path": "Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/node:24-bookworm-slim@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-amber",
-     "path": "Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/node:24-bookworm-slim@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": "Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/node:24-bookworm-slim@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": "Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/node:24-bookworm-slim@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": "Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/node:24-bookworm-slim@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": "Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/node:24-bookworm-slim@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": "Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/node:24-bookworm-slim@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
     }
    ]
   },
@@ -691,48 +528,6 @@
      "form": "index",
      "pattern": "^FROM docker\\.io/library/python@(?P<pin>sha256:[0-9a-f]{64})$",
      "owner": true
-    },
-    {
-     "repo": "hull-amber",
-     "path": "network/Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/python@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": "network/Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/python@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": "network/Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/python@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": "network/Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/python@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": "network/Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/python@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": "network/Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/python@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
     }
    ]
   },
@@ -767,91 +562,7 @@
      "owner": true
     },
     {
-     "repo": "hull-amber",
-     "path": "network/guard-build.Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": "network/guard-build.Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": "network/guard-build.Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": "network/guard-build.Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": "network/guard-build.Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": "network/guard-build.Containerfile",
-     "form": "index",
-     "pattern": "^FROM docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
      "repo": "hull-core",
-     "path": "tests/test_setup.py",
-     "form": "index",
-     "pattern": "'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})'\\)$",
-     "owner": false
-    },
-    {
-     "repo": "hull-amber",
-     "path": "tests/test_setup.py",
-     "form": "index",
-     "pattern": "'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})'\\)$",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": "tests/test_setup.py",
-     "form": "index",
-     "pattern": "'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})'\\)$",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": "tests/test_setup.py",
-     "form": "index",
-     "pattern": "'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})'\\)$",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": "tests/test_setup.py",
-     "form": "index",
-     "pattern": "'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})'\\)$",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": "tests/test_setup.py",
-     "form": "index",
-     "pattern": "'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})'\\)$",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
      "path": "tests/test_setup.py",
      "form": "index",
      "pattern": "'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})'\\)$",
@@ -873,132 +584,6 @@
     },
     {
      "repo": "hull-core",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "arm64",
-     "pattern": "^\\s+'arm64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-amber",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "amd64",
-     "pattern": "^\\s+'x86_64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-amber",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "arm64",
-     "pattern": "^\\s+'aarch64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-amber",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "arm64",
-     "pattern": "^\\s+'arm64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "amd64",
-     "pattern": "^\\s+'x86_64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "arm64",
-     "pattern": "^\\s+'aarch64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "arm64",
-     "pattern": "^\\s+'arm64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "amd64",
-     "pattern": "^\\s+'x86_64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "arm64",
-     "pattern": "^\\s+'aarch64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "arm64",
-     "pattern": "^\\s+'arm64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "amd64",
-     "pattern": "^\\s+'x86_64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "arm64",
-     "pattern": "^\\s+'aarch64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "arm64",
-     "pattern": "^\\s+'arm64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "amd64",
-     "pattern": "^\\s+'x86_64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "arm64",
-     "pattern": "^\\s+'aarch64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "arm64",
-     "pattern": "^\\s+'arm64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "amd64",
-     "pattern": "^\\s+'x86_64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": "tests/engine_runtime_cases.py",
-     "form": "arm64",
-     "pattern": "^\\s+'aarch64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
      "path": "tests/engine_runtime_cases.py",
      "form": "arm64",
      "pattern": "^\\s+'arm64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
@@ -1065,95 +650,11 @@
      "owner": true
     },
     {
-     "repo": "hull-amber",
-     "path": "launcher/engine/Containerfile",
-     "form": "version",
-     "pattern": "^FROM quay\\.io/podman/stable:v(?P<pin>\\d+\\.\\d+\\.\\d+)-immutable@",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": "launcher/engine/Containerfile",
-     "form": "version",
-     "pattern": "^FROM quay\\.io/podman/stable:v(?P<pin>\\d+\\.\\d+\\.\\d+)-immutable@",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": "launcher/engine/Containerfile",
-     "form": "version",
-     "pattern": "^FROM quay\\.io/podman/stable:v(?P<pin>\\d+\\.\\d+\\.\\d+)-immutable@",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": "launcher/engine/Containerfile",
-     "form": "version",
-     "pattern": "^FROM quay\\.io/podman/stable:v(?P<pin>\\d+\\.\\d+\\.\\d+)-immutable@",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": "launcher/engine/Containerfile",
-     "form": "version",
-     "pattern": "^FROM quay\\.io/podman/stable:v(?P<pin>\\d+\\.\\d+\\.\\d+)-immutable@",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": "launcher/engine/Containerfile",
-     "form": "version",
-     "pattern": "^FROM quay\\.io/podman/stable:v(?P<pin>\\d+\\.\\d+\\.\\d+)-immutable@",
-     "owner": false
-    },
-    {
      "repo": "hull-core",
      "path": "launcher/engine/Containerfile",
      "form": "index",
      "pattern": "^FROM quay\\.io/podman/stable:v\\S+-immutable@(?P<pin>sha256:[0-9a-f]{64})$",
      "owner": true
-    },
-    {
-     "repo": "hull-amber",
-     "path": "launcher/engine/Containerfile",
-     "form": "index",
-     "pattern": "^FROM quay\\.io/podman/stable:v\\S+-immutable@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": "launcher/engine/Containerfile",
-     "form": "index",
-     "pattern": "^FROM quay\\.io/podman/stable:v\\S+-immutable@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": "launcher/engine/Containerfile",
-     "form": "index",
-     "pattern": "^FROM quay\\.io/podman/stable:v\\S+-immutable@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": "launcher/engine/Containerfile",
-     "form": "index",
-     "pattern": "^FROM quay\\.io/podman/stable:v\\S+-immutable@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": "launcher/engine/Containerfile",
-     "form": "index",
-     "pattern": "^FROM quay\\.io/podman/stable:v\\S+-immutable@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": "launcher/engine/Containerfile",
-     "form": "index",
-     "pattern": "^FROM quay\\.io/podman/stable:v\\S+-immutable@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
     }
    ]
   },
@@ -1297,48 +798,6 @@
      "form": "version",
      "pattern": "^\\s+pssa_version=(?P<pin>\\S+)$",
      "owner": false
-    },
-    {
-     "repo": "hull-amber",
-     "path": ".github/workflows/ci.yml",
-     "form": "version",
-     "pattern": "^\\s+pssa_version=(?P<pin>\\S+)$",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": ".github/workflows/ci.yml",
-     "form": "version",
-     "pattern": "^\\s+pssa_version=(?P<pin>\\S+)$",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": ".github/workflows/ci.yml",
-     "form": "version",
-     "pattern": "^\\s+pssa_version=(?P<pin>\\S+)$",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": ".github/workflows/ci.yml",
-     "form": "version",
-     "pattern": "^\\s+pssa_version=(?P<pin>\\S+)$",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": ".github/workflows/ci.yml",
-     "form": "version",
-     "pattern": "^\\s+pssa_version=(?P<pin>\\S+)$",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": ".github/workflows/ci.yml",
-     "form": "version",
-     "pattern": "^\\s+pssa_version=(?P<pin>\\S+)$",
-     "owner": false
     }
    ]
   },
@@ -1372,48 +831,6 @@
      "owner": true
     },
     {
-     "repo": "hull-amber",
-     "path": "tests/systemd-sample.x86_64.Containerfile",
-     "form": "amd64",
-     "pattern": "^FROM docker\\.io/rockylinux/rockylinux:9-ubi-init@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": "tests/systemd-sample.x86_64.Containerfile",
-     "form": "amd64",
-     "pattern": "^FROM docker\\.io/rockylinux/rockylinux:9-ubi-init@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": "tests/systemd-sample.x86_64.Containerfile",
-     "form": "amd64",
-     "pattern": "^FROM docker\\.io/rockylinux/rockylinux:9-ubi-init@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": "tests/systemd-sample.x86_64.Containerfile",
-     "form": "amd64",
-     "pattern": "^FROM docker\\.io/rockylinux/rockylinux:9-ubi-init@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": "tests/systemd-sample.x86_64.Containerfile",
-     "form": "amd64",
-     "pattern": "^FROM docker\\.io/rockylinux/rockylinux:9-ubi-init@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": "tests/systemd-sample.x86_64.Containerfile",
-     "form": "amd64",
-     "pattern": "^FROM docker\\.io/rockylinux/rockylinux:9-ubi-init@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
      "repo": "hull-core",
      "path": "tests/mirror_rpm_runtime.py",
      "form": "amd64",
@@ -1433,48 +850,6 @@
      "form": "arm64",
      "pattern": "^FROM docker\\.io/rockylinux/rockylinux:9-ubi-init@(?P<pin>sha256:[0-9a-f]{64})$",
      "owner": true
-    },
-    {
-     "repo": "hull-amber",
-     "path": "tests/systemd-sample.aarch64.Containerfile",
-     "form": "arm64",
-     "pattern": "^FROM docker\\.io/rockylinux/rockylinux:9-ubi-init@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": "tests/systemd-sample.aarch64.Containerfile",
-     "form": "arm64",
-     "pattern": "^FROM docker\\.io/rockylinux/rockylinux:9-ubi-init@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": "tests/systemd-sample.aarch64.Containerfile",
-     "form": "arm64",
-     "pattern": "^FROM docker\\.io/rockylinux/rockylinux:9-ubi-init@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": "tests/systemd-sample.aarch64.Containerfile",
-     "form": "arm64",
-     "pattern": "^FROM docker\\.io/rockylinux/rockylinux:9-ubi-init@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": "tests/systemd-sample.aarch64.Containerfile",
-     "form": "arm64",
-     "pattern": "^FROM docker\\.io/rockylinux/rockylinux:9-ubi-init@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": "tests/systemd-sample.aarch64.Containerfile",
-     "form": "arm64",
-     "pattern": "^FROM docker\\.io/rockylinux/rockylinux:9-ubi-init@(?P<pin>sha256:[0-9a-f]{64})$",
-     "owner": false
     },
     {
      "repo": "hull-core",
@@ -1618,90 +993,6 @@
      "form": "commit",
      "pattern": "uses: actions/checkout@(?P<pin>[0-9a-f]{40}) # v",
      "owner": false
-    },
-    {
-     "repo": "hull-amber",
-     "path": ".github/workflows/ci.yml",
-     "form": "commit",
-     "pattern": "uses: actions/checkout@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-amber",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/checkout@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": ".github/workflows/ci.yml",
-     "form": "commit",
-     "pattern": "uses: actions/checkout@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/checkout@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": ".github/workflows/ci.yml",
-     "form": "commit",
-     "pattern": "uses: actions/checkout@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/checkout@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": ".github/workflows/ci.yml",
-     "form": "commit",
-     "pattern": "uses: actions/checkout@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/checkout@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": ".github/workflows/ci.yml",
-     "form": "commit",
-     "pattern": "uses: actions/checkout@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/checkout@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": ".github/workflows/ci.yml",
-     "form": "commit",
-     "pattern": "uses: actions/checkout@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/checkout@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
     }
    ]
   },
@@ -1750,90 +1041,6 @@
      "form": "commit",
      "pattern": "uses: actions/setup-python@(?P<pin>[0-9a-f]{40}) # v",
      "owner": false
-    },
-    {
-     "repo": "hull-amber",
-     "path": ".github/workflows/ci.yml",
-     "form": "commit",
-     "pattern": "uses: actions/setup-python@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-amber",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/setup-python@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": ".github/workflows/ci.yml",
-     "form": "commit",
-     "pattern": "uses: actions/setup-python@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/setup-python@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": ".github/workflows/ci.yml",
-     "form": "commit",
-     "pattern": "uses: actions/setup-python@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/setup-python@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": ".github/workflows/ci.yml",
-     "form": "commit",
-     "pattern": "uses: actions/setup-python@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/setup-python@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": ".github/workflows/ci.yml",
-     "form": "commit",
-     "pattern": "uses: actions/setup-python@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/setup-python@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": ".github/workflows/ci.yml",
-     "form": "commit",
-     "pattern": "uses: actions/setup-python@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/setup-python@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
     }
    ]
   },
@@ -1875,48 +1082,6 @@
      "form": "version",
      "pattern": "uses: actions/attest-build-provenance@[0-9a-f]{40} # v(?P<pin>\\S+)",
      "owner": true
-    },
-    {
-     "repo": "hull-amber",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/attest-build-provenance@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-cobalt",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/attest-build-provenance@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-jade",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/attest-build-provenance@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-opal",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/attest-build-provenance@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-quartz",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/attest-build-provenance@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
-    },
-    {
-     "repo": "hull-slate",
-     "path": ".github/workflows/release.yml",
-     "form": "commit",
-     "pattern": "uses: actions/attest-build-provenance@(?P<pin>[0-9a-f]{40}) # v",
-     "owner": false
     }
    ]
   },

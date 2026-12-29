@@ -31,8 +31,7 @@
 # It never commits, switches branches, fetches, pushes, removes images or
 # containers, or changes the checkout; besides its logs, archive and private
 # temporary directory it only changes the tags of the three images it builds.
-# The common runner code is in tools/run-common.sh, shared with
-# tools/adoption-run.sh.
+# The common runner code is in tools/run-common.sh.
 #
 # Test-only variables: HULL_RELEASE_CHECKOUT (the checkout, instead of this
 # file's), HULL_RELEASE_HOST_PYTHON (the Python of the host unit tests) and

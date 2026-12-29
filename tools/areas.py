@@ -4,8 +4,8 @@
 modules, runner modes and `-k` selections, images to prepare, lint, checks and
 manual steps that exercise them (the test-selection capability). Python imports
 between repository files need no entry: `import_graph()` resolves them from the
-source. `tools/select-tests.py` prints a selection, `tools/propagate.py` derives
-a wrapper's checklist from it, and `tests/test_areas.py` keeps the map complete.
+source. `tools/select-tests.py` prints a selection and `tests/test_areas.py`
+keeps the map complete.
 
 Standard library only, Python 3.9 or later. Load this file by path.
 """
@@ -70,9 +70,6 @@ def validate(value):
 
     for module, name in modes.items():
         mode(name, 'modes.' + module)
-    # The modes a wrapper's checklist keeps: its own image, profile and tests.
-    for name in _strings(value.get('wrapper_modes'), 'wrapper_modes', empty=True):
-        mode(name, 'wrapper_modes')
     # The checks that need every sibling checkout: --checklist marks them for the host runners.
     for name in _strings(value.get('workspace_checks', []), 'workspace_checks'):
         if name not in value['checks']:
@@ -314,7 +311,7 @@ def select(amap, root, files, changed, tier='default', shared_code=()):
         if selection['mode'] not in result['modes'] and selection not in selections:
             selections.append(selection)
     return {'unit': sorted(result['unit']), 'whole_discovery': tier in ('tag', 'full') or everything,
-            'modes': modes, 'selections': selections,
+            'all_products': tier == 'full', 'modes': modes, 'selections': selections,
             'prepare': list(dict.fromkeys(result['prepare'])), 'lint': list(dict.fromkeys(result['lint'])),
             'checks': list(dict.fromkeys(result['checks'])), 'manual': list(dict.fromkeys(result['manual'])),
             'py39': sorted(set(result['py39'])), 'openspec': list(dict.fromkeys(result['openspec'])),

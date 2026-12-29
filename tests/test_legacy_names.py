@@ -70,20 +70,20 @@ class LegacyNames(unittest.TestCase):
         self.write('openspec/changes/archive/2026-01-01-old/proposal.md', tag + '\n')
         self.write('openspec/changes/active-change/design.md', tag + '\n')
         self.write('openspec/workspace-history/changes/2026-01-01-workspace-old/proposal.md', tag + '\n')
-        self.write('docs/validation.md', tag + '\n')
+        self.write('docs/validation/archive/hull-core.md', tag + '\n')
         self.write('CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n\n- hull names\n\n## [0.1.0] - 2026-06-30\n\n- '
                    + tag + '\n')
-        self.write('docs/network-contract.md', '| Wrapper | Contract adoption | Real enforcement |\n| --- | --- | --- |\n'
-                   f'| Claude | Adopted `{tag}` | `{tag}` modes passed |\n\nAfter the table.\n')
         result = self.run_tool()
         self.assertEqual((result.returncode, result.stdout), (0, ''), result.stderr)
 
-    def test_unreleased_changelog_and_text_after_the_table_are_scanned(self):
+    def test_validation_record_at_the_old_path_and_network_contract_are_scanned(self):
         tag = OLD['tag']
+        self.write('docs/validation.md', tag + '\n')
         self.write('CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n\n- ' + tag + '\n')
         self.write('docs/network-contract.md', '| Wrapper | Contract adoption |\n| --- | --- |\n| Pi | x |\n\n' + tag + '\n')
         result = self.run_tool()
         self.assertEqual(result.returncode, 1)
+        self.assertIn('docs/validation.md:1: ', result.stdout)
         self.assertIn('CHANGELOG.md:5: ', result.stdout)
         self.assertIn('docs/network-contract.md:5: ', result.stdout)
 

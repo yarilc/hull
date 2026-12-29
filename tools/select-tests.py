@@ -18,8 +18,11 @@ name and command lines for tools/release-run.sh, without the digest line. The
 kinds are image, prepare, unit, lint, check, workspace (a check of the map's
 workspace_checks, which needs every sibling checkout), mode and manual (the
 Python 3.9 compile is the manual entry py39). A mode is named without its
-leading --, or runtime for the default mode; a -k selection keeps its map name;
-an OpenSpec validation is named openspec-change-<name> or openspec-spec-<name>.
+leading --, or runtime for the default mode, and an agent product's mode adds
+its name as a prefix; a -k selection keeps its map name; an OpenSpec validation
+is named openspec-change-<name> or openspec-spec-<name>. Modes run in the
+product test tree through tools/product-tests.py. The full tier adds one image
+per agent product and the modes of every product.
 """
 import argparse
 import ast
@@ -30,7 +33,6 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNNER = 'tests/run-runtime.sh'
 QUALIFICATION_FILE = 'network/qualification_records.py'
 
 
@@ -80,9 +82,27 @@ def assembler_module(root=ROOT):
     return module
 
 
+def reference_product(root=ROOT):
+    try:
+        return assembler_module(root).REFERENCE_PRODUCT
+    except (OSError, AttributeError, ValueError):
+        return 'hull-core'
+
+
+def product_profiles(root=ROOT):
+    """Product definitions under products/ by name."""
+    result = {}
+    for path in sorted((Path(root) / 'products').glob('*/agent/profile.json')):
+        try:
+            result[path.parents[1].name] = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+    return result
+
+
 def profile_images(root=ROOT):
     try:
-        reference = assembler_module(root).REFERENCE_PRODUCT
+        reference = reference_product(root)
         return json.loads((Path(root) / 'products' / reference / 'agent/profile.json').read_text()).get('images', {})
     except (OSError, ValueError):
         return {}
@@ -96,14 +116,28 @@ def select_paths(changed, tier='default', amap=None, files=None):
     return areas.select(amap, ROOT, files, changed, tier=tier, shared_code=shared_code())
 
 
-def mode_command(mode, selection=''):
-    return ' '.join(part for part in ('bash', RUNNER, mode, selection) if part)
+def mode_name(mode):
+    if mode == '':
+        return 'runtime'
+    return mode[2:] if mode.startswith('--') else mode
 
 
-def entries(selection, amap=None, images=None):
+def mode_command(mode, selection='', product=None):
+    product = product or reference_product()
+    return ' '.join(part for part in ('python3', '-I', 'tools/product-tests.py', '--product', product,
+                                      '--mode', mode_name(mode), selection) if part)
+
+
+def entries(selection, amap=None, images=None, profiles=None):
     """[(group, kind, name, command)] in output order; see --checklist for the kinds and names."""
     amap = amap if amap is not None else areas.load()
     images = images if images is not None else profile_images()
+    reference = reference_product()
+    all_products = selection.get('all_products', False)
+    products = []
+    if all_products:
+        profiles = profiles if profiles is not None else product_profiles()
+        products = [name for name in sorted(profiles) if name != reference]
     lines = []
     modes = list(selection['modes']) + [item['mode'] for item in selection['selections']]
     if modes:
@@ -114,6 +148,11 @@ def entries(selection, amap=None, images=None):
             if images.get(role):
                 lines.append(('Images', 'image', 'runtime' if role == 'agent' else role,
                               f"{images[role]}:{amap['images']['tags'][role]}"))
+        for product in products:
+            product_images = profiles[product].get('images', {})
+            if product_images.get('agent'):
+                lines.append(('Images', 'image', product,
+                              f"{product_images['agent']}:{amap['images']['tags']['agent']}"))
     for name in selection['prepare']:
         lines.append(('Prepare', 'prepare', name, amap['prepare'][name].format(**images)))
     unit = 'python3 -B tools/parallel_tests.py'
@@ -135,11 +174,16 @@ def entries(selection, amap=None, images=None):
                       f'openspec validate {name} --strict' + (' --type spec' if kind == 'spec' else '')))
     for mode in amap['mode_order']:
         if mode in selection['modes']:
-            lines.append(('Runner modes', 'mode', mode[2:] if mode.startswith('--') else mode or 'runtime',
-                          mode_command(mode)))
+            lines.append(('Runner modes', 'mode', mode_name(mode), mode_command(mode, product=reference)))
         for item in selection['selections']:
             if item['mode'] == mode:
-                lines.append(('Runner modes', 'mode', item['name'], mode_command(mode, item['selection'])))
+                lines.append(('Runner modes', 'mode', item['name'],
+                              mode_command(mode, item['selection'], product=reference)))
+    for product in products:
+        for mode in amap['mode_order']:
+            if mode in selection['modes']:
+                lines.append(('Runner modes', 'mode', product + '-' + mode_name(mode),
+                              mode_command(mode, product=product)))
     for name in selection['manual']:
         lines.append(('Manual', 'manual', name, amap['manual'][name]))
     return list(dict.fromkeys(lines))

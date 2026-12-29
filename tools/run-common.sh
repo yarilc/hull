@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Common part of the host runners tools/adoption-run.sh and tools/release-run.sh.
+# Common part of the host runner tools/release-run.sh.
 #
 # Reference-only, like the runners, which source it from their own directory.
 # A runner sets the variables below after sourcing it, then:

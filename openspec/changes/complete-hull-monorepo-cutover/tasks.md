@@ -185,7 +185,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
 
 ## 6. Retirement of the propagation machinery
 
-- [ ] 6.1 Remove these files with `git rm` (design D14):
+- [x] 6.1 Remove these files with `git rm` (design D14):
   - `tools/propagate.py` and `tests/test_propagate.py`;
   - `tools/adoption-run.sh` and `tests/test_adoption_run.py`;
   - `tests/spec_alignment.py` and `tools/spec-classes.json`.
@@ -193,7 +193,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   Verify that `git grep -n -E "propagate\.py|adoption-run|spec_alignment|spec-classes"`
   finds no match outside `openspec/changes/`, `openspec/workspace-history/`
   and `docs/validation/`.
-- [ ] 6.2 Reduce `tools/parity.py` to `block` (design D14):
+- [x] 6.2 Reduce `tools/parity.py` to `block` (design D14):
   - the source is its own checkout;
   - the kits are found beside it or under `--workspace`;
   - the workspace root's files are checked;
@@ -206,13 +206,13 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   - `check table` exits 2;
   - a test copy of the checkout under a directory named `hull` gives the
     same result.
-- [ ] 6.3 Clean `tests/test_alignment.py` (design D14): remove the sibling
+- [x] 6.3 Clean `tests/test_alignment.py` (design D14): remove the sibling
   copying, the sibling family-table comparison, `ADOPTION_PENDING` and
   `SpecAlignmentCheckout`. Take the scan identifiers from every
   `products/*/agent/profile.json`. Make `tests/test_products.py` cover every
   scenario of "Family reserved-path table matches the product definitions".
   Verify both modules.
-- [ ] 6.4 Clean `tools/legacy-names.py`:
+- [x] 6.4 Clean `tools/legacy-names.py`:
   - remove `docs/validation.md` from `SKIPPED_FILES`;
   - remove `PARITY_HEADER` and its table logic;
   - remove the two `reference-propagation` citations;
@@ -223,7 +223,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   Update `tests/test_legacy_names.py`. Verify that `python3 -I
   tools/legacy-names.py .` passes, both on the branch and on a scratch copy
   in which the change's specs are synced.
-- [ ] 6.5 Update `tools/update-inputs.json` and `tools/update-check.py`
+- [x] 6.5 Update `tools/update-inputs.json` and `tools/update-check.py`
   (design D15):
   - `products` is `["hull-core"]`, resolved to the tool's own checkout;
   - no wrapper location remains;
@@ -232,7 +232,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   Update `tests/test_update_check.py`, including a checkout named `hull`.
   Verify the tests, and that `python3 -I tools/update-check.py inventory`
   in the workspace reports zero inventory gaps and zero differing copies.
-- [ ] 6.6 Update `tools/test-areas.json` and `tools/select-tests.py`
+- [x] 6.6 Update `tools/test-areas.json` and `tools/select-tests.py`
   (design D16):
   - remove the retired areas and root paths;
   - add the areas for `entry/`, the smoke helpers and `release-smoke.json`;

@@ -4,14 +4,13 @@
 Usage:
   python3 -I tools/legacy-names.py [<checkout>]
 
-Reference-only: this tool lives in hull-core and is never copied. It checks
-hull-core itself (the default), a wrapper checkout (the adoption checklist runs
-it) or a toolchain checkout. It scans the files Git tracks, skips history
-(planning changes, the workspace history, the validation record, released
-changelog sections and the parity table, whose adoption cells name each
-wrapper's current pin) and the citations listed in CITATIONS, and prints one
-`path:line: name` line for every old name it finds. It exits 1 when it finds
-one, 0 when it finds none and 2 when the checkout cannot be read.
+Reference-only: this tool lives in the monorepo and is never copied. It checks
+the monorepo (the default), a former wrapper checkout or a toolchain checkout.
+It scans the files Git tracks, skips history (planning changes, the workspace
+history, the validation records and released changelog sections) and the
+citations listed in CITATIONS, and prints one `path:line: name` line for every
+old name it finds. It exits 1 when it finds one, 0 when it finds none and 2 when
+the checkout cannot be read.
 """
 import re
 import subprocess
@@ -38,19 +37,13 @@ OLD_NAMES = re.compile('|'.join((
 # The workspace directory keeps its name, so example paths below it are not product names.
 WORKSPACE_PATH = re.compile(r'[Ww]orkspace[\\/]$')
 SKIPPED_PREFIXES = ('openspec/changes/', 'openspec/workspace-history/', 'docs/validation/')
-SKIPPED_FILES = ('docs/validation.md', 'tools/legacy-names.py', 'tests/test_legacy_names.py')
-PARITY_HEADER = '| Wrapper | Contract adoption |'
+SKIPPED_FILES = ('tools/legacy-names.py', 'tests/test_legacy_names.py')
 # Deliberate citations: (path, old name, text the line must contain). The same
 # name on any other line of the file is still reported.
 CITATIONS = (
     ('openspec/specs/container-launcher/spec.md', '--container-', 'An argument that starts with `--container-`'),
     ('openspec/specs/container-launcher/spec.md', '--container-', 'an operator runs `hull-'),
     ('openspec/specs/container-launcher/spec.md', '--container-', 'receives `--container-setup` as its argument'),
-    ('openspec/specs/reference-propagation/spec.md', '', 'pre-rename label prefixes (`io.opencode`, `io.claude`, '
-                                                         '`io.codex`, `io.antigravity`, `io.pi`)'),
-    ('openspec/specs/reference-propagation/spec.md', '', 'names `SANDBOX_CONTAINER_NETWORK`, `--container-setup`, '
-                                                         '`/opt/sandbox-egress`, `io.opencode`, or '
-                                                         '`OPENCODE_RUNTIME_TESTS`'),
     ('tests/test_launcher.py', '--container-', "OLD_OPTION = '--container-setup'"),
     ('AGENTS.md', 'io.opencode', 'earlier `io.opencode.*` prefix'),
     ('openspec/specs/container-session/spec.md', 'io.opencode', 'earlier `io.opencode.` prefix'),
@@ -62,7 +55,7 @@ CITATIONS = (
     ('openspec/specs/product-naming/spec.md', '--container-', 'give `--container-*` arguments no special meaning'),
     ('openspec/specs/product-naming/spec.md', '--container-', 'runs `hull-amber --container-setup`'),
     ('openspec/specs/product-naming/spec.md', 'sandbox-mirrors', 'and `.sandbox-mirrors.json` is ignored'),
-    ('openspec/specs/product-naming/spec.md', 'sandbox-ref', 'Existing `sandbox-ref-N` tags SHALL remain as history'),
+    ('openspec/specs/product-naming/spec.md', 'sandbox-ref', '`sandbox-ref-N` tags SHALL remain as history'),
     ('openspec/specs/product-naming/spec.md', 'claude-container', 'who used `claude-container` runs'),
     ('openspec/specs/product-naming/spec.md', '', 'adds `SANDBOX_CONTAINER_NETWORK` or `sandbox-ref-` '
                                                    'to a current-state file'),
@@ -83,18 +76,12 @@ def cited(path, name, line):
 
 def current_lines(path, text):
     """(number, line) for the lines that describe the current state."""
-    in_parity = released = False
+    released = False
     for number, line in enumerate(text.split('\n'), 1):
         if path == 'CHANGELOG.md' and line.startswith('## [') and not line.startswith('## [Unreleased]'):
             released = True
         if released:
             continue
-        if line.startswith(PARITY_HEADER):
-            in_parity = True
-            continue
-        if in_parity and line.startswith('|'):
-            continue
-        in_parity = False
         yield number, line
 
 

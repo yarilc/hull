@@ -35,7 +35,6 @@ SYNTHETIC = {
     'version': 1,
     'modes': {'test_alpha': '--alpha', 'test_gamma': ''},
     'mode_order': ['--alpha', '', '--beta'],
-    'wrapper_modes': ['', '--beta'],
     'workspace_checks': ['render'],
     'unselected_modes': {},
     'images': {'always': ['agent'], 'modes': {'--beta': ['toolchain']},
@@ -201,8 +200,6 @@ class Library(unittest.TestCase):
             (lambda m: m['lint_rules'].append(['*.py', 'pylint']), 'unknown lint'),
             (lambda m: m['areas'][1]['selections'][0].pop('pattern'), 'selections need'),
             (lambda m: m['modes'].update(test_x='--missing'), 'unknown mode'),
-            (lambda m: m['wrapper_modes'].append('--gamma'), 'wrapper_modes names the unknown mode'),
-            (lambda m: m.pop('wrapper_modes'), 'wrapper_modes must be a list'),
             (lambda m: m['workspace_checks'].append('nothing'), "workspace_checks names the unknown check 'nothing'"),
             (lambda m: m.update(workspace_checks='render'), 'workspace_checks must be a list'),
             (lambda m: m.update(workspace_checks=[1]), 'workspace_checks must be a list'),
@@ -356,9 +353,43 @@ class Scenarios(unittest.TestCase):
 
     def test_tools_only_change(self):
         selection = self.select(['tools/render_docs.py'])
-        self.assertEqual(selection['unit'], ['test_propagate', 'test_render_docs'])
+        self.assertEqual(selection['unit'], ['test_render_docs'])
         self.assertEqual((selection['modes'], selection['selections']), ([], []))
         self.assertIn('render', selection['checks'])
+
+    def test_entry_change_selects_launcher_tests_and_every_product_check(self):
+        selection = self.select(['entry/hull.sh'])
+        self.assertLessEqual({'test_launcher', 'test_wrapper', 'test_macos_launcher'}, set(selection['unit']))
+        product_checks = {name for name in MAP['checks'] if name.startswith('product-hull-')}
+        self.assertLessEqual(product_checks, set(selection['checks']))
+
+    def test_one_product_change_selects_only_its_product_check(self):
+        selection = self.select(['products/hull-jade/agent/hooks.sh'])
+        checks = set(selection['checks'])
+        self.assertLessEqual({'assemble', 'render', 'product-hull-jade'}, checks)
+        other = {name for name in MAP['checks'] if name.startswith('product-hull-') and name != 'product-hull-jade'}
+        self.assertFalse(checks & other)
+
+    def test_generic_module_selects_every_product_check(self):
+        selection = self.select(['tests/test_setup_wrapper.py'])
+        product_checks = {name for name in MAP['checks'] if name.startswith('product-hull-')}
+        self.assertEqual(len(product_checks), 7)
+        self.assertLessEqual(product_checks, set(selection['checks']))
+
+    def test_smoke_helpers_select_their_tests_and_powershell_lint(self):
+        for path in ('tools/smoke-candidate.sh', 'tools/smoke-candidate.ps1',
+                     'tests/test_smoke_candidate.py', 'tests/windows/smoke_candidate_tests.ps1',
+                     'tests/fixtures/smoke/archives/candidates.json'):
+            with self.subTest(path=path):
+                selection = self.select([path])
+                self.assertIn('test_smoke_candidate', selection['unit'])
+                self.assertIn('powershell', selection['lint'])
+        selection = self.select(['release-smoke.json'])
+        self.assertIn('smoke-report', selection['checks'])
+
+    def test_validation_records_select_nothing(self):
+        selection = self.select(['docs/validation/archive/hull-core.md', 'docs/validation/v1.3.md'])
+        self.assertEqual((selection['unit'], selection['modes'], selection['checks']), ([], [], ['diff']))
 
     def test_spec_or_documentation_change(self):
         for path in ('openspec/specs/product-naming/spec.md', 'docs/setup.md', 'README.md', 'AGENTS.md'):
@@ -368,7 +399,8 @@ class Scenarios(unittest.TestCase):
                 self.assertIn('legacy', selection['checks'])
 
     def test_help_files_select_the_help_tests(self):
-        for path in ('help/main.txt', 'help/netlog.txt', 'agent/help.txt', 'docs/templates/help/acl.txt.tmpl'):
+        for path in ('products/hull-amber/agent/help.txt', 'products/hull-core/agent/help.txt',
+                     'docs/templates/help/acl.txt.tmpl'):
             with self.subTest(path=path):
                 selection = self.select([path])
                 self.assertLessEqual({'test_render_docs', 'test_launcher', 'test_macos_launcher', 'test_alignment'},
@@ -450,10 +482,10 @@ class Checklist(unittest.TestCase):
             ('check', 'diff', 'git diff --check'),
             ('workspace', 'render', 'render --check'),
             ('check', 'openspec-change-add-x', 'openspec validate add-x --strict'),
-            ('mode', 'alpha', 'bash tests/run-runtime.sh --alpha'),
+            ('mode', 'alpha', 'python3 -I tools/product-tests.py --product hull-core --mode alpha'),
             # A -k selection keeps its map name.
-            ('mode', 'gamma-engine', 'bash tests/run-runtime.sh -k EngineTests'),
-            ('mode', 'beta', 'bash tests/run-runtime.sh --beta'),
+            ('mode', 'gamma-engine', 'python3 -I tools/product-tests.py --product hull-core --mode runtime -k EngineTests'),
+            ('mode', 'beta', 'python3 -I tools/product-tests.py --product hull-core --mode beta'),
             ('manual', 'step', 'do it by hand'),
         ])
         # The grouped output still lists the workspace check under Checks.
@@ -464,7 +496,7 @@ class Checklist(unittest.TestCase):
     def test_default_mode_is_named_runtime(self):
         selection = areas.select(self.amap, self.root, sorted(TREE), ['tests/test_gamma.py'])
         modes = [entry[2:] for entry in selector.entries(selection, self.amap, self.IMAGES) if entry[1] == 'mode']
-        self.assertEqual(modes, [('runtime', 'bash tests/run-runtime.sh')])
+        self.assertEqual(modes, [('runtime', 'python3 -I tools/product-tests.py --product hull-core --mode runtime')])
 
     def run_selector(self, *args):
         return subprocess.run([sys.executable, '-I', str(SELECTOR), *args], cwd=ROOT, capture_output=True,
@@ -481,19 +513,39 @@ class Checklist(unittest.TestCase):
         for builds in (True, False):
             names = [name for kind, name, _ in lines if (kind in ('image', 'prepare')) == builds]
             self.assertEqual(len(names), len(set(names)), names)
-        self.assertEqual([name for kind, name, _ in lines if kind in ('image', 'prepare')],
-                         ['runtime', 'toolchain', 'engine'])
+        reference = selector.reference_product()
+        profiles = selector.product_profiles()
+        agent_products = [name for name in sorted(profiles) if name != reference]
+        builds = [name for kind, name, _ in lines if kind in ('image', 'prepare')]
+        self.assertEqual(builds, ['runtime', 'toolchain', *agent_products, 'engine'])
+        images = {name: command for kind, name, command in lines if kind == 'image'}
+        self.assertEqual(images['runtime'], f"{profiles[reference]['images']['agent']}:latest")
+        self.assertEqual(images['toolchain'], f"{profiles[reference]['images']['toolchain']}:development")
+        for product in agent_products:
+            self.assertEqual(images[product], f"{profiles[product]['images']['agent']}:latest")
+        prepare = {name: command for kind, name, command in lines if kind == 'prepare'}
+        self.assertIn('--tag localhost/hull-core-engine:latest', prepare['engine'])
         kinds = {name: kind for kind, name, _ in lines if kind not in ('image', 'prepare')}
         self.assertLessEqual({kind for kind, _, _ in lines},
                              {'image', 'prepare', 'unit', 'lint', 'check', 'workspace', 'mode', 'manual'})
         self.assertEqual([fields for fields in lines if fields[0] == 'unit'],
                          [['unit', 'unit', 'python3 -B tools/parallel_tests.py']])
-        modes = [name for kind, name, _ in lines if kind == 'mode']
-        self.assertEqual(modes, [mode[2:] if mode else 'runtime' for mode in MAP['mode_order']])
-        self.assertEqual((modes[0], modes[-1]), ('setup', 'network'))
-        self.assertIn('runtime', modes)
+        mode_names = [mode[2:] if mode else 'runtime' for mode in MAP['mode_order']]
+        mode_lines = [(name, command) for kind, name, command in lines if kind == 'mode']
+        self.assertEqual([name for name, _ in mode_lines],
+                         mode_names + [f'{product}-{mode}' for product in agent_products for mode in mode_names])
+        modes = dict(mode_lines)
+        for mode in mode_names:
+            self.assertEqual(modes[mode], f'python3 -I tools/product-tests.py --product {reference} --mode {mode}')
+        for product in agent_products:
+            for mode in mode_names:
+                self.assertEqual(modes[f'{product}-{mode}'],
+                                 f'python3 -I tools/product-tests.py --product {product} --mode {mode}')
+        self.assertEqual((mode_names[0], mode_names[-1]), ('setup', 'network'))
+        self.assertIn('runtime', mode_names)
         self.assertEqual(kinds['windows'], 'manual')
         self.assertEqual(kinds['macos'], 'manual')
+        self.assertEqual({name for kind, name, _ in lines if kind == 'manual'}, {'windows', 'macos', 'py39'})
         self.assertEqual(kinds['guidelines'], 'workspace')
         self.assertEqual({name for name in MAP['checks'] if kinds.get(name) == 'check'},
                          set(MAP['checks']) - {'guidelines'})
@@ -547,7 +599,7 @@ class Command(unittest.TestCase):
         self.assertNotIn('--product hull-amber\n', jade.stdout)
         generic = self.run_selector('tests/test_setup_wrapper.py')
         self.assertEqual(generic.returncode, 0, generic.stderr)
-        for name in ('hull-amber', 'hull-cobalt', 'hull-jade', 'hull-opal', 'hull-quartz', 'hull-slate'):
+        for name in ('hull-core', 'hull-amber', 'hull-cobalt', 'hull-jade', 'hull-opal', 'hull-quartz', 'hull-slate'):
             self.assertIn(f'--product {name}\n', generic.stdout)
 
     @unittest.skipUnless((ROOT / '.git').exists(), 'needs this checkout\'s history')
@@ -558,11 +610,11 @@ class Command(unittest.TestCase):
             self.skipTest('needs the hull-ref-19 and hull-ref-20 tags')
         result = self.run_selector('hull-ref-19', 'hull-ref-20')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('  bash tests/run-runtime.sh --qualification\n', result.stdout)
-        self.assertIn('  bash tests/run-runtime.sh --network\n', result.stdout)
+        self.assertIn('  python3 -I tools/product-tests.py --product hull-core --mode qualification\n', result.stdout)
+        self.assertIn('  python3 -I tools/product-tests.py --product hull-core --mode network\n', result.stdout)
         # The range changes network/guard-build.Containerfile and tests/test_network_runtime.py,
         # which test_guard imports.
-        self.assertIn('  bash tests/run-runtime.sh --guard\n', result.stdout)
+        self.assertIn('  python3 -I tools/product-tests.py --product hull-core --mode guard\n', result.stdout)
         self.assertRegex(result.stdout, r'parallel_tests\.py [\w ]*test_network_runtime')
         self.assertRegex(result.stdout, r'\nmap sha256 [0-9a-f]{64}\n$')
         result = self.run_selector('--json', '--tag', 'hull-ref-19', 'hull-ref-20')

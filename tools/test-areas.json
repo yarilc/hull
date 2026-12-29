@@ -25,13 +25,6 @@
     "--guard",
     "--network"
   ],
-  "wrapper_modes": [
-    "--setup-runtime",
-    "--qualification",
-    "--wrapper",
-    "",
-    "--network"
-  ],
   "workspace_checks": [
     "guidelines"
   ],
@@ -79,10 +72,11 @@
     "diff": "git diff --check",
     "render": "python3 -I tools/render_docs.py --check",
     "legacy": "python3 -I tools/legacy-names.py",
-    "guidelines": "python3 -I tools/parity.py check block section",
+    "guidelines": "python3 -I tools/parity.py check block",
     "smoke-report": "python3 -I -B .github/scripts/package_release.py --report-smoke",
     "assemble": "python3 -I tools/assemble.py check",
     "actionlint-kit": "podman run --rm -v \"$PWD/toolchain-kit:$PWD/toolchain-kit:ro\" -w \"$PWD/toolchain-kit\" docker.io/rhysd/actionlint:1.7.7 -no-color .github/workflows/ci.yml .github/workflows/release.yml",
+    "product-hull-core": "python3 -I tools/product-tests.py --product hull-core",
     "product-hull-amber": "python3 -I tools/product-tests.py --product hull-amber",
     "product-hull-cobalt": "python3 -I tools/product-tests.py --product hull-cobalt",
     "product-hull-jade": "python3 -I tools/product-tests.py --product hull-jade",
@@ -92,73 +86,7 @@
   },
   "manual": {
     "windows": "on a Windows host, from hull-core: .\\tools\\windows-validate.ps1 -Checkout <the Windows checkout>, on Windows PowerShell 5.1",
-    "macos": "copy the Darwin dispatch from the reference Bash entry into the wrapper Bash entry, then verify setup and launch on Apple Silicon with rootless libkrun using the docs/macos.md checklist",
-    "product-hull-amber-runtime": "python3 -I tools/product-tests.py --product hull-amber --mode runtime",
-    "product-hull-amber-wrapper": "python3 -I tools/product-tests.py --product hull-amber --mode wrapper",
-    "product-hull-amber-setup": "python3 -I tools/product-tests.py --product hull-amber --mode setup",
-    "product-hull-amber-setup-runtime": "python3 -I tools/product-tests.py --product hull-amber --mode setup-runtime",
-    "product-hull-amber-qualification": "python3 -I tools/product-tests.py --product hull-amber --mode qualification",
-    "product-hull-amber-network-feasibility": "python3 -I tools/product-tests.py --product hull-amber --mode network-feasibility",
-    "product-hull-amber-network": "python3 -I tools/product-tests.py --product hull-amber --mode network",
-    "product-hull-amber-network-policy": "python3 -I tools/product-tests.py --product hull-amber --mode network-policy",
-    "product-hull-amber-mux": "python3 -I tools/product-tests.py --product hull-amber --mode mux",
-    "product-hull-amber-guard": "python3 -I tools/product-tests.py --product hull-amber --mode guard",
-    "product-hull-amber-guard-idle": "python3 -I tools/product-tests.py --product hull-amber --mode guard-idle",
-    "product-hull-cobalt-runtime": "python3 -I tools/product-tests.py --product hull-cobalt --mode runtime",
-    "product-hull-cobalt-wrapper": "python3 -I tools/product-tests.py --product hull-cobalt --mode wrapper",
-    "product-hull-cobalt-setup": "python3 -I tools/product-tests.py --product hull-cobalt --mode setup",
-    "product-hull-cobalt-setup-runtime": "python3 -I tools/product-tests.py --product hull-cobalt --mode setup-runtime",
-    "product-hull-cobalt-qualification": "python3 -I tools/product-tests.py --product hull-cobalt --mode qualification",
-    "product-hull-cobalt-network-feasibility": "python3 -I tools/product-tests.py --product hull-cobalt --mode network-feasibility",
-    "product-hull-cobalt-network": "python3 -I tools/product-tests.py --product hull-cobalt --mode network",
-    "product-hull-cobalt-network-policy": "python3 -I tools/product-tests.py --product hull-cobalt --mode network-policy",
-    "product-hull-cobalt-mux": "python3 -I tools/product-tests.py --product hull-cobalt --mode mux",
-    "product-hull-cobalt-guard": "python3 -I tools/product-tests.py --product hull-cobalt --mode guard",
-    "product-hull-cobalt-guard-idle": "python3 -I tools/product-tests.py --product hull-cobalt --mode guard-idle",
-    "product-hull-jade-runtime": "python3 -I tools/product-tests.py --product hull-jade --mode runtime",
-    "product-hull-jade-wrapper": "python3 -I tools/product-tests.py --product hull-jade --mode wrapper",
-    "product-hull-jade-setup": "python3 -I tools/product-tests.py --product hull-jade --mode setup",
-    "product-hull-jade-setup-runtime": "python3 -I tools/product-tests.py --product hull-jade --mode setup-runtime",
-    "product-hull-jade-qualification": "python3 -I tools/product-tests.py --product hull-jade --mode qualification",
-    "product-hull-jade-network-feasibility": "python3 -I tools/product-tests.py --product hull-jade --mode network-feasibility",
-    "product-hull-jade-network": "python3 -I tools/product-tests.py --product hull-jade --mode network",
-    "product-hull-jade-network-policy": "python3 -I tools/product-tests.py --product hull-jade --mode network-policy",
-    "product-hull-jade-mux": "python3 -I tools/product-tests.py --product hull-jade --mode mux",
-    "product-hull-jade-guard": "python3 -I tools/product-tests.py --product hull-jade --mode guard",
-    "product-hull-jade-guard-idle": "python3 -I tools/product-tests.py --product hull-jade --mode guard-idle",
-    "product-hull-opal-runtime": "python3 -I tools/product-tests.py --product hull-opal --mode runtime",
-    "product-hull-opal-wrapper": "python3 -I tools/product-tests.py --product hull-opal --mode wrapper",
-    "product-hull-opal-setup": "python3 -I tools/product-tests.py --product hull-opal --mode setup",
-    "product-hull-opal-setup-runtime": "python3 -I tools/product-tests.py --product hull-opal --mode setup-runtime",
-    "product-hull-opal-qualification": "python3 -I tools/product-tests.py --product hull-opal --mode qualification",
-    "product-hull-opal-network-feasibility": "python3 -I tools/product-tests.py --product hull-opal --mode network-feasibility",
-    "product-hull-opal-network": "python3 -I tools/product-tests.py --product hull-opal --mode network",
-    "product-hull-opal-network-policy": "python3 -I tools/product-tests.py --product hull-opal --mode network-policy",
-    "product-hull-opal-mux": "python3 -I tools/product-tests.py --product hull-opal --mode mux",
-    "product-hull-opal-guard": "python3 -I tools/product-tests.py --product hull-opal --mode guard",
-    "product-hull-opal-guard-idle": "python3 -I tools/product-tests.py --product hull-opal --mode guard-idle",
-    "product-hull-quartz-runtime": "python3 -I tools/product-tests.py --product hull-quartz --mode runtime",
-    "product-hull-quartz-wrapper": "python3 -I tools/product-tests.py --product hull-quartz --mode wrapper",
-    "product-hull-quartz-setup": "python3 -I tools/product-tests.py --product hull-quartz --mode setup",
-    "product-hull-quartz-setup-runtime": "python3 -I tools/product-tests.py --product hull-quartz --mode setup-runtime",
-    "product-hull-quartz-qualification": "python3 -I tools/product-tests.py --product hull-quartz --mode qualification",
-    "product-hull-quartz-network-feasibility": "python3 -I tools/product-tests.py --product hull-quartz --mode network-feasibility",
-    "product-hull-quartz-network": "python3 -I tools/product-tests.py --product hull-quartz --mode network",
-    "product-hull-quartz-network-policy": "python3 -I tools/product-tests.py --product hull-quartz --mode network-policy",
-    "product-hull-quartz-mux": "python3 -I tools/product-tests.py --product hull-quartz --mode mux",
-    "product-hull-quartz-guard": "python3 -I tools/product-tests.py --product hull-quartz --mode guard",
-    "product-hull-quartz-guard-idle": "python3 -I tools/product-tests.py --product hull-quartz --mode guard-idle",
-    "product-hull-slate-runtime": "python3 -I tools/product-tests.py --product hull-slate --mode runtime",
-    "product-hull-slate-wrapper": "python3 -I tools/product-tests.py --product hull-slate --mode wrapper",
-    "product-hull-slate-setup": "python3 -I tools/product-tests.py --product hull-slate --mode setup",
-    "product-hull-slate-setup-runtime": "python3 -I tools/product-tests.py --product hull-slate --mode setup-runtime",
-    "product-hull-slate-qualification": "python3 -I tools/product-tests.py --product hull-slate --mode qualification",
-    "product-hull-slate-network-feasibility": "python3 -I tools/product-tests.py --product hull-slate --mode network-feasibility",
-    "product-hull-slate-network": "python3 -I tools/product-tests.py --product hull-slate --mode network",
-    "product-hull-slate-network-policy": "python3 -I tools/product-tests.py --product hull-slate --mode network-policy",
-    "product-hull-slate-mux": "python3 -I tools/product-tests.py --product hull-slate --mode mux",
-    "product-hull-slate-guard": "python3 -I tools/product-tests.py --product hull-slate --mode guard",
-    "product-hull-slate-guard-idle": "python3 -I tools/product-tests.py --product hull-slate --mode guard-idle"
+    "macos": "copy the Darwin dispatch from the reference Bash entry into the wrapper Bash entry, then verify setup and launch on Apple Silicon with rootless libkrun using the docs/macos.md checklist"
   },
   "ignore": [
     "LICENSE",
@@ -177,10 +105,7 @@
     {
       "name": "launcher-core",
       "paths": [
-        "launcher/core.sh",
-        "entry/hull.sh",
-        "hull-core.sh",
-        "agent/launcher.sh"
+        "launcher/core.sh"
       ],
       "unit": [
         "test_launcher",
@@ -197,6 +122,27 @@
       ],
       "checks": [
         "assemble"
+      ]
+    },
+    {
+      "name": "entry",
+      "paths": [
+        "entry/"
+      ],
+      "unit": [
+        "test_launcher",
+        "test_wrapper",
+        "test_macos_launcher",
+        "test_alignment"
+      ],
+      "checks": [
+        "product-hull-core",
+        "product-hull-amber",
+        "product-hull-cobalt",
+        "product-hull-jade",
+        "product-hull-opal",
+        "product-hull-quartz",
+        "product-hull-slate"
       ]
     },
     {
@@ -258,7 +204,6 @@
         "setup/local.py",
         "network/local_endpoints.py",
         "docs/templates/help/local.txt.tmpl",
-        "help/local.txt",
         "tests/test_local.py",
         "tests/test_local_endpoints.py",
         "tests/test_local_forward.py"
@@ -339,8 +284,8 @@
     {
       "name": "reference-profile",
       "paths": [
-        "agent/profile.json",
-        "agent/policies/default.json"
+        "products/hull-core/agent/profile.json",
+        "products/hull-core/agent/policies/default.json"
       ],
       "unit": [
         "test_agent_profile",
@@ -552,8 +497,6 @@
     {
       "name": "runtime-image",
       "paths": [
-        "Containerfile",
-        ".containerignore",
         "Containerfile.base"
       ],
       "unit": [
@@ -610,23 +553,10 @@
       ]
     },
     {
-      "name": "propagation",
-      "paths": [
-        "tools/propagate.py",
-        "tools/adoption-run.sh",
-        "tools/run-common.sh"
-      ],
-      "unit": [
-        "test_propagate",
-        "test_adoption_run",
-        "test_release_run",
-        "test_parity"
-      ]
-    },
-    {
       "name": "release-runner",
       "paths": [
-        "tools/release-run.sh"
+        "tools/release-run.sh",
+        "tools/run-common.sh"
       ],
       "unit": [
         "test_release_run"
@@ -635,9 +565,8 @@
     {
       "name": "help",
       "paths": [
-        "help/",
-        "agent/help.txt",
-        "docs/templates/help/"
+        "docs/templates/help/",
+        "products/*/agent/help.txt"
       ],
       "unit": [
         "test_render_docs",
@@ -660,12 +589,11 @@
       "paths": [
         "tools/render_docs.py",
         "docs/templates/",
-        "agent/readme-notes.md",
-        "agent/setup-notes.md"
+        "products/*/agent/readme-notes.md",
+        "products/*/agent/setup-notes.md"
       ],
       "unit": [
-        "test_render_docs",
-        "test_propagate"
+        "test_render_docs"
       ],
       "checks": [
         "render",
@@ -685,30 +613,14 @@
       ]
     },
     {
-      "name": "family-alignment",
-      "paths": [
-        "tools/parity.py",
-        "tools/spec-classes.json"
-      ],
-      "unit": [
-        "test_parity"
-      ]
-    },
-    {
-      "name": "reference-specs",
-      "paths": [
-        "openspec/specs/"
-      ],
-      "unit": [
-        "test_parity",
-        "test_alignment"
-      ]
-    },
-    {
       "name": "family-guidelines",
       "paths": [
         "AGENTS.md",
-        "CLAUDE.md"
+        "CLAUDE.md",
+        "tools/parity.py"
+      ],
+      "unit": [
+        "test_parity"
       ],
       "checks": [
         "guidelines"
@@ -781,8 +693,7 @@
         "tools/select-tests.py"
       ],
       "unit": [
-        "test_areas",
-        "test_propagate"
+        "test_areas"
       ]
     },
     {
@@ -846,6 +757,22 @@
       ]
     },
     {
+      "name": "smoke-candidate",
+      "paths": [
+        "tools/smoke-candidate.sh",
+        "tools/smoke-candidate.ps1",
+        "tests/test_smoke_candidate.py",
+        "tests/windows/smoke_candidate_tests.ps1",
+        "tests/fixtures/smoke/"
+      ],
+      "unit": [
+        "test_smoke_candidate"
+      ],
+      "lint": [
+        "powershell"
+      ]
+    },
+    {
       "name": "release-smoke",
       "paths": [
         "release-smoke.json"
@@ -888,7 +815,8 @@
       ],
       "checks": [
         "assemble",
-        "render"
+        "render",
+        "product-hull-core"
       ]
     },
     {
@@ -907,19 +835,6 @@
         "assemble",
         "render",
         "product-hull-amber"
-      ],
-      "manual": [
-        "product-hull-amber-runtime",
-        "product-hull-amber-wrapper",
-        "product-hull-amber-setup",
-        "product-hull-amber-setup-runtime",
-        "product-hull-amber-qualification",
-        "product-hull-amber-network-feasibility",
-        "product-hull-amber-network",
-        "product-hull-amber-network-policy",
-        "product-hull-amber-mux",
-        "product-hull-amber-guard",
-        "product-hull-amber-guard-idle"
       ]
     },
     {
@@ -938,19 +853,6 @@
         "assemble",
         "render",
         "product-hull-cobalt"
-      ],
-      "manual": [
-        "product-hull-cobalt-runtime",
-        "product-hull-cobalt-wrapper",
-        "product-hull-cobalt-setup",
-        "product-hull-cobalt-setup-runtime",
-        "product-hull-cobalt-qualification",
-        "product-hull-cobalt-network-feasibility",
-        "product-hull-cobalt-network",
-        "product-hull-cobalt-network-policy",
-        "product-hull-cobalt-mux",
-        "product-hull-cobalt-guard",
-        "product-hull-cobalt-guard-idle"
       ]
     },
     {
@@ -969,19 +871,6 @@
         "assemble",
         "render",
         "product-hull-jade"
-      ],
-      "manual": [
-        "product-hull-jade-runtime",
-        "product-hull-jade-wrapper",
-        "product-hull-jade-setup",
-        "product-hull-jade-setup-runtime",
-        "product-hull-jade-qualification",
-        "product-hull-jade-network-feasibility",
-        "product-hull-jade-network",
-        "product-hull-jade-network-policy",
-        "product-hull-jade-mux",
-        "product-hull-jade-guard",
-        "product-hull-jade-guard-idle"
       ]
     },
     {
@@ -1000,19 +889,6 @@
         "assemble",
         "render",
         "product-hull-opal"
-      ],
-      "manual": [
-        "product-hull-opal-runtime",
-        "product-hull-opal-wrapper",
-        "product-hull-opal-setup",
-        "product-hull-opal-setup-runtime",
-        "product-hull-opal-qualification",
-        "product-hull-opal-network-feasibility",
-        "product-hull-opal-network",
-        "product-hull-opal-network-policy",
-        "product-hull-opal-mux",
-        "product-hull-opal-guard",
-        "product-hull-opal-guard-idle"
       ]
     },
     {
@@ -1031,19 +907,6 @@
         "assemble",
         "render",
         "product-hull-quartz"
-      ],
-      "manual": [
-        "product-hull-quartz-runtime",
-        "product-hull-quartz-wrapper",
-        "product-hull-quartz-setup",
-        "product-hull-quartz-setup-runtime",
-        "product-hull-quartz-qualification",
-        "product-hull-quartz-network-feasibility",
-        "product-hull-quartz-network",
-        "product-hull-quartz-network-policy",
-        "product-hull-quartz-mux",
-        "product-hull-quartz-guard",
-        "product-hull-quartz-guard-idle"
       ]
     },
     {
@@ -1062,19 +925,6 @@
         "assemble",
         "render",
         "product-hull-slate"
-      ],
-      "manual": [
-        "product-hull-slate-runtime",
-        "product-hull-slate-wrapper",
-        "product-hull-slate-setup",
-        "product-hull-slate-setup-runtime",
-        "product-hull-slate-qualification",
-        "product-hull-slate-network-feasibility",
-        "product-hull-slate-network",
-        "product-hull-slate-network-policy",
-        "product-hull-slate-mux",
-        "product-hull-slate-guard",
-        "product-hull-slate-guard-idle"
       ]
     },
     {
@@ -1124,80 +974,13 @@
       "checks": [
         "assemble",
         "render",
+        "product-hull-core",
         "product-hull-amber",
         "product-hull-cobalt",
         "product-hull-jade",
         "product-hull-opal",
         "product-hull-quartz",
         "product-hull-slate"
-      ],
-      "manual": [
-        "product-hull-amber-runtime",
-        "product-hull-amber-wrapper",
-        "product-hull-amber-setup",
-        "product-hull-amber-setup-runtime",
-        "product-hull-amber-qualification",
-        "product-hull-amber-network-feasibility",
-        "product-hull-amber-network",
-        "product-hull-amber-network-policy",
-        "product-hull-amber-mux",
-        "product-hull-amber-guard",
-        "product-hull-amber-guard-idle",
-        "product-hull-cobalt-runtime",
-        "product-hull-cobalt-wrapper",
-        "product-hull-cobalt-setup",
-        "product-hull-cobalt-setup-runtime",
-        "product-hull-cobalt-qualification",
-        "product-hull-cobalt-network-feasibility",
-        "product-hull-cobalt-network",
-        "product-hull-cobalt-network-policy",
-        "product-hull-cobalt-mux",
-        "product-hull-cobalt-guard",
-        "product-hull-cobalt-guard-idle",
-        "product-hull-jade-runtime",
-        "product-hull-jade-wrapper",
-        "product-hull-jade-setup",
-        "product-hull-jade-setup-runtime",
-        "product-hull-jade-qualification",
-        "product-hull-jade-network-feasibility",
-        "product-hull-jade-network",
-        "product-hull-jade-network-policy",
-        "product-hull-jade-mux",
-        "product-hull-jade-guard",
-        "product-hull-jade-guard-idle",
-        "product-hull-opal-runtime",
-        "product-hull-opal-wrapper",
-        "product-hull-opal-setup",
-        "product-hull-opal-setup-runtime",
-        "product-hull-opal-qualification",
-        "product-hull-opal-network-feasibility",
-        "product-hull-opal-network",
-        "product-hull-opal-network-policy",
-        "product-hull-opal-mux",
-        "product-hull-opal-guard",
-        "product-hull-opal-guard-idle",
-        "product-hull-quartz-runtime",
-        "product-hull-quartz-wrapper",
-        "product-hull-quartz-setup",
-        "product-hull-quartz-setup-runtime",
-        "product-hull-quartz-qualification",
-        "product-hull-quartz-network-feasibility",
-        "product-hull-quartz-network",
-        "product-hull-quartz-network-policy",
-        "product-hull-quartz-mux",
-        "product-hull-quartz-guard",
-        "product-hull-quartz-guard-idle",
-        "product-hull-slate-runtime",
-        "product-hull-slate-wrapper",
-        "product-hull-slate-setup",
-        "product-hull-slate-setup-runtime",
-        "product-hull-slate-qualification",
-        "product-hull-slate-network-feasibility",
-        "product-hull-slate-network",
-        "product-hull-slate-network-policy",
-        "product-hull-slate-mux",
-        "product-hull-slate-guard",
-        "product-hull-slate-guard-idle"
       ]
     },
     {
@@ -1222,80 +1005,13 @@
       "checks": [
         "assemble",
         "render",
+        "product-hull-core",
         "product-hull-amber",
         "product-hull-cobalt",
         "product-hull-jade",
         "product-hull-opal",
         "product-hull-quartz",
         "product-hull-slate"
-      ],
-      "manual": [
-        "product-hull-amber-runtime",
-        "product-hull-amber-wrapper",
-        "product-hull-amber-setup",
-        "product-hull-amber-setup-runtime",
-        "product-hull-amber-qualification",
-        "product-hull-amber-network-feasibility",
-        "product-hull-amber-network",
-        "product-hull-amber-network-policy",
-        "product-hull-amber-mux",
-        "product-hull-amber-guard",
-        "product-hull-amber-guard-idle",
-        "product-hull-cobalt-runtime",
-        "product-hull-cobalt-wrapper",
-        "product-hull-cobalt-setup",
-        "product-hull-cobalt-setup-runtime",
-        "product-hull-cobalt-qualification",
-        "product-hull-cobalt-network-feasibility",
-        "product-hull-cobalt-network",
-        "product-hull-cobalt-network-policy",
-        "product-hull-cobalt-mux",
-        "product-hull-cobalt-guard",
-        "product-hull-cobalt-guard-idle",
-        "product-hull-jade-runtime",
-        "product-hull-jade-wrapper",
-        "product-hull-jade-setup",
-        "product-hull-jade-setup-runtime",
-        "product-hull-jade-qualification",
-        "product-hull-jade-network-feasibility",
-        "product-hull-jade-network",
-        "product-hull-jade-network-policy",
-        "product-hull-jade-mux",
-        "product-hull-jade-guard",
-        "product-hull-jade-guard-idle",
-        "product-hull-opal-runtime",
-        "product-hull-opal-wrapper",
-        "product-hull-opal-setup",
-        "product-hull-opal-setup-runtime",
-        "product-hull-opal-qualification",
-        "product-hull-opal-network-feasibility",
-        "product-hull-opal-network",
-        "product-hull-opal-network-policy",
-        "product-hull-opal-mux",
-        "product-hull-opal-guard",
-        "product-hull-opal-guard-idle",
-        "product-hull-quartz-runtime",
-        "product-hull-quartz-wrapper",
-        "product-hull-quartz-setup",
-        "product-hull-quartz-setup-runtime",
-        "product-hull-quartz-qualification",
-        "product-hull-quartz-network-feasibility",
-        "product-hull-quartz-network",
-        "product-hull-quartz-network-policy",
-        "product-hull-quartz-mux",
-        "product-hull-quartz-guard",
-        "product-hull-quartz-guard-idle",
-        "product-hull-slate-runtime",
-        "product-hull-slate-wrapper",
-        "product-hull-slate-setup",
-        "product-hull-slate-setup-runtime",
-        "product-hull-slate-qualification",
-        "product-hull-slate-network-feasibility",
-        "product-hull-slate-network",
-        "product-hull-slate-network-policy",
-        "product-hull-slate-mux",
-        "product-hull-slate-guard",
-        "product-hull-slate-guard-idle"
       ]
     },
     {

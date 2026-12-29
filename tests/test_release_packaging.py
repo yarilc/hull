@@ -877,12 +877,13 @@ class SmokeRecordTests(unittest.TestCase):
         (root / 'tools').mkdir()
         shutil.copy2(REPO_ROOT / 'tools/assemble.py', root / 'tools/assemble.py')
         shutil.copy2(REPO_ROOT / 'Containerfile.base', root / 'Containerfile.base')
+        product = packager.load_assembler(root).list_products(root)[0]
         (root / 'CHANGELOG.md').write_text(
             '# Changelog\n\n## [1.3.0] - 2026-12-29\n\n### Added\n\n'
-            '- Shared launcher change.\n- **hull-amber**: Claude migration.\n', encoding='utf-8')
+            f'- Shared launcher change.\n- **{product}**: Product migration.\n', encoding='utf-8')
         notes = packager.build_release_notes(root, '1.3.0')
         self.assertIn('Shared launcher change.', notes)
-        self.assertIn('**hull-amber**: Claude migration.', notes)
+        self.assertIn(f'**{product}**: Product migration.', notes)
         self.assertIn('### Pinned runtime components', notes)
         for name in packager.load_assembler(root).list_products(root):
             self.assertIn(f'`{name}`', notes)
@@ -897,7 +898,7 @@ class SmokeRecordTests(unittest.TestCase):
         for name in packager.product_names(REPO_ROOT):
             self.assertIn(f'`{name}`', notes)
         self.assertIn('shell only', notes)
-        self.assertIn('`CLAUDE_CODE_VERSION`', notes)
+        self.assertRegex(notes, r'`[A-Z][A-Z0-9_]*_VERSION`')
         self.assertIn('Harness CLI (`.version`): `1.12.0`', notes)
 
 
