@@ -97,7 +97,7 @@ def prepare_tree(root, name, destination):
             ignored.add('products')
         return [entry for entry in entries if entry in ignored or entry.endswith('.pyc')]
 
-    shutil.copytree(tests, target_tests, ignore=ignore, symlinks=True)
+    shutil.copytree(tests, target_tests, ignore=ignore, symlinks=True, copy_function=shutil.copy)
     overlay = tests / 'products' / name
     if overlay.is_dir():
         for path in sorted(overlay.rglob('*')):

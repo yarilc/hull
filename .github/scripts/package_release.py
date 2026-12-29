@@ -1234,6 +1234,8 @@ def report_smoke(root):
             if arch in entry:
                 print(f'{name} {arch}: failing (unknown product)')
     return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Validate and package Hull release archives.')
     parser.add_argument('--root', default=str(Path(__file__).resolve().parents[2]),

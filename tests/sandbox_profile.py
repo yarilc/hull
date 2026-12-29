@@ -57,7 +57,7 @@ def _reference_root():
                 if Path(directory).resolve() == tests.resolve():
                     ignored.add('products')
                 return [entry for entry in entries if entry in ignored or entry.endswith('.pyc')]
-            shutil.copytree(tests, tree / 'tests', ignore=ignore, symlinks=True)
+            shutil.copytree(tests, tree / 'tests', ignore=ignore, symlinks=True, copy_function=shutil.copy)
     except BaseException:
         shutil.rmtree(holder, ignore_errors=True)
         raise
@@ -86,11 +86,11 @@ def fixture_root(fixture=AGENT_FIXTURE, parent=None):
     root = Path(tempfile.mkdtemp(prefix='hull-fixture-', dir=parent)).resolve()
     for name in ('network', 'setup', 'tests', 'launcher'):
         if (REPOSITORY / name).is_dir():
-            shutil.copytree(REPOSITORY / name, root / name, ignore=SKIPPED)
+            shutil.copytree(REPOSITORY / name, root / name, ignore=SKIPPED, copy_function=shutil.copy)
     # The fixture's rendered help (tests/test_render_docs.py keeps it current) is
     # the per-wrapper `help/` of the root, as the renderer writes it for a wrapper.
-    shutil.copytree(fixture, root / 'agent', ignore=shutil.ignore_patterns('help'))
-    shutil.copytree(fixture / 'help', root / 'help')
+    shutil.copytree(fixture, root / 'agent', ignore=shutil.ignore_patterns('help'), copy_function=shutil.copy)
+    shutil.copytree(fixture / 'help', root / 'help', copy_function=shutil.copy)
     for name in ('Containerfile', '.containerignore', 'VERSION'):
         source = REAL_ROOT / name
         if source.exists():
