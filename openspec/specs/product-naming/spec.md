@@ -24,8 +24,7 @@ The family SHALL be named hull (Hardened Unprivileged Landlock Launcher). Its pr
 - **THEN** they are `hull-core`, `hull-amber`, `hull-cobalt`, `hull-jade`, `hull-opal`, `hull-quartz` and `hull-slate`
 
 ### Requirement: One name per product
-
-Each product SHALL use its name for its repository, checkout directory, entry scripts (`<name>.sh` and `<name>.ps1`), managed command and installation directories on Linux, macOS and Windows.
+Each product SHALL use its name for its definition directory `products/<name>/`, its release archives, its entry scripts (`<name>.sh` and `<name>.ps1`), its managed command and its installation directories on Linux, macOS and Windows.
 
 #### Scenario: Managed command after setup
 
@@ -36,15 +35,6 @@ Each product SHALL use its name for its repository, checkout directory, entry sc
 
 - **WHEN** an operator runs `.\hull-slate.ps1 --hull-install`
 - **THEN** the managed command is installed under `%LOCALAPPDATA%\Programs\hull-slate`
-
-### Requirement: Sibling checkout names
-
-The reference tools, the wrapper tests and the toolchain repositories SHALL find sibling checkouts by the product names.
-
-#### Scenario: Reference checkout
-
-- **WHEN** the reference propagation tool, a wrapper's reference-copy test or a toolchain script looks for the reference checkout
-- **THEN** it uses the sibling directory `hull-core`
 
 ### Requirement: Product identifier prefixes
 
@@ -139,15 +129,6 @@ Shared variables SHALL use the `HULL_` prefix, for example `HULL_TEST_TMPDIR`. N
 - **WHEN** a toolchain recipe sets `HULL_AMBER_NETWORK` or `HULL_TEST_TMPDIR`
 - **THEN** the variable is left out of the session and the launcher reports it
 
-### Requirement: Release tags
-
-The reference release tags SHALL be annotated tags named `hull-ref-N` in `hull-core`, starting at `hull-ref-1`. Wrapper reference manifests, adoption tools, parity tables and validation records SHALL name `hull-ref-N` tags for adoptions made after the rename. Existing `sandbox-ref-N` tags SHALL remain as history.
-
-#### Scenario: First adoption after the rename
-
-- **WHEN** a wrapper adopts the first renamed reference release
-- **THEN** its reference manifest pins `hull-ref-1` and the parity row reads `Adopted hull-ref-1`
-
 ### Requirement: Third-party names limited to interoperation
 
 A product SHALL use a third-party harness or vendor name only where working with that harness requires it, or to describe what the product runs:
@@ -183,8 +164,7 @@ The family SHALL NOT keep aliases, fallbacks or migrations for the old names. La
 - **THEN** setup prepares a new installation, machine and state under the hull names and leaves the old ones unchanged
 
 ### Requirement: Legacy-name check
-
-Each repository SHALL have a check that fails when one of its current-state files names an old product, prefix, option, path or tag. History stays out of the check: commits, archived and active OpenSpec changes, the workspace history, dated validation records, released changelog entries and the parity table, whose adoption cells name each repository's current pin. An old name cited on purpose SHALL pass only on the lines that the check lists as citations of that name.
+Each repository SHALL have a check that fails when one of its current-state files names an old product, prefix, option, path or tag. History stays out of the check: commits, archived and active OpenSpec changes, the workspace history, the validation records under `docs/validation/` and released changelog entries. An old name cited on purpose SHALL pass only on the lines that the check lists as citations of that name.
 
 #### Scenario: Old name reintroduced
 
@@ -193,12 +173,34 @@ Each repository SHALL have a check that fails when one of its current-state file
 
 #### Scenario: Naming spec cites the old names
 
-- **WHEN** the check scans hull-core's `product-naming` spec, whose scenarios name old variables, images, options and tags to say that they have no effect or remain as history
+- **WHEN** the check scans the monorepo's `product-naming` spec, whose scenarios name old variables, images, options and tags to say that they have no effect or remain as history
 - **THEN** the check passes on those cited lines
 - **AND** the same old name added to another line of the spec makes the check fail on that line
 
 #### Scenario: Workspace history keeps the old names
 
-- **WHEN** the check scans `hull-core`, whose `openspec/workspace-history/` holds the archived `rename-to-hull` change that names the old products on purpose
+- **WHEN** the check scans the monorepo, whose `openspec/workspace-history/` holds the archived `rename-to-hull` change that names the old products on purpose
 - **THEN** the check passes on every file under `openspec/workspace-history/`
 - **AND** the same old name added to a current-state file still makes the check fail
+
+### Requirement: Checkouts are found by location and name
+The monorepo's tools SHALL find their own checkout from their own location, whatever its directory is named, and the toolchain kit checkouts beside it by the kit names. A kit's tools SHALL find the monorepo as the sibling directory that the kit's reference copy names.
+
+#### Scenario: Monorepo checkout renamed
+- **WHEN** the monorepo checkout's directory is named `hull`
+- **THEN** `tools/assemble.py`, `tools/product-tests.py`, `tools/parity.py` and `tools/update-check.py` work as they do under `hull-core`
+
+#### Scenario: Kit looks for the monorepo
+- **WHEN** a kit's tools need the monorepo checkout
+- **THEN** they use the sibling directory that the kit's reference copy names, `hull-core` until a `kit-ref-N` tag made after the rename changes it
+
+### Requirement: Release tags after the monorepo cutover
+The family releases SHALL be annotated tags named `vX.Y.Z` in the monorepo. No `hull-ref-N` tag SHALL be created after the cutover. The existing `hull-ref-N` and `sandbox-ref-N` tags SHALL remain as history, and the toolchain kits SHALL keep pinning `kit-ref-N` tags.
+
+#### Scenario: First release after the cutover
+- **WHEN** the family publishes its first release from the monorepo
+- **THEN** its tag is `v1.3.0`, and no new `hull-ref-N` tag exists
+
+#### Scenario: Kit shared files change
+- **WHEN** the monorepo changes a file under `toolchain-kit/`
+- **THEN** the kits receive it through a new `kit-ref-N` tag

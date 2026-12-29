@@ -146,7 +146,7 @@ Every check SHALL report, with the date, each pinned input whose release line ha
 - **THEN** the line counts as supported until 2028-06-30, and the record names the LTS source
 
 ### Requirement: Every check is recorded
-Each update check SHALL be recorded in the `docs/validation.md` of the repository whose pins it evaluates, or of `hull-core` for a family-wide check. The record SHALL hold the check time in UTC, the current pins, each release considered with its publication time, each exclusion with its condition, the sources read, the decision and, for each pending release, when it can become a candidate.
+Each update check SHALL be recorded. A check of the monorepo's pins, or a family-wide check, SHALL go in the monorepo's release record `docs/validation/vX.Y.md` of the next release; a check of one kit's pins SHALL go in that kit's `docs/validation.md`. The record SHALL hold the check time in UTC, the current pins, each release considered with its publication time, each exclusion with its condition, the sources read, the decision and, for each pending release, when it can become a candidate.
 
 #### Scenario: Pin held
 - **WHEN** a check admits no release for an input
