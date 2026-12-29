@@ -19,7 +19,10 @@
     "command": "bash",
     "config_dir_env": "HULL_CORE_CONFIG_DIR",
     "config_home": ".config/hull-core",
-    "shared_dirs": []
+    "shared_dirs": [],
+    "environment": {
+      "session": ["HISTFILE=/hull-home/.config/hull-core/bash_history"]
+    }
   },
   "auth": {}
 }

@@ -169,6 +169,76 @@ class ProfileSchemaTests(unittest.TestCase):
         self.assertEqual(profile.exec, '/usr/local/bin/agent-entrypoint')
         self.assertIs(profile.exec_tmp, True)
 
+    def test_optional_fixed_environment(self):
+        value = copy.deepcopy(self.value)
+        value['native'].pop('environment', None)
+        profile = agent_profile.validate(value)
+        self.assertFalse(profile.environment_declared)
+        self.assertEqual(profile.environment, {key: () for key in agent_profile.ENVIRONMENT_LISTS})
+        value['native']['environment'] = {
+            'session': ['FIXTURE_ALWAYS=1', 'FIXTURE_PATH=/hull-home/.config/fixture'],
+            'restricted': ['FIXTURE_TELEMETRY=0'],
+            'provider': ['FIXTURE_PROVIDER_ONLY=1'],
+            'unset': ['DBUS_SESSION_BUS_ADDRESS'],
+            'reserved': ['FIXTURE_FIXED'],
+        }
+        profile = agent_profile.validate(value)
+        self.assertTrue(profile.environment_declared)
+        self.assertEqual(profile.environment['session'],
+                         ('FIXTURE_ALWAYS=1', 'FIXTURE_PATH=/hull-home/.config/fixture'))
+        self.assertEqual(profile.environment['restricted'], ('FIXTURE_TELEMETRY=0',))
+        self.assertEqual(profile.environment['provider'], ('FIXTURE_PROVIDER_ONLY=1',))
+        self.assertEqual(profile.environment['unset'], ('DBUS_SESSION_BUS_ADDRESS',))
+        self.assertEqual(profile.environment['reserved'], ('FIXTURE_FIXED',))
+        value['native']['environment'] = {}
+        profile = agent_profile.validate(value)
+        self.assertTrue(profile.environment_declared)
+        self.assertEqual(profile.environment, {key: () for key in agent_profile.ENVIRONMENT_LISTS})
+        value['native']['environment'] = {'session': ['FIXTURE_ONLY=1']}
+        self.assertEqual(agent_profile.validate(value).environment['session'], ('FIXTURE_ONLY=1',))
+
+    def test_invalid_fixed_environment_is_refused(self):
+        config_env = self.value['native']['config_dir_env']
+        invalid = (
+            'session',
+            [],
+            1,
+            {'session': 'FIXTURE_ALWAYS=1'},
+            {'session': [1]},
+            {'extra': []},
+            {'session': ['FIXTURE_ALWAYS=1', 'FIXTURE_ALWAYS=1']},
+            {'session': ['FIXTURE_ALWAYS=1', 'FIXTURE_ALWAYS=2']},
+            {'session': ['FIXTURE_ALWAYS']},
+            {'session': ['fixture_always=1']},
+            {'session': ['FIXTURE-ALWAYS=1']},
+            {'unset': ['fixture_always']},
+            {'session': ['HOME=1']},
+            {'session': ['HTTPS_PROXY=http://127.0.0.1:18080']},
+            {'session': [config_env + '=1']},
+            {'session': ['HULL_CACHE_DIR=1']},
+            {'unset': ['HOME']},
+            {'unset': ['HTTPS_PROXY']},
+            {'unset': ['http_proxy']},
+            {'unset': [config_env]},
+            {'reserved': ['PATH']},
+            {'session': ['FIXTURE_SPACE=a b']},
+            {'session': ['FIXTURE_QUOTE=a\'b']},
+            {'session': ['FIXTURE_QUOTE=a"b']},
+            {'session': ['FIXTURE_CONTROL=a\nb']},
+            {'session': ['FIXTURE_SHELL=a;b']},
+            {'session': ['FIXTURE_DOLLAR=$x']},
+            {'session': ['FIXTURE_PAREN=(x)']},
+            {'session': ['FIXTURE_BACKSLASH=a\\b']},
+            {'session': [f'FIXTURE_{i}=1' for i in range(17)]},
+            {'unset': [f'FIXTURE_{i}' for i in range(17)]},
+        )
+        for environment in invalid:
+            with self.subTest(environment=environment):
+                value = copy.deepcopy(self.value)
+                value['native']['environment'] = environment
+                with self.assertRaisesRegex(agent_profile.ProfileError, 'native\\.environment'):
+                    agent_profile.validate(value)
+
     def test_optional_guest_cache_and_scratch_dirs(self):
         value = copy.deepcopy(self.value)
         value['native'].pop('cache_dirs', None)

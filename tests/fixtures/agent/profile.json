@@ -24,7 +24,14 @@
     "approval_bypass_env": "FIXTURE_AGENT_YOLO",
     "config_home": ".fixture",
     "shared_dirs": [".config/fixture-shared"],
-    "protected_env": ["FIXTURE_AGENT_", "FIXTURE_TELEMETRY"]
+    "protected_env": ["FIXTURE_AGENT_", "FIXTURE_TELEMETRY"],
+    "environment": {
+      "session": ["FIXTURE_ALWAYS=1"],
+      "restricted": ["FIXTURE_TELEMETRY=0"],
+      "provider": ["FIXTURE_PROVIDER_ONLY=1"],
+      "unset": ["DBUS_SESSION_BUS_ADDRESS"],
+      "reserved": ["FIXTURE_FIXED"]
+    }
   },
   "auth": {
     "account": {

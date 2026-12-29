@@ -605,24 +605,17 @@ def agent_part(path):
     return {key: (value.split('\037')[:-1] if key in ARRAYS else value) for key, value in values.items()}
 
 
+ENVIRONMENT_ARRAYS = {
+    'AGENT_SESSION_ENV': 'session',
+    'AGENT_RESTRICTED_ENV': 'restricted',
+    'AGENT_PROVIDER_ENV': 'provider',
+    'AGENT_UNSET_ENV': 'unset',
+    'AGENT_RESERVED_ENV': 'reserved',
+}
+
+
 def expected_agent_part(profile, policy):
-    credentials = sorted(name + '=' + profile.auth.get(item['authentication'], {}).get('credential_env', '')
-                         for name, item in json.loads(policy.read_text())['profiles'].items())
-    return {'AGENT_NAME': profile.name, 'AGENT_DISPLAY_NAME': profile.display_name, 'AGENT_WRAPPER': profile.wrapper,
-            'AGENT_ENV_PREFIX': profile.env_prefix, 'AGENT_LABEL_NAMESPACE': profile.label_namespace,
-            'AGENT_IMAGE': profile.images['agent'], 'AGENT_PROXY_IMAGE': profile.images['proxy'],
-            'AGENT_HOME': profile.home, 'AGENT_COMMAND': profile.command, 'AGENT_EXEC': profile.exec,
-            'AGENT_CONFIG_DIR_ENV': profile.config_dir_env, 'AGENT_CONFIG_HOME': profile.config_home,
-            'AGENT_PRIVATE_SHARED_DIRS': '1' if profile.private_shared_dirs else '0',
-            'AGENT_APPROVAL_BYPASS_ENV': profile.approval_bypass_env or '',
-            'AGENT_EXEC_TMP': '1' if profile.exec_tmp else '0',
-            'AGENT_SHARED_DIRS': list(profile.shared_dirs),
-            'AGENT_CACHE_DIRS': [item['path'] + (':exec' if item['exec'] else ':noexec') for item in profile.cache_dirs],
-            'AGENT_SCRATCH_DIRS': list(profile.scratch_dirs),
-            'AGENT_INSTALL_FILES': list(profile.install_files),
-            'AGENT_CREDENTIALS': credentials,
-            'AGENT_POLICY_HOSTS': sorted(item['policy_profile'] + '=' + ' '.join(item['hosts'])
-                                         for item in profile.auth.values())}
+    return agent_profile.agent_part_data(profile, json.loads(policy.read_text()))
 
 
 def agent_part_mismatches(root):
@@ -631,6 +624,9 @@ def agent_part_mismatches(root):
     for name in ('AGENT_CREDENTIALS', 'AGENT_POLICY_HOSTS'):
         declared[name] = sorted(declared.get(name, []))
     expected = expected_agent_part(profile, root / agent_profile.POLICY)
+    if not profile.environment_declared:
+        for name in ENVIRONMENT_ARRAYS:
+            expected.pop(name)
     missing = [name for name in SCALARS + ARRAYS if name not in declared]
     return missing + [name for name, value in expected.items() if declared.get(name) != value]
 
@@ -771,6 +767,36 @@ class LauncherConsistency(unittest.TestCase):
             self.assertEqual(agent_part_mismatches(copy), [])
             part.write_text(part.read_text().replace('.local/share/tool:exec', '.local/share/tool:noexec'))
             self.assertEqual(agent_part_mismatches(copy), ['AGENT_CACHE_DIRS'])
+
+    def test_declared_environment_mismatch_names_the_array(self):
+        from sandbox_profile import AGENT_FIXTURE, SHELL_FIXTURE
+        with tempfile.TemporaryDirectory() as directory:
+            copy = Path(directory)
+            shutil.copytree(AGENT_FIXTURE, copy / 'agent')
+            self.assertEqual(agent_part_mismatches(copy), [])
+            part = copy / 'agent/launcher.sh'
+            original = part.read_text()
+            for array, expected in (('AGENT_SESSION_ENV', 'FIXTURE_ALWAYS=1'),
+                                    ('AGENT_RESTRICTED_ENV', 'FIXTURE_TELEMETRY=0'),
+                                    ('AGENT_PROVIDER_ENV', 'FIXTURE_PROVIDER_ONLY=1'),
+                                    ('AGENT_UNSET_ENV', 'DBUS_SESSION_BUS_ADDRESS'),
+                                    ('AGENT_RESERVED_ENV', 'FIXTURE_FIXED')):
+                with self.subTest(array=array):
+                    part.write_text(original.replace(expected, 'FIXTURE_OTHER=1'))
+                    self.assertIn(array, agent_part_mismatches(copy))
+            # Without the declared field the fixed settings are not compared.
+            profile_path = copy / agent_profile.PROFILE
+            raw = json.loads(profile_path.read_text())
+            raw['native'].pop('environment')
+            profile_path.write_text(json.dumps(raw))
+            part.write_text(original.replace('FIXTURE_ALWAYS=1', 'FIXTURE_ALWAYS=2'))
+            self.assertEqual(agent_part_mismatches(copy), [])
+        with tempfile.TemporaryDirectory() as directory:
+            copy = Path(directory)
+            shutil.copytree(SHELL_FIXTURE, copy / 'agent')
+            part = copy / 'agent/launcher.sh'
+            part.write_text(part.read_text().replace('AGENT_SESSION_ENV=()', 'AGENT_SESSION_ENV=(X=1)'))
+            self.assertEqual(agent_part_mismatches(copy), [])
 
     def test_core_reads_every_profile_setting(self):
         self.assertEqual(unread_settings(self.core), [])

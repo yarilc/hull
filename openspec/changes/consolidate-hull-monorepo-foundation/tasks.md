@@ -2,7 +2,7 @@
 
 ## 1. Fixed agent settings in the profile
 
-- [ ] 1.1 Add the optional `native.environment` object to `network/agent_profile.py` (design D5). It holds the lists `session`, `restricted` and `provider` of `NAME=VALUE` settings and the lists `unset` and `reserved` of names. Apply these rules:
+- [x] 1.1 Add the optional `native.environment` object to `network/agent_profile.py` (design D5). It holds the lists `session`, `restricted` and `provider` of `NAME=VALUE` settings and the lists `unset` and `reserved` of names. Apply these rules:
   - each list holds at most 16 unique entries;
   - names follow the environment-name pattern;
   - the core's own names, the configuration variable and proxy names are refused;
@@ -10,7 +10,7 @@
   - unknown lists are refused.
 
   Keep the module Python 3.9-compatible. Add fixture-profile cases to `tests/test_agent_profile.py` for each refusal in the spec scenario "Invalid fixed setting", and for an absent field. Verify with `python3 -B tools/parallel_tests.py test_agent_profile`, run on the session's Python and on Python 3.9.
-- [ ] 1.2 In `tests/test_alignment.py`, compare `AGENT_SESSION_ENV`, `AGENT_RESTRICTED_ENV`, `AGENT_PROVIDER_ENV`, `AGENT_UNSET_ENV` and `AGENT_RESERVED_ENV` with `native.environment` only when the profile declares it. Add `native.environment.session = ["HISTFILE=/hull-home/.config/hull-core/bash_history"]` to the root `agent/profile.json`. Document the field in `docs/launcher-contract.md` (agent part tables). Verify with `python3 -B tools/parallel_tests.py test_alignment test_agent_profile`. Also verify that a deliberate mismatch in a temporary copy fails naming the array.
+- [x] 1.2 In `tests/test_alignment.py`, compare `AGENT_SESSION_ENV`, `AGENT_RESTRICTED_ENV`, `AGENT_PROVIDER_ENV`, `AGENT_UNSET_ENV` and `AGENT_RESERVED_ENV` with `native.environment` only when the profile declares it. Add `native.environment.session = ["HISTFILE=/hull-home/.config/hull-core/bash_history"]` to the root `agent/profile.json`. Document the field in `docs/launcher-contract.md` (agent part tables). Verify with `python3 -B tools/parallel_tests.py test_alignment test_agent_profile`. Also verify that a deliberate mismatch in a temporary copy fails naming the array.
 
 ## 2. Build inputs hash covers the relay modules
 
