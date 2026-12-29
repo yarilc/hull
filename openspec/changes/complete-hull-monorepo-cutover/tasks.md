@@ -337,7 +337,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
 
 ## 10. Integration verification and record
 
-- [ ] 10.1 Run what `python3 -I tools/select-tests.py` prints for the changed
+- [x] 10.1 Run what `python3 -I tools/select-tests.py` prints for the changed
   files. Run independent checks in parallel subagents on a cheaper, faster
   model, each with a prepared script, its own scratch directory and log.
   Compile the host-side modules with Python 3.9. Also run:
@@ -357,7 +357,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   session-environment failures that `main` shows in the same session, and
   the 12 earlier `--strict` spec failures. Record image builds and runner
   modes as unavailable when the session lacks an engine.
-- [ ] 10.2 Check `git diff --stat main...HEAD`:
+- [x] 10.2 Check `git diff --stat main...HEAD`:
   - no file outside `hull-core` changed;
   - `.github/scripts/privacy.py` still equals
     `toolchain-kit/.github/scripts/privacy.py`;
@@ -365,7 +365,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   - `git grep -n -E "hull-core|/hull\b" .github/workflows/release.yml
     tools/verify-published-release.py` finds no repository name;
   - no artifact or document names an AI model.
-- [ ] 10.3 Write `verification.md` in this change directory (design D21). It
+- [x] 10.3 Write `verification.md` in this change directory (design D21). It
   holds:
   - the `select-tests.py` output and `map sha256`;
   - one result per command;
@@ -377,7 +377,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
 
   Commit it. Verify that `python3 -I -B .github/scripts/privacy.py check
   --ref HEAD` passes and that `git status` is clean.
-- [ ] 10.4 Remove the session's scratch subdirectories under
+- [x] 10.4 Remove the session's scratch subdirectories under
   `.scratch/complete-hull-monorepo-cutover/`, keeping the unit brief, and
   verify that they no longer exist. Stop here: the session does not sync
   specs, archive, merge, tag, push or rename.
