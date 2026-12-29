@@ -14,6 +14,7 @@ changes an ACL (design D6 of add-acl-tunnel-grants).
 import argparse
 from contextlib import closing
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -26,15 +27,17 @@ from common import PROFILE, SetupError, private, writable_mounts  # noqa: E402
 from acl import project_acls, project_key, project_path  # noqa: E402
 from toolchains import saved_worktree_scope, write_atomic  # noqa: E402
 import mirror_policy  # noqa: E402
-from policy import PolicyError  # noqa: E402
+from policy import PolicyError, unique_object  # noqa: E402
 
 KEEP = 10
 POLL = 0.5
 RETAINED = re.compile(r'\d{8}T\d{6}Z-session\.[A-Za-z0-9]+\.jsonl')
 TOKEN = re.compile(r'session\.[A-Za-z0-9]+')
-USAGE = 'usage: --hull-netlog [--follow | --denied] [--session <n>] [--json] | help'
-NONE = ('no traffic log exists for this project; only mirror and provider sessions record traffic, '
+USAGE = 'usage: --hull-netlog [--follow | --denied | --summary] [--session <n>] [--json] | help'
+NONE = ('no traffic log exists for this project; only mirror, audited and provider sessions record traffic, '
         'offline and unrestricted sessions produce none')
+SUMMARY_KEYS = ('kind', 'host', 'port', 'allowed', 'denied', 'failed', 'open', 'bytes_out', 'bytes_in',
+                'first', 'last', 'reasons', 'ids')
 
 
 def runtime_dir(env):
@@ -320,17 +323,141 @@ def denied(path, raw, env):
     return 0
 
 
+def valid_stamp(value):
+    if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+        return False
+    try:
+        time.localtime(value)
+    except (OverflowError, OSError, ValueError):
+        return False
+    return True
+
+
+def byte_count(value):
+    return value if type(value) is int and value >= 0 else 0
+
+
+def summary(path, raw):
+    """Summarize every complete record of one traffic log."""
+    descriptor = regular(path)
+    with os.fdopen(descriptor, 'rb') as handle:
+        data = handle.read()
+    groups, truncated, skipped = {}, False, 0
+    for line in data.split(b'\n')[:-1]:
+        try:
+            record = json.loads(line.decode('utf-8', 'replace'), object_pairs_hook=unique_object)
+        except (ValueError, PolicyError):
+            skipped += 1
+            continue
+        if not isinstance(record, dict):
+            skipped += 1
+            continue
+        kind = record.get('kind')
+        if type(kind) is not str:
+            skipped += 1
+            continue
+        stamp = record.get('time')
+        if not valid_stamp(stamp):
+            skipped += 1
+            continue
+        if kind == 'log':
+            if record.get('outcome') == 'truncated':
+                truncated = True
+            continue
+        host = record.get('host')
+        port = record.get('port')
+        if type(host) is not str or type(port) is not int or not 0 <= port <= 65535:
+            skipped += 1
+            continue
+        outcome = record.get('outcome')
+        if type(outcome) is not str:
+            skipped += 1
+            continue
+        host = clean(host)[:253]
+        kind = clean(kind)
+        key = (kind, host, port)
+        group = groups.setdefault(key, {
+            'kind': kind, 'host': host, 'port': port, 'allowed': 0, 'denied': 0, 'failed': 0,
+            'open_rows': 0, 'closed_rows': 0, 'bytes_out': 0, 'bytes_in': 0,
+            'first': stamp, 'last': stamp, 'reasons': [], 'ids': set(),
+        })
+        group['first'], group['last'] = min(group['first'], stamp), max(group['last'], stamp)
+        reason = record.get('reason', '')
+        if type(reason) is str:
+            reason = clean(reason)[:64]
+            if reason and reason not in group['reasons']:
+                group['reasons'].append(reason)
+        ident = record.get('id', '')
+        if type(ident) is str and clean(ident):
+            group['ids'].add(clean(ident))
+        status = record.get('status')
+        if kind == 'connect':
+            if outcome == 'denied':
+                group['denied'] += 1
+            if status == 'closed':
+                group['closed_rows'] += 1
+                group['bytes_out'] += byte_count(record.get('bytes_out'))
+                group['bytes_in'] += byte_count(record.get('bytes_in'))
+            if outcome == 'allowed' and status == 'open':
+                group['allowed'] += 1
+                group['open_rows'] += 1
+        else:
+            if outcome == 'allowed':
+                group['allowed'] += 1
+            elif outcome == 'denied':
+                group['denied'] += 1
+            elif outcome == 'failed':
+                group['failed'] += 1
+            group['bytes_out'] += byte_count(record.get('bytes_out'))
+            group['bytes_in'] += byte_count(record.get('bytes_in'))
+    if truncated:
+        print(PROFILE.message_prefix + 'the log reached its size limit and was truncated; later traffic is missing',
+              file=sys.stderr)
+    if skipped:
+        noun = 'record' if skipped == 1 else 'records'
+        print(PROFILE.message_prefix + f'skipped {skipped} unreadable traffic {noun}', file=sys.stderr)
+    if not groups:
+        print(PROFILE.message_prefix + 'the log has no records', file=sys.stderr)
+        return 0
+    ordered = []
+    for group in groups.values():
+        group['open'] = max(0, group.pop('open_rows') - group.pop('closed_rows'))
+        group['ids'] = sorted(group['ids'])
+        ordered.append(group)
+    ordered.sort(key=lambda item: (-(item['allowed'] + item['denied'] + item['failed']),
+                                   item['host'], item['kind'], item['port']))
+    if raw:
+        for group in ordered:
+            print(json.dumps({key: group[key] for key in SUMMARY_KEYS}, separators=(',', ':')), flush=True)
+        return 0
+    totals = dict.fromkeys(('allowed', 'denied', 'failed', 'open', 'bytes_out', 'bytes_in'), 0)
+    for group in ordered:
+        for key in totals:
+            totals[key] += group[key]
+        first = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(group['first']))
+        last = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(group['last']))
+        print(f"{group['kind']} {group['host']}:{group['port']} allowed={group['allowed']} "
+              f"denied={group['denied']} failed={group['failed']} open={group['open']} "
+              f"bytes_out={group['bytes_out']} bytes_in={group['bytes_in']} first={first} last={last} "
+              f"reasons={','.join(group['reasons'])} ids={','.join(group['ids'])}")
+    print(f"total allowed={totals['allowed']} denied={totals['denied']} failed={totals['failed']} "
+          f"open={totals['open']} bytes_out={totals['bytes_out']} bytes_in={totals['bytes_in']}")
+    return 0
+
+
 def show(argv, env):
     parser = argparse.ArgumentParser(prog='--hull-netlog', add_help=False)
     parser.add_argument('--follow', action='store_true')
     parser.add_argument('--denied', action='store_true')
+    parser.add_argument('--summary', action='store_true')
     parser.add_argument('--session', type=int)
     parser.add_argument('--json', action='store_true')
     try:
         args = parser.parse_args(argv)
     except SystemExit:
         raise SetupError(USAGE) from None
-    if args.session is not None and args.session < 1 or args.follow and args.denied:
+    if (args.session is not None and args.session < 1
+            or args.follow + args.denied + args.summary > 1):
         raise SetupError(USAGE)
     runtime = runtime_dir(env)
     directory = runtime / 'netlog' / project_key(project_path(Path.cwd()))
@@ -360,6 +487,12 @@ def show(argv, env):
             return denied(path, args.json, env)
         except FileNotFoundError:
             print(PROFILE.message_prefix + 'the log has no denials', file=sys.stderr)
+            return 0
+    if args.summary:
+        try:
+            return summary(path, args.json)
+        except FileNotFoundError:
+            print(PROFILE.message_prefix + 'the log has no records', file=sys.stderr)
             return 0
     with closing(Reader(args.json)) as reader:
         if not args.follow or session is None:
