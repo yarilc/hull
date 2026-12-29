@@ -2,6 +2,23 @@
 
 Updated: 2026-12-29
 
+- **`hull-ref-25` tagged and `adopt-hull-ref-25` completed locally (2026-12-29):**
+  `hull-ref-25` is an annotated tag on
+  `152418450a3c8af3b94f1a6f7b5524f2413b5fb4`, the `--no-ff` merge of
+  `release-hull-ref-25` after
+  `polish-tls-proxy-fixture-and-sync-memory` (CI run `52478369652`
+  `completed / success`). All six wrappers adopted it locally on branch
+  `adopt-hull-ref-25`, transcribing `audited-network-mode` and
+  `local-egress-endpoints`, aligning the `audited` hooks in `hull-quartz`
+  and `hull-slate` (`HULL_QUARTZ_PROVIDER` / `HULL_SLATE_PROVIDER`,
+  `OPENAI_BASE_URL`, `AZURE_OPENAI_BASE_URL`), updating the package and
+  memory records, and synchronizing the family parity table. Final local
+  commits: `hull-amber` `a63fcf29`, `hull-cobalt` `d451a510`, `hull-jade`
+  `77ae7021`, `hull-opal` `4b72d92d`, `hull-quartz` `4784d0f7`,
+  `hull-slate` `78510d04`. The tag and the seven `main` branches are not
+  yet pushed.
+  [Adoption of hull-ref-25 and parity sync (2026-12-29)](../../../docs/validation.md#adoption-of-hull-ref-25-and-parity-sync-2026-12-29);
+  [Tag hull-ref-25 (2026-12-29)](../../../docs/validation.md#tag-hull-ref-25-2026-12-29).
 - **`add-audited-network-mode` merged locally (2026-12-29):** archived
   (`c443c5b0`) and merged `--no-ff` onto local `hull-core` `main`
   (`1d658de3`, not yet pushed); adds restricted `<P>_NETWORK=audited`

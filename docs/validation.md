@@ -1,5 +1,96 @@
 # Validation record
 
+## Adoption of `hull-ref-25` and parity sync (2026-12-29)
+
+**Maintenance update.** Branch `adopt-hull-ref-25` in `hull-core` from `main`
+`152418450a3c8af3b94f1a6f7b5524f2413b5fb4`. It records the six-wrapper
+adoption of `hull-ref-25` (annotated tag on that commit, merged from
+`release-hull-ref-25` after `polish-tls-proxy-fixture-and-sync-memory`, CI run
+`52478369652` `completed / success`), the family parity synchronization, the
+pin inventory check and the shared-memory updates.
+
+**Six-wrapper adoption.** Each wrapper adopted `hull-core` tag `hull-ref-25`
+(`152418450a3c8af3b94f1a6f7b5524f2413b5fb4`) from `hull-ref-24`
+(`f28a6b6e38b29a2eed14614eaed33518398354af`) with `propagate.py --apply`
+(logs `logs/propagate-<wrapper>.log`), transcribed the three reference changes
+(`support-large-mirror-indexes`, `add-local-egress-endpoints` and
+`add-audited-network-mode`) into the added and modified product specs
+(`local-egress-endpoints`, `audited-network-mode`, `container-setup`,
+`dependency-mirror`, `egress-traffic-log`, `macos-launcher`, `network-egress`,
+`session-container-engine`, `windows-launcher` and `wrapper-help`, plus
+`container-session` in `hull-quartz` and `hull-slate` and
+`agent-authentication` in `hull-cobalt`), updated the `container-launcher`
+"Offline is the default runtime mode" exception reference digest to
+`60cdf6fdddd9bc7b0187aaccbeba23e765981cbd9627eae45fe70d50854fd937`,
+and ported the applicable `[Unreleased]` `CHANGELOG.md` entries. All six
+updated `tests/test_setup_wrapper.py` for the audited mode message and saved
+mode, added `setup/local.py` to the installation lists in the five wrappers
+that have one, and added audited cases to `tests/test_wrapper.py`. The
+`audited` hook alignment changed `agent/launcher.sh`, `agent/help.txt`,
+`docs/providers.md` and `openspec/specs/container-session` in `hull-quartz`
+(`OPENAI_BASE_URL` and `AZURE_OPENAI_BASE_URL` in audited and unrestricted
+modes, selected provider set in provider, audited and unrestricted modes) and
+in `hull-slate` (`OPENAI_BASE_URL` in audited and unrestricted modes, selected
+provider set in provider, audited and unrestricted modes, host
+`OPENCODE_DISABLE_*` forwarding still unrestricted-only), and updated the
+`hull-cobalt` comment, help telemetry note and `agent-authentication` spec.
+`hull-amber` and `hull-opal` needed no agent-part edit; `hull-jade` already
+applied its protected Codex arguments in audited. Every adoption added its
+validation record and kept its branch on `adopt-hull-ref-25`; nothing is
+merged or pushed.
+
+| Wrapper | Commit 1 (packaged) | Commit 2 (record) | Final commit (Commit 3) | Host unit checks |
+| --- | --- | --- | --- | --- |
+| `hull-amber` | `12e6d22354b71fce4b91bf9d80e59a613b350591` (93 files) | `811fa84b168dba3271a8eeade7c0bd32a0aa875f` | `a63fcf29ececd2a11a7c8b06013d83f67eb19204` | Host modules 111 tests `OK`; `test_wrapper` 11 tests `OK` |
+| `hull-cobalt` | `6c2a0be76a9bba408a42497243ffda805e8c6eba` (94 files) | `f6d6f7bc7e1a67d7c004f75ea04b8b433941f98b` | `d451a510b320b881cc5dfd6646ffc230434eded0` | Host modules 116 tests `OK`; `test_wrapper` 18 tests `OK` |
+| `hull-jade` | `76ff29bbe77ac11c87f196424bd3c978878003f0` (93 files) | `4f43cb493f8854c5710ba8af11de5ead3bf8940e` | `77ae7021271966ab94edf6cadec6fa04ec91b475` | Host modules 112 tests `OK`; `test_wrapper` 15 tests `OK` |
+| `hull-opal` | `056a4347a3e359ff7f1c5a33036cebf552c90bc1` (93 files) | `1688b34001773f8c52573bc08ccb780f2c399f5d` | `4b72d92d44cfe3dda31092bbe8f2c9ee8940155b` | Host modules 107 tests `OK`; `test_wrapper` 24 tests `OK` |
+| `hull-quartz` | `1e18224fad3f1fda0dba97fea3403f24cdce96b7` (94 files) | `4f4171e965c44eec9ce38a275045b6b35f50dd98` | `4784d0f78803635bac8a7e7ea9f343f213214557` | Host modules 117 tests `OK`; `test_wrapper` 17 tests `OK` |
+| `hull-slate` | `05cab77419001c1cf1b61583c38b202f77bdde7f` (94 files) | `c26c380ae03ba150410d728eaea971af24ab791f` | `78510d044c046038bb050d9b807100ada50b7c2b` | Host modules 111 tests `OK`; `test_wrapper` 19 tests `OK` |
+
+Every wrapper's Commit 1 packaging dry-run passed: `sha256sum -c SHA256SUMS`
+reported both archives OK and `--verify-archives` reported identical trees,
+complete manifests, `--hull-version` and `--hull-help` passed for the 93- or
+94-file trees; temporary archives were removed (`logs/<wrapper>-packaging.log`).
+Every wrapper's host module suite
+(`tests.test_reference_copy`, `test_alignment`, `test_agent_profile`,
+`test_image_pins`, `test_setup_wrapper`) passed, `tests.test_wrapper` passed in
+`localhost/docgen:1.1.0`, Python 3.9.25 compiled the four changed per-wrapper
+Python files (`PY39_COMPILE_OK 4`), `shellcheck.sh .`, `render_docs.py
+--check --target . --tag hull-ref-25`, `legacy-names.py .`,
+`package_release.py --report-smoke`, the selected strict OpenSpec validations
+(including `container-session` and `agent-authentication` where updated),
+`openspec validate --specs` (0 failed) and `git diff --check main` all passed
+for all six wrappers (`logs/<wrapper>-*.log`). Each wrapper's record commit and
+the parity commit passed `privacy.py staged` and `privacy.py check --ref HEAD`.
+
+**Family parity, inventory and checks.**
+
+| Check | Result |
+| --- | --- |
+| `python3 -I tools/parity.py sync` from `hull-core` | Wrote the parity table in all six wrapper files (`logs/parity-sync.log`); each wrapper committed it as `Synchronize family parity` (Commit 3 in the table above). |
+| `python3 -I tools/parity.py check` | `table`, `block`, `section`, `specs` and `claude` aligned (`logs/cross-repo-checks.log`). |
+| `python3 -I tools/update-check.py inventory` | Exit 0; no inventory gaps and no differing copies (`logs/cross-repo-checks.log`). |
+| Rendered docs | `python3 -I tools/render_docs.py --check` for `hull-core` and `--check --target ../<wrapper> --tag hull-ref-25` for all six wrappers exited 0 (`logs/cross-repo-checks.log`). |
+| Cross-repository verification | `python3 -I tools/legacy-names.py <repo>` for all seven repositories and `git diff --check main` in all seven repositories exited 0 (`logs/cross-repo-checks.log`). Every repository is on branch `adopt-hull-ref-25` with a clean tree. |
+| Privacy checks | Every wrapper passed `privacy.py staged` and `privacy.py check --ref HEAD`; `hull-core` passed `privacy.py staged` before this commit and `privacy.py check --ref HEAD` on the final commit (`logs/<wrapper>-privacy-*.log`). |
+
+The host unit checks used no containers; in each wrapper the `test_wrapper`
+container, the Python 3.9 compile container and the ShellCheck container ran
+serially, with peak concurrency 1 container. No checks were shared across
+wrappers in parallel.
+
+**Unavailable and follow-up.** Pending after closure: `bash tools/adoption-run.sh
+<wrapper> hull-ref-24 hull-ref-25` for each wrapper on WSL and on the macOS
+Podman Machine; `tools/windows-validate.ps1` on Windows PowerShell 5.1; the
+Apple Silicon checklist (`docs/macos.md#verification-checklist`); and an
+operator `--hull-setup` refresh on each host/wrapper to rebuild the egress
+proxy and session engine images and requalify. No agent runtime image rebuild
+is required, because `hull-ref-25` changed no wrapper `Containerfile`. The
+adoption branches remain local on `adopt-hull-ref-25` for merge and push, and
+the pending host checks recorded for `support-large-mirror-indexes`,
+`add-local-egress-endpoints` and `add-audited-network-mode` remain.
+
 ## Tag `hull-ref-25` (2026-12-29)
 
 `hull-ref-25` tags the shared work merged into `hull-core` `main` since

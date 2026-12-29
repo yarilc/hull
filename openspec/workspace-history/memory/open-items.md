@@ -13,21 +13,17 @@ Windows or macOS use or add no information: record "Open items review
 They resolve every pending host follow-up from `hull-ref-19` to the new
 reference ("Open items review (2026-12-22)"). Record them in the new release
 record.
-- **Next reference tag (`hull-ref-25`) and six-wrapper adoption:** once
-  `hull-core` `main` (carrying `support-large-mirror-indexes`,
-  `add-local-egress-endpoints`, `add-audited-network-mode`, and the
-  `tests/test_tls_proxy.py` fixture isolation fix) is pushed and passes hosted
-  CI, tag `hull-ref-25` per `docs/propagation.md` and adopt across all six
-  wrappers (`hull-amber`, `hull-cobalt`, `hull-jade`, `hull-opal`,
-  `hull-quartz`, `hull-slate`). During wrapper adoption, extend mode-branching
-  hooks in `hull-quartz/agent/launcher.sh` and `hull-slate/agent/launcher.sh`
-  (`HULL_QUARTZ_PROVIDER` / `HULL_SLATE_PROVIDER`, `OPENAI_BASE_URL`,
-  `AZURE_OPENAI_BASE_URL`) for `audited` (and local endpoint use as
-  appropriate); `hull-cobalt` (`GODEBUG=tlsechgrease=0`) and `hull-jade`
-  (`sandbox_mode="danger-full-access"`, `--no-daemon`) already activate under
-  `restricted=1`. After push and CI, rerun `--hull-setup` on each host/wrapper
-  to rebuild the egress proxy and session engine images and requalify (no agent
-  runtime image or C guard rebuild required).
+- **Push `hull-ref-25` and all seven `main` branches after the local adoptions:**
+  `hull-ref-25` is tagged locally on `152418450` and `adopt-hull-ref-25` is
+  complete locally in `hull-core` and all six wrappers (with the `audited`
+  hook alignments in `hull-quartz` and `hull-slate` and the family parity sync).
+  Once the adoption branches are merged into `main`, push the tag and all seven
+  `main` branches, confirm 7/7 hosted CI, rerun `--hull-setup` on each
+  host/wrapper to rebuild the egress proxy and session engine images and
+  requalify (no agent runtime image or C guard rebuild is required), and run
+  `bash tools/adoption-run.sh <wrapper> hull-ref-24 hull-ref-25` at the next
+  release host runs.
+  [Adoption of hull-ref-25 and parity sync (2026-12-29)](../../../docs/validation.md#adoption-of-hull-ref-25-and-parity-sync-2026-12-29).
 - **`support-large-mirror-indexes` host checks:** confirm the hosted CI run ID
   for `083800ab` if needed; run the unavailable `--qualification`, `--network`
   and 256 MiB proxy load checks on WSL and the macOS Podman Machine at the next
