@@ -41,6 +41,7 @@ RELAY = ['/usr/bin/python3', '-I', EGRESS + '/relay.py']
 PROBE = ['/usr/bin/python3', '-I', EGRESS + '/qualification_probe.py', 'probe']
 PROXY_URL = 'http://127.0.0.1:18080'
 LOCAL = 'localhost,127.0.0.1,::1'
+EGRESS_MODES = ('mirror', 'audited', 'provider')
 PROXY_VARIABLES = ('HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY',
                    'http_proxy', 'https_proxy', 'no_proxy', 'all_proxy')
 READY_SECONDS = 10
@@ -115,7 +116,7 @@ def control_command(installation, operation, args, *extra):
         command += ['--writable', path]
     for target in args.mount_target:
         command += ['--mount-target', target]
-    if args.mode in ('mirror', 'provider'):
+    if args.mode in EGRESS_MODES:
         command += ['--mode', args.mode, '--proxy-image', args.proxy_image, '--runtime', args.runtime]
     if args.policy:
         command += ['--policy', args.policy, '--profile', args.profile]
@@ -354,11 +355,11 @@ def start(args):
                 'upstreams': [{'id': 'repo', 'ecosystem': 'rpm', 'base_url': 'https://qualification.invalid:8443/rpm/'}],
             }
             args.ca_bundle = str(qualification.parent / 'cert.pem')
-            if args.mode == 'mirror':
+            if args.mode in ('mirror', 'audited'):
                 # The gate's isolated CONNECT fixture destination, read only by the
-                # qualification proxy; a production mirror session accepts no policy file.
+                # qualification proxy; a production egress session accepts no policy file.
                 trusted_path(qualification.parent / 'connect.json', args.writable)
-        if args.mode == 'mirror' or mirror_probe:
+        if args.mode in ('mirror', 'audited') or mirror_probe:
             with (session / 'mirror.json').open('x') as handle:
                 json.dump({'schema': 1, 'profiles': profiles}, handle)
     snapshot = ['--session', session]
@@ -549,7 +550,7 @@ def agent_args(args):
     application = PROBE if args.probe else args.command
     if not application:
         die('restricted sessions require an application command')
-    if args.mode in ('mirror', 'provider'):
+    if args.mode in EGRESS_MODES:
         options += ['--volume', f'{args.session}/transport:{TRANSPORT}:ro']
         options += release(*((network / name, f'{EGRESS}/{name}', 0o400)
                              for name in ('relay.py', 'mux.py', 'revisions.py')))
@@ -561,7 +562,7 @@ def agent_args(args):
             options += ['--env', f'{variable}={PROXY_URL}']
         options += ['--env', 'NO_PROXY=' + LOCAL, '--env', 'no_proxy=' + LOCAL]
         switch = []
-        if args.mode == 'mirror' or (Path(args.session) / 'mirror.json').is_file():
+        if args.mode in ('mirror', 'audited') or (Path(args.session) / 'mirror.json').is_file():
             switch = ['--mirror-with-provider']
         if switch:
             path = Path(args.session) / 'mirror.json'
@@ -577,7 +578,8 @@ def agent_args(args):
             options += ['--volume', f'{directory}:{mirror_settings.GUEST}:ro,Z']
             for key, value in values.items():
                 options += ['--env', f'{key}={value}']
-        command = ['--' + args.mode, '--', *RELAY, *switch, *application]
+        guard_mode = 'mirror' if args.mode in ('mirror', 'audited') else args.mode
+        command = ['--' + guard_mode, '--', *RELAY, *switch, *application]
     else:
         command = ['--offline', '--', *application]
     options += ['--entrypoint', EGRESS + '/guard']
@@ -691,21 +693,21 @@ def parser():
     command = operations.add_parser('prepare', add_help=False)
     network(command)
     probe(command)
-    command.add_argument('--mode', required=True, choices=('offline', 'mirror', 'provider'))
+    command.add_argument('--mode', required=True, choices=('offline', 'mirror', 'audited', 'provider'))
     for name in ('--server-version', '--backend', '--endpoint', '--engine'):
         command.add_argument(name, required=True)
 
     command = operations.add_parser('start', add_help=False)
     network(command)
     probe(command)
-    command.add_argument('--mode', choices=('mirror', 'provider'), default='provider')
+    command.add_argument('--mode', choices=EGRESS_MODES, default='provider')
     command.add_argument('--session', required=True)
     command.add_argument('--guard-digest', required=True)
 
     command = operations.add_parser('agent-args', add_help=False)
     probe(command)
     command.add_argument('--installation', required=True)
-    command.add_argument('--mode', required=True, choices=('offline', 'mirror', 'provider'))
+    command.add_argument('--mode', required=True, choices=('offline', 'mirror', 'audited', 'provider'))
     command.add_argument('--session', required=True)
     command.add_argument('--stage', required=True)
     command.add_argument('--guard-digest', required=True)
@@ -725,8 +727,8 @@ def validate(args):
     if args.operation in ('prepare', 'start'):
         if args.mode == 'provider' and not all((args.policy, args.profile, args.proxy_image, args.runtime)):
             die('provider mode requires the policy, profile, proxy image and runtime directory')
-        if args.mode == 'mirror' and (args.policy or args.profile or not args.proxy_image or not args.runtime):
-            die('mirror mode requires a runtime directory and immutable egress image without provider policy')
+        if args.mode in ('mirror', 'audited') and (args.policy or args.profile or not args.proxy_image or not args.runtime):
+            die(args.mode + ' mode requires a runtime directory and immutable egress image without provider policy')
     if getattr(args, 'probe', False) and args.operation != 'prepare' and not re.fullmatch(r'[a-f0-9]{32}', args.token):
         die('invalid fixed qualification input')
     if getattr(args, 'tls', False) and not args.probe:
@@ -736,8 +738,8 @@ def validate(args):
     if getattr(args, 'mirror_cache', ''):
         if getattr(args, 'probe', False):
             die('qualification probes must not mount the persistent mirror cache')
-        if getattr(args, 'mode', None) not in ('mirror', 'provider'):
-            die('trusted mirror cache requires mirror or provider mode')
+        if getattr(args, 'mode', None) not in EGRESS_MODES:
+            die('trusted mirror cache requires mirror, audited or provider mode')
 
 
 def main(argv=None):

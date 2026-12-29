@@ -805,11 +805,13 @@ class SessionHelper(unittest.TestCase):
 
     def test_mirror_sessions_run_both_listeners_with_the_proxy_variables(self):
         (self.session / 'mirror.json').write_text('{"schema": 1, "profiles": {}}')
-        for mode in ('mirror', 'provider'):
+        for mode in ('mirror', 'audited', 'provider'):
             with self.subTest(mode=mode):
                 options, args, _ = self.agent_args(mode, command=('/bin/bash',))
                 # One relay mode opens the CONNECT frontend (18080) and the loopback mirror (18081).
-                self.assertEqual(args, [f'--{mode}', '--', '/usr/bin/python3', '-I', '/opt/hull-egress/relay.py',
+                # Audited mode reuses the unchanged mirror guard path.
+                guard_mode = 'mirror' if mode == 'audited' else mode
+                self.assertEqual(args, [f'--{guard_mode}', '--', '/usr/bin/python3', '-I', '/opt/hull-egress/relay.py',
                                         '--mirror-with-provider', '/bin/bash'])
                 environment = [options[i + 1] for i, value in enumerate(options) if value == '--env']
                 for value in ('HTTP_PROXY=http://127.0.0.1:18080', 'HTTPS_PROXY=http://127.0.0.1:18080',
@@ -1009,8 +1011,9 @@ class SessionHelper(unittest.TestCase):
         qualification = ['--probe', '--token', TOKEN, '--workspace', str(self.base / 'workspace'),
                          '--qualification-input', str(self.base / 'input/input.json')]
         for mode, extra, expected in (('offline', (), common), ('mirror', (), common | relay),
-                                      ('provider', (), common | relay),
+                                      ('audited', (), common | relay), ('provider', (), common | relay),
                                       ('mirror', qualification, common | relay | probe),
+                                      ('audited', qualification, common | relay | probe),
                                       ('provider', qualification, common | relay | probe)):
             with self.subTest(mode=mode, probe=bool(extra)):
                 options, _, _ = self.agent_args(mode, *extra)
@@ -1089,26 +1092,64 @@ class SessionHelper(unittest.TestCase):
     def test_mirror_tls_probe_requires_the_gate_connect_fixture(self):
         # design D5 of add-acl-tunnel-grants: the mirror qualification proxy gets the
         # gate's isolated fixture destination, never a policy file or a project grant.
-        qualification = self.base / 'qualification-mirror'
-        qualification.mkdir(mode=0o700)
-        (qualification / 'input.json').write_text('{"mirror": true}\n')
-        (qualification / 'cert.pem').write_text('fixture certificate\n')
-        args = ('start', *self.network(), '--mode', 'mirror', '--proxy-image', 'd' * 64,
-                '--runtime', str(self.runtime), '--session', str(self.session), '--guard-digest', DIGEST,
-                '--probe', '--token', TOKEN, '--tls', '--workspace', str(self.base / 'workspace'),
-                '--qualification-input', str(qualification / 'input.json'))
-        result = self.helper(*args, env=self.ready_env(), text=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertFalse([call for call in self.engine_calls() if call[0] == 'create'])
-        (qualification / 'connect.json').write_text('{}\n')
-        shutil.rmtree(self.session)
-        self.session.mkdir(mode=0o700)
-        result = self.helper(*args, env=self.ready_env(), text=True)
+        for mode in ('mirror', 'audited'):
+            with self.subTest(mode=mode):
+                qualification = self.base / f'qualification-{mode}'
+                qualification.mkdir(mode=0o700)
+                (qualification / 'input.json').write_text(
+                    '{"mirror": true, "audited": true}\n' if mode == 'audited' else '{"mirror": true}\n')
+                (qualification / 'cert.pem').write_text('fixture certificate\n')
+                self.log.unlink(missing_ok=True)
+                shutil.rmtree(self.session)
+                self.session.mkdir(mode=0o700)
+                args = ('start', *self.network(), '--mode', mode, '--proxy-image', 'd' * 64,
+                        '--runtime', str(self.runtime), '--session', str(self.session), '--guard-digest', DIGEST,
+                        '--probe', '--token', TOKEN, '--tls', '--workspace', str(self.base / 'workspace'),
+                        '--qualification-input', str(qualification / 'input.json'))
+                result = self.helper(*args, env=self.ready_env(), text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse([call for call in self.engine_calls() if call[0] == 'create'])
+                (qualification / 'connect.json').write_text('{}\n')
+                shutil.rmtree(self.session)
+                self.session.mkdir(mode=0o700)
+                self.log.unlink(missing_ok=True)
+                result = self.helper(*args, env=self.ready_env(), text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                create = next(call for call in self.engine_calls() if call[0] == 'create')
+                self.assertIn(f'{qualification}:/qualification:ro', create)
+                self.assertIn('EGRESS_MODE=' + mode, create)
+                self.assertEqual([value for value in create if value.startswith('EGRESS_PROFILE=')], ['EGRESS_PROFILE='])
+
+    def test_audited_refuses_provider_inputs_and_accepts_the_mirror_cache(self):
+        (self.session / 'mirror.json').write_text('{"schema": 1, "profiles": {}}')
+        cache_dir = self.base / 'audited-mirror-cache'
+        cache_dir.mkdir(mode=0o700)
+        for operation, extra in (
+                ('prepare', ('--server-version', '4.9.3', '--backend', 'netavark',
+                             '--endpoint', 'unix:///run/service.sock', '--engine', 'true linux true')),
+                ('start', ('--session', str(self.session), '--guard-digest', DIGEST))):
+            with self.subTest(operation=operation):
+                result = self.helper(operation, *self.network(), '--mode', 'audited',
+                                     '--policy', str(self.base / 'policy.json'), '--profile', 'fixture',
+                                     '--proxy-image', 'd' * 64, '--runtime', str(self.runtime), *extra,
+                                     input=PLATFORM.encode() if operation == 'prepare' else None)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b'without provider policy', result.stderr)
+                self.assertFalse(self.calls())
+        result = self.helper('start', *self.network(), '--mode', 'audited', '--proxy-image', 'd' * 64,
+                             '--runtime', str(self.runtime), '--session', str(self.session),
+                             '--guard-digest', DIGEST, '--mirror-cache', str(cache_dir),
+                             env=self.ready_env(), text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
+        control = [call for call in self.calls() if call[:2] == ['control', 'snapshot']][0]
+        self.assertEqual(control[control.index('--mirror-cache') + 1], str(cache_dir))
+        self.assertIn('--mode', control)
+        self.assertEqual(control[control.index('--mode') + 1], 'audited')
         create = next(call for call in self.engine_calls() if call[0] == 'create')
-        self.assertIn(f'{qualification}:/qualification:ro', create)
-        self.assertIn('EGRESS_MODE=mirror', create)
-        self.assertEqual([value for value in create if value.startswith('EGRESS_PROFILE=')], ['EGRESS_PROFILE='])
+        envs = [create[i + 1] for i, value in enumerate(create) if value == '--env']
+        self.assertIn(f'{cache_dir}:/cache:rw,nosuid,nodev,noexec', create)
+        self.assertIn('EGRESS_MODE=audited', envs)
+        self.assertIn('EGRESS_MIRROR_CACHE=/cache', envs)
 
     def acl_session(self):
         sys.path.insert(0, str(NETWORK))
@@ -1122,7 +1163,7 @@ class SessionHelper(unittest.TestCase):
 
     def test_acl_routes_reach_the_agent_only_as_a_read_only_client_file(self):
         acls = self.acl_session()
-        for mode in ('mirror', 'provider'):
+        for mode in ('mirror', 'audited', 'provider'):
             with self.subTest(mode=mode):
                 options, _, _ = self.agent_args(mode)
                 client = self.last_stage / 'client'
@@ -1346,14 +1387,18 @@ class LocalSnapshotTests(unittest.TestCase):
             local_endpoints.entry('http://192.168.1.50:11434')]})
         self.canonical = canonical(self.local_snapshot)
 
-    def snapshot(self, session, *extra):
-        (session / 'mirror.json').write_text('{"schema": 1, "profiles": {}}')
-        return subprocess.run([
+    def snapshot(self, session, *extra, mode='mirror', write_mirror=True):
+        if write_mirror:
+            (session / 'mirror.json').write_text('{"schema": 1, "profiles": {}}')
+        command = [
             sys.executable, '-I', str(self.install / 'network/control.py'), 'snapshot',
-            '--installation', str(self.install), '--writable', str(self.workspace), '--mode', 'mirror',
+            '--installation', str(self.install), '--writable', str(self.workspace), '--mode', mode,
             '--proxy-image', 'sha256:' + 'a' * 64, '--runtime', str(self.runtime),
-            '--session', str(session), '--mirror-config', str(session / 'mirror.json'), *extra,
-        ], capture_output=True, text=True)
+            '--session', str(session),
+        ]
+        if write_mirror:
+            command += ['--mirror-config', str(session / 'mirror.json')]
+        return subprocess.run(command + list(extra), capture_output=True, text=True)
 
     def test_manifest_and_identity_without_and_with_endpoints(self):
         session = self.runtime / 'session-plain'
@@ -1376,6 +1421,52 @@ class LocalSnapshotTests(unittest.TestCase):
         copied = session / 'config/local.json'
         self.assertEqual(copied.read_bytes(), self.canonical)
         self.assertEqual(copied.stat().st_mode & 0o777, 0o400)
+
+    def test_audited_manifest_identity_readiness_acl_and_missing_mirror(self):
+        session = self.runtime / 'session-audited'
+        session.mkdir(mode=0o700)
+        (session / 'local.json').write_bytes(self.canonical)
+        result = self.snapshot(session, '--local-config', str(session / 'local.json'), mode='audited')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        manifest = json.loads((session / 'config/manifest.json').read_text())
+        self.assertEqual((manifest['mode'], manifest['policy']), ('audited', 'audited'))
+        self.assertRegex(result.stdout, r'^audited mirror=[a-f0-9]{64} mode=audited ca= local=[a-f0-9]{64}\n$')
+        self.assertFalse((session / 'config/policy.json').exists())
+        # With an ACL and local endpoint snapshot, both bindings follow the audited prefix.
+        session_acl = self.runtime / 'session-audited-acl'
+        session_acl.mkdir(mode=0o700)
+        import mirror_policy
+        (session_acl / 'acl.json').write_text(json.dumps(
+            {'schema': 1, 'acls': [], 'tunnels': [mirror_policy.tunnel_entry('github.com')]}))
+        (session_acl / 'local.json').write_bytes(self.canonical)
+        result = self.snapshot(session_acl, '--acl-config', str(session_acl / 'acl.json'),
+                               '--local-config', str(session_acl / 'local.json'), mode='audited')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(result.stdout,
+                         r'^audited mirror=[a-f0-9]{64} mode=audited ca= acl=[a-f0-9]{64} local=[a-f0-9]{64}\n$')
+        manifest = json.loads((session_acl / 'config/manifest.json').read_text())
+        self.assertEqual(manifest['mode'], 'audited')
+        self.assertEqual(manifest['policy'], 'audited')
+        # An audited snapshot without the mirror snapshot is refused.
+        missing = self.runtime / 'session-audited-missing'
+        missing.mkdir(mode=0o700)
+        result = self.snapshot(missing, mode='audited', write_mirror=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('missing mirror snapshot', result.stderr)
+        self.assertFalse((missing / 'config/manifest.json').exists())
+
+    def test_mirror_and_audited_identities_differ_for_the_same_inputs(self):
+        mirror = self.runtime / 'session-mirror-identity'
+        audited = self.runtime / 'session-audited-identity'
+        mirror.mkdir(mode=0o700)
+        audited.mkdir(mode=0o700)
+        first = self.snapshot(mirror, mode='mirror')
+        second = self.snapshot(audited, mode='audited')
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertIn(' mode=mirror ', first.stdout)
+        self.assertIn(' mode=audited ', second.stdout)
+        self.assertNotEqual(first.stdout, second.stdout)
 
     def test_tampered_oversized_and_outside_local_snapshots_are_refused(self):
         cases = {}
