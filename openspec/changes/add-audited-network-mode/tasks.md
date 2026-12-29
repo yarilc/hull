@@ -39,17 +39,17 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
 
 ## 1. Branch and planning commit
 
-- [ ] 1.1 Create the branch and commit the plan:
+- [x] 1.1 Create the branch and commit the plan:
   - Confirm that `hull-core` is clean on `main` at `294b8210`, apart from the untracked `openspec/changes/add-audited-network-mode/`.
   - Run `git switch -c add-audited-network-mode main`.
   - Stage only the change directory, run `python3 -I -B .github/scripts/privacy.py staged`, and commit it as `Propose add-audited-network-mode`.
 
   Verify that `openspec validate add-audited-network-mode --strict` reports no error or warning, that `git status` is clean, and that `git log --oneline -2` shows the commit on top of `294b8210`.
-- [ ] 1.2 Run `python3 -I tools/select-tests.py` for the files that the proposal's Impact section names. Keep its output and `map sha256` in the scratch log for the record (task 9.3). Verify that the log holds the output.
+- [x] 1.2 Run `python3 -I tools/select-tests.py` for the files that the proposal's Impact section names. Keep its output and `map sha256` in the scratch log for the record (task 9.3). Verify that the log holds the output.
 
 ## 2. Mode plumbing, guard mapping and trusted identity
 
-- [ ] 2.1 In `launcher/core.sh` (design D1, D5):
+- [x] 2.1 In `launcher/core.sh` (design D1, D5):
   - Accept `audited` in both mode validation branches, and list it in the invalid-mode message.
   - Set `restricted=1` and `egress_enabled=1` for it, and reuse mirror mode's runtime-directory and egress-image guidance.
   - Add an `egress_modes` case pattern and use it where the core tests for mirror and provider together.
@@ -64,7 +64,7 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
   - the offline notice text.
 
   Verify with `python3 -B tools/parallel_tests.py -k Launcher test_launcher`, `bash -n launcher/core.sh` and `bash tools/shellcheck.sh .`.
-- [ ] 2.2 In `network/session.py` (design D2, D4):
+- [x] 2.2 In `network/session.py` (design D2, D4):
   - Add `EGRESS_MODES = ('mirror', 'audited', 'provider')`.
   - Add `audited` to the `prepare`, `start` and `agent-args` choices.
   - Pass `--mode` to `control_command` for every egress mode.
@@ -79,7 +79,7 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
   - the mirror cache accepted.
 
   Verify with `python3 -B tools/parallel_tests.py test_session` on Python 3.9 and on the session's Python, and with `git diff --stat main -- network/guard.c network/guard_landlock.h network/guard_seccomp.h` printing nothing.
-- [ ] 2.3 In `network/control.py` (design D4), treat `audited` like `mirror` in `snapshot`:
+- [x] 2.3 In `network/control.py` (design D4), treat `audited` like `mirror` in `snapshot`:
   - no policy;
   - the mirror snapshot required;
   - the ACL, local and cache inputs accepted;
@@ -94,7 +94,7 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
 
 ## 3. Public HTTPS rule in the trusted proxy
 
-- [ ] 3.1 In `network/proxy.py` (design D3), add these keyword arguments to `Proxy`: `audited=False`, and `audited_fixture` with an empty mapping as default. In `tunnel()`, add step 3 after the tunnel grants and the local endpoints:
+- [x] 3.1 In `network/proxy.py` (design D3), add these keyword arguments to `Proxy`: `audited=False`, and `audited_fixture` with an empty mapping as default. In `tunnel()`, add step 3 after the tunnel grants and the local endpoints:
   - an IP literal gives `invalid-request`;
   - a port other than 443 gives `policy-denied` before any resolution;
   - a DNS name on 443 is admitted with an empty ID and `expected = host`.
@@ -110,7 +110,7 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
   - the `open` and `closed` records with an empty ID.
 
   Verify with `python3 -B tools/parallel_tests.py test_tls_proxy test_tls_client_hello`.
-- [ ] 3.2 Cover the precedence of design D3 in `tests/test_tls_proxy.py` and `tests/test_local_forward.py`:
+- [x] 3.2 Cover the precedence of design D3 in `tests/test_tls_proxy.py` and `tests/test_local_forward.py`:
   - a declared `https://llm.lan:443` with a private answer admitted under the local class, with its endpoint ID;
   - a declared `https://192.168.1.50:443` admitted without a server name, and refused with one;
   - a declared `http://llm.lan:443` refused with `local-scheme` even when the resolver offers a public answer;
@@ -120,7 +120,7 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
   - a declared `http://` endpoint still forwarded.
 
   Verify with `python3 -B tools/parallel_tests.py test_tls_proxy test_local_forward`.
-- [ ] 3.3 In `proxy.main()` (design D4, D10):
+- [x] 3.3 In `proxy.main()` (design D4, D10):
   - Accept the mode `audited` and check it against `EGRESS_MODE` and `manifest['mode']`.
   - Load the mirror, ACL and local snapshots as in mirror mode, and build `Proxy(..., audited=True)`.
   - Add the keyword argument `audited_fixture=None`, refused outside `audited` mode, and refuse `connect_fixture` in `audited` mode.
@@ -135,7 +135,7 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
 
 ## 4. Engine proxy settings
 
-- [ ] 4.1 In `setup/engine.py` (design D6):
+- [x] 4.1 In `setup/engine.py` (design D6):
   - Add `PROXY_URL` and `NO_PROXY`.
   - Add `container_options(..., egress=False)`, which adds `--env` for the six fixed settings when true and keeps `--http-proxy=false`.
   - Accept `--egress 1` in `parse_options` and the `options` usage, and refuse any other value.
@@ -151,8 +151,8 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
   Extend `tests/test_launcher.py` with the engine options in `mirror`, `audited` and `provider` launches, and none in `offline` and `unrestricted` launches.
 
   Verify with `python3 -B tools/parallel_tests.py test_engine test_launcher` on Python 3.9 and on the session's Python, and with `bash tools/shellcheck.sh .`.
-- [ ] 4.2 Set `http_proxy = false` in `[containers]` of `launcher/engine/containers.conf`, with a comment that names design D6. Extend `tests/test_engine.py` with a check of the setting. Verify with `python3 -B tools/parallel_tests.py test_engine test_image_pins`.
-- [ ] 4.3 Extend `tests/engine_runtime_cases.py` with an egress-session case through the production guard, relay and proxy, using the controlled qualification peer or a private-address engine network, never the Internet:
+- [x] 4.2 Set `http_proxy = false` in `[containers]` of `launcher/engine/containers.conf`, with a comment that names design D6. Extend `tests/test_engine.py` with a check of the setting. Verify with `python3 -B tools/parallel_tests.py test_engine test_image_pins`.
+- [x] 4.3 Extend `tests/engine_runtime_cases.py` with an egress-session case through the production guard, relay and proxy, using the controlled qualification peer or a private-address engine network, never the Internet:
   - the engine's `.Config.Env` holding exactly the six settings and no caller proxy variable;
   - the readiness probe succeeding with no proxy record;
   - a nested container without options holding no proxy variable;
@@ -162,7 +162,7 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
 
 ## 5. Traffic summary
 
-- [ ] 5.1 Add `--summary` to `setup/netlog.py` (design D8):
+- [x] 5.1 Add `--summary` to `setup/netlog.py` (design D8):
   - grouping, counting and skipping rules;
   - the readable and the `--json` forms;
   - the notices on stderr;
@@ -184,11 +184,11 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
   - both refused combinations.
 
   Verify with `python3 -B tools/parallel_tests.py test_netlog` on Python 3.9 and on the session's Python.
-- [ ] 5.2 Update `docs/templates/help/netlog.txt.tmpl` with the "Traffic summary help" scenario of `wrapper-help`, and run `python3 -I tools/render_docs.py`. Verify with `python3 -I tools/render_docs.py --check` and `python3 -B tools/parallel_tests.py test_render_docs`.
+- [x] 5.2 Update `docs/templates/help/netlog.txt.tmpl` with the "Traffic summary help" scenario of `wrapper-help`, and run `python3 -I tools/render_docs.py`. Verify with `python3 -I tools/render_docs.py --check` and `python3 -B tools/parallel_tests.py test_render_docs`.
 
 ## 6. Qualification
 
-- [ ] 6.1 In `network/qualification_records.py` (design D10):
+- [x] 6.1 In `network/qualification_records.py` (design D10):
   - Replace the `provider` and `mirror` arguments of `expected_checks` with `mode`, and update every caller.
   - Add `AUDITED_CHECKS`.
   - Accept `audited` in the `fingerprint` mode list.
@@ -201,7 +201,7 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
   - a qualification input with `audited` in another mode refused.
 
   Verify with `python3 -B tools/parallel_tests.py test_qualification test_session` on Python 3.9 and on the session's Python.
-- [ ] 6.2 Implement the `audited` fixture (design D10):
+- [x] 6.2 Implement the `audited` fixture (design D10):
   - `qualify.py case()` writes the `audited` `connect.json` and the qualification input;
   - `session.py start` checks `connect.json` as a trusted file for `audited` probes;
   - `qualification_proxy.py` reads `connect.json` only in `audited` mode, passes `audited_fixture`, and resolves `qualification.invalid:443` and `qualification-unsafe.invalid:443` to the peer at `127.0.0.1:8443`;
@@ -213,7 +213,7 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
   - `--mode audited` accepted.
 
   Verify with `python3 -B tools/parallel_tests.py test_qualification test_tls_proxy`.
-- [ ] 6.3 Implement the `audited` probe sequence in `network/qualification_probe.py`, and the gate checks in `network/qualify.py` (design D10, the probe and gate tables):
+- [x] 6.3 Implement the `audited` probe sequence in `network/qualification_probe.py`, and the gate checks in `network/qualify.py` (design D10, the probe and gate tables):
   - the counters;
   - the post-TLS evidence window, with a message that names the leaking probe;
   - the five record checks through `unique_object`;
@@ -229,7 +229,7 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
   - an offline engine with a proxy variable failing.
 
   Verify with `python3 -B tools/parallel_tests.py test_qualification`.
-- [ ] 6.4 Run `bash tests/run-runtime.sh --qualification` with `audited` among the modes. Run `bash tests/run-runtime.sh --network`, extended in `tests/test_network_runtime.py` with an `audited` session:
+- [x] 6.4 Run `bash tests/run-runtime.sh --qualification` with `audited` among the modes. Run `bash tests/run-runtime.sh --network`, extended in `tests/test_network_runtime.py` with an `audited` session:
   - a fixture tunnel on 443;
   - a denied `:8443` and a denied plain-HTTP request;
   - a direct socket still denied;
@@ -241,7 +241,7 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
 
 ## 7. Setup and platform entries
 
-- [ ] 7.1 In `setup/common.py` and `setup/setup.py` (design D11):
+- [x] 7.1 In `setup/common.py` and `setup/setup.py` (design D11):
   - Add `EGRESS_MODES` and the full mode tuple, and use them in the schema, the saved-preference checks and every egress branch.
   - Add `audited` to `NETWORK_MODES`.
   - Write the explanation texts, with `unrestricted` as the emergency fallback.
@@ -256,8 +256,8 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
   - a test that `setup/common.py` `EGRESS_MODES` equals `network/session.py` `EGRESS_MODES`.
 
   Verify with `python3 -B tools/parallel_tests.py test_setup` on Python 3.9 and on the session's Python.
-- [ ] 7.2 In `setup/smoke.py`, add the `audited` deny path of design D11. Extend the smoke cases in `tests/test_setup.py`. Verify with `python3 -B tools/parallel_tests.py test_setup`.
-- [ ] 7.3 Platform entries:
+- [x] 7.2 In `setup/smoke.py`, add the `audited` deny path of design D11. Extend the smoke cases in `tests/test_setup.py`. Verify with `python3 -B tools/parallel_tests.py test_setup`.
+- [x] 7.3 Platform entries:
   - Add `audited` to `$modeList` in `launcher/windows/core.ps1` and to the literal in `tests/windows/shim_tests.ps1`, with a forwarding case.
   - Add a case to `tests/test_macos_launcher.py` asserting that `<P>_NETWORK=audited` reaches the guest unchanged.
 
@@ -265,32 +265,32 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
 
 ## 8. Documentation, inventories and changelog
 
-- [ ] 8.1 Update the renderer and the templates (design D12):
+- [x] 8.1 Update the renderer and the templates (design D12):
   - In `tools/render_docs.py`, update `_help_network` and add the `audited` row of `_network_and_auth_section`.
   - In `docs/templates/README.md.tmpl`, merge the mode sentence with the local-endpoint paragraph, so the template stays at or under 91 lines.
   - Update the security, mirrors and toolchains templates, the README anchor of the renamed mirrors heading, and the disclosure of "Audited mode disclosure and the emergency fallback".
   - Add a check to `tests/test_render_docs.py` that the README template has no more lines than on `main`.
 
   Run `python3 -I tools/render_docs.py`. Verify with `python3 -I tools/render_docs.py --check`, `python3 -B tools/parallel_tests.py test_render_docs`, and `wc -l docs/templates/README.md.tmpl` printing at most 91.
-- [ ] 8.2 Update the other documents:
+- [x] 8.2 Update the other documents:
   - `docs/network-contract.md`: the `audited` row of the mode table, the public rule and its precedence, the readiness identity, and the engine section with the pull and build behavior of design D6 and D7;
   - `network/README.md`: the readiness line and the public rule;
   - `CHANGELOG.md`: an `Unreleased` entry naming the setup rerun, the proxy and engine image rebuilds and the requalification.
 
   Verify with `python3 -B tools/parallel_tests.py test_alignment test_parity`.
-- [ ] 8.3 Add `audited-network-mode` to the `product` list of `tools/spec-classes.json`, in alphabetical order. Verify with `python3 -B tools/parallel_tests.py test_parity test_areas test_alignment` and `python3 -I tools/select-tests.py` for the changed files.
+- [x] 8.3 Add `audited-network-mode` to the `product` list of `tools/spec-classes.json`, in alphabetical order. Verify with `python3 -B tools/parallel_tests.py test_parity test_areas test_alignment` and `python3 -I tools/select-tests.py` for the changed files.
 
 ## 9. Integration verification and record
 
-- [ ] 9.1 Run what `python3 -I tools/select-tests.py` prints for the changed files, with independent checks in parallel subagents on a cheaper, faster model. Each check has its own prepared script, scratch directory and log under `.scratch/add-audited-network-mode/`. Run the host-side modules on Python 3.9 as well. Also run:
+- [x] 9.1 Run what `python3 -I tools/select-tests.py` prints for the changed files, with independent checks in parallel subagents on a cheaper, faster model. Each check has its own prepared script, scratch directory and log under `.scratch/add-audited-network-mode/`. Run the host-side modules on Python 3.9 as well. Also run:
   - `git diff --check main`;
   - `python3 -I tools/legacy-names.py .`;
   - `bash tools/shellcheck.sh .` and `bash tools/powershell.sh .`;
   - `openspec validate add-audited-network-mode --strict`.
 
   Verify each report against its log, and confirm that no failure is caused by the change.
-- [ ] 9.2 Check that `git diff --stat main...HEAD` touches no file under `openspec/specs/`, no wrapper checkout, no guard source and no line of `network/revisions.py`. Check that no artifact names an AI model.
-- [ ] 9.3 Add the record to `docs/validation.md`, at the top, below the title, headed `## Change: add-audited-network-mode (<date>)`, with actual evidence:
+- [x] 9.2 Check that `git diff --stat main...HEAD` touches no file under `openspec/specs/`, no wrapper checkout, no guard source and no line of `network/revisions.py`. Check that no artifact names an AI model.
+- [x] 9.3 Add the record to `docs/validation.md`, at the top, below the title, headed `## Change: add-audited-network-mode (<date>)`, with actual evidence:
   - the starting state (`main` at `294b8210`) and the session;
   - the `select-tests.py` output and `map sha256`;
   - the unit results on the session's Python and on Python 3.9;
@@ -301,7 +301,7 @@ Work in `hull-core` only, on the branch `add-audited-network-mode`.
   - a "Follow-up after closure (pending)" list.
 
   Commit the implementation in focused commits and the record as `Record add-audited-network-mode`, each after `python3 -I -B .github/scripts/privacy.py staged`. Verify that `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passes and that `git status` is clean.
-- [ ] 9.4 Remove the runner's own scratch subdirectories under `.scratch/add-audited-network-mode/`, keeping the unit brief. Verify that they no longer exist. Stop here: the runner does not sync specs, archive, merge, tag, propagate, update the shared memory, delete the branch or push.
+- [x] 9.4 Remove the runner's own scratch subdirectories under `.scratch/add-audited-network-mode/`, keeping the unit brief. Verify that they no longer exist. Stop here: the runner does not sync specs, archive, merge, tag, propagate, update the shared memory, delete the branch or push.
 
 ## Follow-up after closure
 

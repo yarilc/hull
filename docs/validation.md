@@ -1,5 +1,171 @@
 # Validation record
 
+## Change: `add-audited-network-mode` (2026-12-29)
+
+**Start and session.** Branch `add-audited-network-mode` from `main`
+`294b821077d27625e1b6db449c0562eb80d9ec79`, with commits `3f66093`
+(proposal), `55f4138` (mode plumbing), `952632a` (public HTTPS rule in the
+proxy), `8066fca` (engine proxy settings), `5509f9a` (`--hull-netlog
+--summary`), `6c37880` (qualification), `d8c7953` (setup and platform
+entries), `102480d` (documentation), `f7684eb` (engine tests runnable on
+Python 3.9) and `eecf5e7` (local endpoint command in the runtime test
+install), plus this record. Host: Linux `7.2.11-300.fc45.aarch64` `aarch64`,
+host Python 3.11.2, workspace on `virtiofs`, rootless Podman client 4.3.1
+(`cgroupfs` manager, Netavark, no `newuidmap`), `localhost/docgen:1.1.0`
+(Python 3.12.3) and `localhost/al2023-systemd:1.1.0` (Python 3.9.25). The
+runtime images (`localhost/hull-core:latest`,
+`localhost/hull-core-guard-toolchain:development`,
+`localhost/hull-core-engine:latest`) and the proxy image base
+(`docker.io/library/python@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254`)
+were absent by `podman image exists`. Unit runs used `-B`, unset
+`XDG_CACHE_HOME`, `XDG_DATA_HOME` and `XDG_STATE_HOME`, removed
+`/usr/local/bin` from `PATH`, and private `0700` `HULL_TEST_TMPDIR`
+directories (under `.scratch/add-audited-network-mode/runner/` on the host,
+on the container's own private tmpfs inside the images).
+
+**Selection.** `python3 -I tools/select-tests.py main HEAD` reported 65
+changed paths at tier default; map sha256
+`491c8cfa1268c5fdb292e67e10141f7d951987db7bd0e941213cb76d1c2eb412` (the map
+is unchanged from the planning selection). All new source, help, test and
+documentation paths were mapped; the four changed fixture help copies under
+`tests/fixtures/` are classified `full` by the existing map and therefore
+print `Selects everything`, so the selected unit pipeline is the whole unit
+discovery. The selection output is kept in
+`.scratch/add-audited-network-mode/runner/select-tests-final.log` before the
+runner scratch directory is removed. The selected checks, lint, Python 3.9
+compile list, runner modes and manual steps were run or recorded unavailable
+below.
+
+**Unit results.**
+
+| Run | Result |
+| --- | --- |
+| Host Python 3.11.2 full unit discovery (`python3 -B tools/parallel_tests.py`) | 1554 tests in 313.973 s, `FAILED (failures=8, errors=2, skipped=108)`. The failures and errors are exactly the two expected pre-sync spec checks and the pre-existing host issues named below; all change-specific tests passed. After the final two test-only commits, `tests.test_engine` (33 tests in 1.554 s) and `tests.test_network_runtime` (30 tests in 1.081 s, skipped=28) passed again. |
+| `localhost/docgen:1.1.0` Python 3.12.3 (`test_session`, `test_tls_proxy`, `test_tls_client_hello`, `test_local_forward`, `test_engine`, `test_netlog`, `test_qualification`, `test_setup`, `test_setup_wrapper`, `test_launcher`, `test_macos_launcher`, `test_network_runtime`, `test_render_docs`, `test_image_pins`) | 711 tests in 105.716 s, `FAILED (failures=4, skipped=38)`. The four failures are the SELinux smoke expectation, the two SELinux launcher-layout assertions and the pre-existing `hull-quartz` README preview overflow (165 lines against the 160-line cap); there were no errors, and all change-specific tests, including the audited qualification contracts, setup smoke and wrapper help checks, passed. After `eecf5e7`, `test_network_runtime` passed again (30 tests in 0.904 s, skipped=28). |
+| `localhost/al2023-systemd:1.1.0` Python 3.9.25 (the same modules) | 711 tests in 106.863 s, `FAILED (failures=4, errors=2, skipped=39)`. The four failures are the same SELinux and `hull-quartz` baseline issues; both errors are the pre-existing `PurePath.parents` slice limitation on Python 3.9 in `test_runtime_fixture_installs_every_qualified_file` and `test_checkout_installation_holds_every_qualified_file` (the same helper behavior recorded for earlier changes). `test_engine` passed on Python 3.9 after commit `f7684eb`; all change-specific host modules and tests passed. |
+| Python 3.9.25 compile of 27 changed Python files (`compile()` in `localhost/al2023-systemd:1.1.0`) | `PY39_COMPILE_OK 27`, exit 0. No `match`, runtime `X | Y` annotations or `asyncio.timeout` were introduced in the host modules. |
+
+Baseline host issues in this session (not caused by this change):
+`test_render_docs` `test_render_preview_against_sibling_wrappers` sees 165
+README lines for sibling `hull-quartz` (limit 160); the branch template has
+89 lines (at most `main`'s 91) and reduces the baseline 166-line preview to
+165, so the overflow is the pre-existing one; `test_setup` has two
+`OSError: [Errno 9] Bad file descriptor` cases and one SELinux smoke
+expectation; `test_launcher` has four process-rlimit/SELinux labeling
+assertions (two tests, each in the isolated and shared layouts). The full
+discovery also includes the two expected pre-sync failures:
+`test_alignment.SpecAlignmentCheckout.test_checkout_specs_are_aligned` and
+`test_parity.SpecClasses.test_every_reference_capability_has_one_class`
+report that product capability `audited-network-mode` has no main spec yet;
+the runner does not edit `openspec/specs/` and spec sync/archive is the
+follow-up below. The same SELinux expectations and Python 3.9 `PurePath`
+errors appear in the container runs; they are environment or baseline
+issues, not change-caused failures.
+
+**Runtime, engine and qualification acceptance (tasks 4.3 and 6.4).**
+Unavailable in this session. All selected runner modes (`--setup`,
+`--setup-runtime`, `--qualification`, `--wrapper`, the default runtime mode,
+`--network-feasibility`, `--network-policy`, `--mux`, `--guard` and
+`--network`) require `localhost/hull-core:latest`, which is absent; the
+engine runtime and network cases also need the engine image
+(`localhost/hull-core-engine:latest`), the guard toolchain image
+(`localhost/hull-core-guard-toolchain:development`) and the proxy image base,
+all absent, and a rootless engine without `newuidmap` cannot start the
+nested engine used by those cases. Task 4.3 is committed as
+`test_egress_session_engine_proxy_environment_readiness_nested_and_build` in
+`tests/engine_runtime_cases.py`; its checks of the engine environment, the
+six fixed settings without caller proxy variables, the proxy-free readiness
+probe, the nested container without proxy variables and the
+`--network=host` build `RUN` reaching `127.0.0.1:18080` were not executed
+and are recorded unavailable. Task 6.4's `audited` runtime additions in
+`tests/test_network_runtime.py` and `tests/network_tls_fixture.py` are
+committed; `test_audited_session_public_tls_denials_mirror_local_and_summary`
+and `QualificationRuntime.test_installed_audited_qualification_requires_its_own_report`
+skipped in the unit batches (`requires real rootless engine` and `requires
+disposable native rootless harness`), and `tests/run-runtime.sh
+--qualification` and `--network` could not run for the same missing-image
+and `newuidmap` reasons. The audited qualification contracts, gate checks,
+probe fixtures and mode-bound report tests passed on host Python, Python 3.12
+and Python 3.9.
+
+**Observed build-step behavior (design D7).** Not observed in this session:
+task 4.3 could not run, so whether Buildah passes the engine's proxy variables
+into a `--network=host` `RUN` step by default remains unknown. The committed
+documentation states that a `--network=host` build step joins the engine
+namespace, reaches `127.0.0.1:18080` and `:18081`, can be given the proxy
+explicitly with `--build-arg HTTPS_PROXY=http://127.0.0.1:18080` (or
+`--http-proxy=true`), and that the engine variables are not guaranteed to
+propagate; the runtime observation belongs to the follow-up after closure.
+
+**Static and repository checks.** `bash tools/shellcheck.sh .` passed (exit
+0); `bash tools/powershell.sh .` passed PSScriptAnalyzer and
+`tests/windows/shim_tests.ps1` with `78 cases, 0 failed` (including the
+`audited` forwarding case); `bash -n launcher/core.sh` passed;
+`python3 -I tools/render_docs.py` regenerated every rendered file and
+`python3 -I tools/render_docs.py --check` passed; `python3 -I
+tools/parity.py check` reported all sections aligned; `python3 -I
+tools/legacy-names.py .` passed; `openspec
+validate add-audited-network-mode --strict` reported the change valid;
+`git diff --check main` was clean; `python3 -I -B
+.github/scripts/package_release.py --report-smoke` exited 0 with its
+release-smoke note; the selected pinned `actionlint` check on
+`.github/workflows/ci.yml` and `.github/workflows/release.yml` exited 0
+without findings. `git diff --stat main...HEAD` touched no file under
+`openspec/specs/`, no wrapper checkout, no guard source
+(`network/guard.c`, `network/guard_landlock.h`, `network/guard_seccomp.h`),
+no line of `network/revisions.py` and no file under `.github/workflows/`. No
+rendered file was hand-edited, no sibling checkout was modified, and no
+artifact names an AI model; the commit sequence passed `privacy.py staged`
+and `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passed on
+the final head.
+
+**Maintenance note.** Setup must be rerun: it rebuilds the egress proxy
+image (new proxy code and audited admission rule) and the engine image
+(`launcher/engine/containers.conf` sets `http_proxy = false` and
+`setup/engine.py` carries the fixed proxy settings), and every restricted
+installation must be qualified again because the code digests change and
+reports are bound to their mode. Revisions are unchanged: `MUX_PROTOCOL = 3`,
+`GUARD_MUX = 2`, `TLS_ENFORCEMENT = tls-clienthello-sni-v2`,
+`GUARD_REVISION = abi3-seccomp-mux-v2` and qualification `REVISION =
+local-enforcement-v3`.
+
+**Checks that shared an engine.** The final Python 3.12 and Python 3.9
+batches ran concurrently as two containers on the shared rootless Podman
+engine; the targeted docgen/al2023 `test_engine` and `test_setup_wrapper`
+runs followed the same at-most-two-containers rule, and the actionlint and
+Python 3.9 compile containers also ran together (two containers). Host unit
+runs started no containers; the ShellCheck and PowerShell lint containers
+ran without overlapping a container batch.
+
+**Follow-up after closure (pending).**
+- Sync the change specs into `openspec/specs/` and archive the change; the
+  two spec-classes checks then pass without changing
+  `tools/spec-classes.json`.
+- Run the selected runner modes `--setup`, `--setup-runtime`,
+  `--qualification`, `--wrapper`, the default mode, `--network-feasibility`,
+  `--network-policy`, `--mux`, `--guard` and `--network` on WSL and on the
+  macOS Podman Machine at the next product release's host runs.
+- Execute task 4.3's engine runtime case and record the observed design D7
+  build-step behavior; update the documentation if the observation differs
+  from the conservative statement above.
+- Execute task 6.4's `audited` qualification and network runtime sessions
+  through `tests/run-runtime.sh --qualification` and `--network` with the
+  prepared images, including the audited fixture tunnel, denied `:8443` and
+  plain HTTP, direct socket denial, mirror read, local endpoint and
+  `--hull-netlog --summary`.
+- Operator check of an `audited` session with real public hosts: a web
+  fetch, a release download and a `podman pull` from a public registry in the
+  session engine, each reviewed with `--hull-netlog --summary`.
+- Operator check of a `podman pull` in a `mirror` session with a tunnel grant
+  for a registry host, and its refusal without one.
+- `<P>_NETWORK=audited` through the managed macOS command, and through the
+  Windows entry on Windows PowerShell 5.1.
+- An agent wrapper's `audited` session with real authentication, after its
+  adoption.
+- Adoption of the next reference tag by the six wrappers, each with its
+  checklist, including alignment of wrapper hooks that branch on the mode,
+  such as provider URL settings.
+
 ## Change: `add-local-egress-endpoints` (2026-12-28)
 
 **Start and session.** Branch `add-local-egress-endpoints` from `main`
