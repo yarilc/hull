@@ -430,6 +430,46 @@ class RenderDocsTests(unittest.TestCase):
         for method in agent.auth:
             self.assertIn(f'`{method}`', agent_guide)
 
+    def test_reference_guide_keeps_its_sections(self):
+        profile = self.ap.load(ROOT / self.ap.PROFILE)
+        notes = self.tool.load_setup_notes(ROOT)
+        rendered = self.tool.render_all(
+            self.templates, profile, notes='', is_reference=True, setup_guide=True,
+            setup_notes=notes)['docs/setup.md']
+        self.assertIn('Basic setup selects `mirror` for this profile', rendered)
+        self.assertIn('proposes `offline` because this profile declares no authentication methods', rendered)
+        self.assertIn('Authentication methods are not applicable', rendered)
+        self.assertIn('Approval bypass is not applicable', rendered)
+        self.assertIn('It checks the `bash` shell;', rendered)
+        self.assertIn('Login assistance is not applicable', rendered)
+        self.assertNotIn('agent wrappers', rendered)
+        self.assertNotIn('hull-amber.ps1', rendered)
+        self.assertNotIn('ANTHROPIC_API_KEY', rendered)
+        non_reference = self.tool.render_all(
+            self.templates, profile, notes='', is_reference=False, setup_guide=True,
+            setup_notes=notes)['docs/setup.md']
+        self.assertEqual(rendered.splitlines()[1:], non_reference.splitlines()[1:])
+        self.assertNotEqual(rendered.splitlines()[0], non_reference.splitlines()[0])
+
+    def test_agent_setup_notes_render_in_each_product_guide(self):
+        for product in sorted((ROOT / 'products').iterdir()):
+            if product.name == self.ap.load(ROOT / self.ap.PROFILE).name:
+                continue
+            with self.subTest(product=product.name):
+                _, profile, notes = self.tool.load_target_inputs(product)
+                setup_notes = self.tool.load_setup_notes(product)
+                self.assertTrue(setup_notes.strip())
+                rendered = self.tool.render_all(
+                    self.templates, profile, notes=notes, is_reference=False,
+                    setup_guide=True, setup_notes=setup_notes, product_definition=True)
+                guide = rendered['docs/setup.md']
+                self.assertIsNone(self.tool.PLACEHOLDER_RE.search(guide))
+                for paragraph in [part.strip() for part in setup_notes.split('<!-- setup-notes:')][1:]:
+                    body = paragraph.split('-->', 1)[1].strip()
+                    first_line = body.splitlines()[0]
+                    self.assertIn(first_line, guide)
+                self.assertIn(f'docs/validation/{product.name}.md', guide)
+
     def test_setup_notes_slot_refusals(self):
         profile = self.ap.load(ROOT / self.ap.PROFILE)
         cases = (

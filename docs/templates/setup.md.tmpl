@@ -34,14 +34,14 @@ inside the Linux Podman Machine.
 {{SETUP_AUTH_METHODS}}
 
 On a fresh installation, basic setup uses shared state and the current
-workspace. On native Linux, shared state defaults to `~/.config/<wrapper>` and
+workspace. On native Linux, shared state defaults to `~/.{{CONFIG_HOME}}` and
 the profile's shared directories; on macOS and Windows Podman Machine hosts, shared state
-defaults to `${HOME}/.config/hull/<wrapper>/config` (and isolated state
-defaults to `${HOME}/.config/hull/<wrapper>/state`) with shared
+defaults to `${HOME}/.config/hull/{{NAME}}/config` (and isolated state
+defaults to `${HOME}/.config/hull/{{NAME}}/state`) with shared
 directories under `${HOME}/.config/hull/shared/<relative>`, so user data
 survives machine recreation. When a host sandbox directory is active, setup
 saves portable non-secret choices (`schema_version: 1`) atomically to
-`${HOME}/.config/hull/<wrapper>/preferences.json` on activation and seeds
+`${HOME}/.config/hull/{{NAME}}/preferences.json` on activation and seeds
 fresh-machine setup defaults from it without copying or importing guest-local
 credentials. Reruns offer the same resource and CA defaults and reuse
 applicable defaults for omitted choices such as installation location, state
@@ -499,7 +499,7 @@ non-secret JSON and execs the installed wrapper; preferences are never sourced
 as shell code. It preserves current directory, stdin, arguments, terminal and
 exit/signal handling. Settings provide defaults only for variables absent from
 the environment. Explicit values, including empty values, take precedence and
-must pass normal validation. A nonempty `{{ENV_PREFIX}}_CONFIG_DIR` conflicts with an
+must pass normal validation. A nonempty `{{CONFIG_DIR_ENV}}` conflicts with an
 isolated home; unset it deliberately rather than expecting setup to discard it.
 
 The installation and command remain outside writable mounts on every managed
@@ -607,7 +607,7 @@ persistent effects remain and are reported; setup does not remove shared
 engine resources or undo service enablement automatically.
 
 Each wrapper owns its setup image IDs. Setup labels the proxy, engine and
-guard toolchain images it builds with `io.hull.product=<wrapper>`, so different
+guard toolchain images it builds with `io.hull.product={{NAME}}`, so different
 wrappers on the same Podman engine get distinct immutable image IDs while
 Podman still shares their underlying filesystem layers on disk. Multiple
 releases of the same wrapper can still share an image ID when build inputs are
@@ -631,7 +631,7 @@ names it and no release records its image ID, in every installation root of
 every wrapper that uses that engine. Run the commands below where the
 installations and their images are: on Linux and WSL as the user who ran setup,
 and on macOS and Windows inside the machine (`podman machine ssh hull`). The
-glob covers the default installation roots, `~/.local/lib/<wrapper>`; add
+glob covers the default installation roots, `~/.local/lib/{{NAME}}`; add
 `<root>/releases/*/setup.json` for every other root, which the `installation=`
 line of its managed command names. The commands change nothing: they print the
 tags that can be removed, and stop when they find no release.
@@ -768,15 +768,15 @@ stay on guest storage (see [macOS guide](macos.md#host-persistence-confighull-vs
 Setup from the macOS entry also installs the managed command on the Mac
 (`install-macos-managed-command`):
 - Before contacting the guest, the entry refuses an unrelated file at
-  `~/.local/bin/<name>`, or a `~/.local/lib/<name>` that is not a private
+  `~/.local/bin/{{NAME}}`, or a `~/.local/lib/{{NAME}}` that is not a private
   directory of the operator.
 - Both setup plans list `macOS command: <path>` before applying. Basic setup
   resolves the Linux paths automatically. In advanced setup, the path prompts
   identify settings that refer to the Linux guest.
 - Only when the guest setup completes does the entry write the Mac copy:
   - every setup input, with the bytes sent to the guest, into a new private
-    `~/.local/lib/<name>/releases/<id>`;
-  - an atomic replacement of `~/.local/lib/<name>/current`;
+    `~/.local/lib/{{NAME}}/releases/<id>`;
+  - an atomic replacement of `~/.local/lib/{{NAME}}/current`;
   - the managed command, a `/bin/sh` script that runs the copy's entry.
 
   Setup run from the installed copy keeps that copy. A declined, failed or
@@ -825,9 +825,11 @@ manifest digest are published in the [Rocky Linux ARM64 manifest](https://hub.do
 ## Readiness and authentication
 
 Setup smoke-checks the actual installed wrapper with the selected state, network
-and CA settings, without credentials in its environment. {{SETUP_SMOKE_CHECK}} offline smoke also exercises enforced Unix socket denial, direct egress
-denial and own-loopback/pair compatibility. ABI query success alone is not
-accepted. Failure prevents activation and returns nonzero.
+and CA settings, without credentials in its environment.
+{{SETUP_SMOKE_CHECK}}
+offline smoke also exercises enforced Unix socket denial, direct egress denial
+and own-loopback/pair compatibility. ABI query success alone is not accepted.
+Failure prevents activation and returns nonzero.
 
 When the smoke launch fails, or does not confirm readiness, setup prints the
 last lines of the wrapper's standard error, labeled `{{NAME}}: smoke:`,

@@ -190,7 +190,7 @@ six wrappers only, and change none of them. Put session scratch under
 
 ## 4. Setup guides
 
-- [ ] 4.1 Write `agent/setup-notes.md` for each agent product from its
+- [x] 4.1 Write `agent/setup-notes.md` for each agent product from its
   wrapper's hand-written `docs/setup.md` (design D5). Use only the `intro`,
   `preparation` and `readiness` slots.
 
@@ -200,7 +200,7 @@ six wrappers only, and change none of them. Put session scratch under
   that now states it, or why the fact no longer applies. Run
   `python3 -I tools/render_docs.py --check` and
   `python3 -I tools/assemble.py check`.
-- [ ] 4.2 Remove `SETUP_REFERENCE_TEXT` and the reference branch of
+- [x] 4.2 Remove `SETUP_REFERENCE_TEXT` and the reference branch of
   `_setup_tokens` from `tools/render_docs.py` (design D5). Where a derived
   token loses a reference fact, state it from the profile, such as the smoke
   check of `bash`, and keep the guide's line width. Run
