@@ -85,8 +85,8 @@
     "product-hull-slate": "python3 -I tools/product-tests.py --product hull-slate"
   },
   "manual": {
-    "windows": "on a Windows host, from hull-core: .\\tools\\windows-validate.ps1 -Checkout <the Windows checkout>, on Windows PowerShell 5.1",
-    "macos": "copy the Darwin dispatch from the reference Bash entry into the wrapper Bash entry, then verify setup and launch on Apple Silicon with rootless libkrun using the docs/macos.md checklist"
+    "windows": "on a Windows host, from hull-core, in Windows PowerShell 5.1: .\\tools\\windows-validate.ps1 -Checkout <assembled or extracted product tree>, never on the monorepo root",
+    "macos": "on Apple Silicon with rootless libkrun, verify setup and launch of an assembled product tree using that tree's rendered docs/macos.md checklist"
   },
   "ignore": [
     "LICENSE",

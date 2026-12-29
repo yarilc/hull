@@ -384,7 +384,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
 
 ## 11. Remediation of the verification findings
 
-- [ ] 11.1 Update the manual steps in `tools/test-areas.json`:
+- [x] 11.1 Update the manual steps in `tools/test-areas.json`:
   - `macos`: verify setup and launch of an assembled product tree on Apple
     Silicon with rootless `libkrun`, using that tree's rendered
     `docs/macos.md` checklist. No step copies the Darwin dispatch, which
