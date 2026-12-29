@@ -40,8 +40,12 @@ Information:
 All other arguments are passed to fixture (or to Bash in shell mode) unchanged.
 
 Environment:
-  FIXTURE_AGENT_NETWORK offline, mirror, provider (default when unset or empty), or
-                           unrestricted
+  FIXTURE_AGENT_NETWORK offline, mirror, audited, provider (default when unset or empty), or
+                           unrestricted (emergency fallback; no guard, proxy or log)
+  Audited mode admits public HTTPS on port 443 and can send data to any public
+  service there; the proxy records only destination, port, timing, outcome and
+  byte counts, never inspects tunnel contents, and --hull-netlog --summary
+  reviews the traffic afterwards.
   FIXTURE_AGENT_MAINTENANCE authorize image preparation only with exact value 1
   FIXTURE_AGENT_IMAGE  image name (default: localhost/fixture-agent:latest)
   FIXTURE_CONFIG_DIR configuration directory (default: ~/.fixture)

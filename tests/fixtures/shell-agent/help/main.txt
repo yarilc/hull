@@ -40,9 +40,14 @@ Information:
 All other arguments are passed to bash (or to Bash in shell mode) unchanged.
 
 Environment:
-  FIXTURE_SHELL_NETWORK offline (default when unset or empty), mirror or unrestricted;
+  FIXTURE_SHELL_NETWORK offline (default when unset or empty), mirror, audited or
+                           unrestricted (emergency fallback; no guard, proxy or log);
                            provider is unavailable: the profile declares no
                            authentication method
+  Audited mode admits public HTTPS on port 443 and can send data to any public
+  service there; the proxy records only destination, port, timing, outcome and
+  byte counts, never inspects tunnel contents, and --hull-netlog --summary
+  reviews the traffic afterwards.
   FIXTURE_SHELL_MAINTENANCE authorize image preparation only with exact value 1
   FIXTURE_SHELL_IMAGE  image name (default: localhost/fixture-shell:latest)
   FIXTURE_SHELL_CONFIG_DIR configuration directory (default: ~/.config/fixture-shell)

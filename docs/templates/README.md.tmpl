@@ -47,9 +47,7 @@ cd /path/to/my-project
 {{NAME}}
 ```
 
-Both setup modes ask for the Podman Machine's CPU count and memory. To change
-either value on an existing machine, follow setup's manual removal guidance
-and rerun setup. Removing the machine deletes its guest-resident data.
+Both setup modes ask for the Podman Machine's CPU count and memory. To change either value on an existing machine, follow setup's manual removal guidance and rerun setup. Removing the machine deletes its guest-resident data.
 
 ### Windows (PowerShell 5.1 / 7)
 
@@ -73,7 +71,7 @@ The runtime image no longer includes the OpenSpec CLI, and sessions no longer sh
 
 ## Network Modes
 
-{{NETWORK_AND_AUTH_SECTION}} Local endpoints: `{{NAME}} --hull-local add <http|https>://<host>:<port>` (also `list`, `remove <id>`, `help`) declares exact services in the local class only (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `169.254.0.0/16`, `fc00::/7`; never cloud metadata, loopback or public addresses) for `mirror` and `provider` modes, stored in `${XDG_DATA_HOME:-~/.local/share}/hull-local/` on Linux or `shared/local/` under `~/.config/hull/` on Podman Machine hosts. Bind services to the host gateway address the backend reaches (`host.containers.internal`: `169.254.1.2` pasta, `10.0.2.2` slirp4netns, `192.168.127.254` gvproxy), trust private CAs only through `{{ENV_PREFIX}}_TRUST_HOST_CA`, and stream long responses (SSE or chunked; idle exchanges close after 300 seconds). Plain HTTP is unencrypted and inspected only at its request head; an endpoint is a two-way channel to everything that host and port serves. See [docs/mirrors.md](docs/mirrors.md#local-endpoints-mirror--provider-modes).
+{{NETWORK_AND_AUTH_SECTION}} Local endpoints: `{{NAME}} --hull-local add <http|https>://<host>:<port>` (also `list`, `remove <id>`, `help`) declares exact services in the local class only (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `169.254.0.0/16`, `fc00::/7`; never cloud metadata, loopback or public addresses) for `mirror`, `audited` and `provider` modes, stored in `${XDG_DATA_HOME:-~/.local/share}/hull-local/` on Linux or `shared/local/` under `~/.config/hull/` on Podman Machine hosts. Bind services to the host gateway address the backend reaches (`host.containers.internal`: `169.254.1.2` pasta, `10.0.2.2` slirp4netns, `192.168.127.254` gvproxy), trust private CAs only through `{{ENV_PREFIX}}_TRUST_HOST_CA`, and stream long responses (SSE or chunked; idle exchanges close after 300 seconds). Plain HTTP is unencrypted and inspected only at its request head; an endpoint is a two-way channel to everything that host and port serves. See [docs/mirrors.md](docs/mirrors.md#local-endpoints-mirror-audited--provider-modes).
 
 {{AGENT_NOTES}}
 

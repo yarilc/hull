@@ -114,12 +114,20 @@ def help_output_path(template_name):
 
 def _help_network(profile):
     prefix = profile.env_prefix
+    disclosure = (
+        '  Audited mode admits public HTTPS on port 443 and can send data to any public\n'
+        '  service there; the proxy records only destination, port, timing, outcome and\n'
+        '  byte counts, never inspects tunnel contents, and --hull-netlog --summary\n'
+        '  reviews the traffic afterwards.\n'
+    )
     if profile.auth:
-        return (f'  {prefix}_NETWORK offline, mirror, provider (default when unset or empty), or\n'
-                '                           unrestricted\n')
-    return (f'  {prefix}_NETWORK offline (default when unset or empty), mirror or unrestricted;\n'
+        return (f'  {prefix}_NETWORK offline, mirror, audited, provider (default when unset or empty), or\n'
+                '                           unrestricted (emergency fallback; no guard, proxy or log)\n'
+                + disclosure)
+    return (f'  {prefix}_NETWORK offline (default when unset or empty), mirror, audited or\n'
+            '                           unrestricted (emergency fallback; no guard, proxy or log);\n'
             '                           provider is unavailable: the profile declares no\n'
-            '                           authentication method\n')
+            '                           authentication method\n' + disclosure)
 
 
 def _help_provider(profile):
@@ -217,7 +225,7 @@ def _everyday_usage_table(profile):
         f'| Add or list host toolchains | `{name} --hull-toolchain add <recipe.json>` / `list` |',
         f'| Add or list dependency mirror profiles | `{name} --hull-mirror add <profile.json>` / `list` |',
         f'| Grant this project read-only web access, a tunnel grant or a local endpoint | `{name} --hull-acl add <rule>` / `add --tunnel <host>` / `list` / `remove <id>`; `{name} --hull-local add <http\\|https>://<host>:<port>` / `list` / `remove <id>` |',
-        f'| Show the session traffic log | `{name} --hull-netlog [--follow \\| --denied] [--session <n>] [--json]` |',
+        f'| Show the session traffic log | `{name} --hull-netlog [--follow \\| --denied \\| --summary] [--session <n>] [--json]` |',
         f'| Inspect or prune guest cache and scratch | `{name} --hull-cache list` / `prune <targets...>` |',
         f'| Run basic setup or refresh after an update | `{name} --hull-setup` (Windows: `.\\{ps1} --hull-install`) |',
         f'| Choose networking, paths and other setup options | `{name} --hull-advanced-setup` |',
@@ -250,11 +258,15 @@ def _network_and_auth_section(profile):
             '| --- | --- |',
             '| `offline` *(default)* | No external network (`--network=none` + Landlock/seccomp guard); loopback only |',
             '| `mirror` | Restricted read-only access to operator-approved dependency mirrors ([docs/mirrors.md](docs/mirrors.md)) |',
-            '| `unrestricted` | Explicit ordinary runtime networking (same capability drop and resource budgets) |',
+            '| `audited` | Confined public HTTPS on port 443 only, recorded but not inspected; mirrors and local endpoints also apply ([docs/network-contract.md](docs/network-contract.md)) |',
+            '| `unrestricted` | Emergency fallback: explicit ordinary runtime networking with no guard, proxy or traffic log (same capability drop and resource budgets) |',
             '',
             'Sessions are **offline by default** and never fall back to `unrestricted` automatically. '
-            '`provider` mode is not offered because this reference shell declares no authentication '
-            'method. Each agent wrapper lists its own approved provider hosts.',
+            '`audited` can send data to any public HTTPS service on port 443; the proxy records only '
+            'destination, port, timing, outcome and byte counts, never inspects tunnel contents, and '
+            '`--hull-netlog --summary` reviews the traffic afterwards. `provider` mode is not offered '
+            'because this reference shell declares no authentication method. Each agent wrapper lists '
+            'its own approved provider hosts.',
         ]
         return '\n'.join(lines)
 
@@ -264,9 +276,13 @@ def _network_and_auth_section(profile):
         '| `provider` *(setup default)* | Restricted CONNECT proxy to the selected auth profile hosts + optional `/mirror/` |',
         '| `offline` | No external network (`--network=none` + Landlock/seccomp guard); loopback only |',
         '| `mirror` | Restricted read-only access to operator-approved dependency mirrors without provider access |',
-        '| `unrestricted` | Explicit ordinary runtime networking (same capability drop and resource budgets) |',
+        '| `audited` | Confined public HTTPS on port 443 only, recorded but not inspected; approves any public HTTPS destination, plus mirrors and local endpoints |',
+        '| `unrestricted` | Emergency fallback: explicit ordinary runtime networking with no guard, proxy or traffic log (same capability drop and resource budgets) |',
         '',
-        'Restricted modes never fall back to `unrestricted` automatically.',
+        'Restricted modes never fall back to `unrestricted` automatically. `audited` can send data to '
+        'any public HTTPS service on port 443; the proxy records only destination, port, timing, outcome '
+        'and byte counts, never inspects tunnel contents, and `--hull-netlog --summary` reviews the '
+        'traffic afterwards.',
         '',
         '### Authentication & allowed provider hosts',
         '',
@@ -279,7 +295,8 @@ def _network_and_auth_section(profile):
     lines += [
         '',
         'Remote inference sends prompts and selected context to the configured provider. '
-        'Offline and mirror modes cannot reach a hosted model. '
+        'Offline and mirror modes cannot reach a hosted model; audited reaches only public HTTPS '
+        'through the recorded proxy. '
         'See the [network contract](docs/network-contract.md#remote-inference-and-data-confidentiality).',
     ]
     return '\n'.join(lines)
@@ -304,7 +321,8 @@ def _direct_launch_section(profile):
         intro,
         '',
         'Operators who want an explicit direct launch from a checkout can select `unrestricted` '
-        'networking (image builds still require separate maintenance consent with '
+        'networking as the emergency fallback, with no guard, proxy or traffic log (image builds still '
+        'require separate maintenance consent with '
         f'`{prefix}_MAINTENANCE=1`; mode selection alone does not establish restricted readiness):',
         '',
         '```bash',
@@ -312,7 +330,7 @@ def _direct_launch_section(profile):
         f'{prefix}_NETWORK=unrestricted ./{wrapper}',
         '```',
         '',
-        'Direct `offline`, `mirror`, or `provider` launches require a protected installation '
+        'Direct `offline`, `mirror`, `audited`, or `provider` launches require a protected installation '
         'outside writable workspaces and a current local qualification report (`--hull-qualify`).',
     ])
 

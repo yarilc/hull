@@ -244,7 +244,8 @@ class RenderDocsTests(unittest.TestCase):
             'local': (('add <http|https>://<host>:<port>', 'list', 'remove <id>', 'help', 'TRUST_HOST_CA',
                        '192.168.1.50:11434', '10.0.0.0/8', 'fd00:ec2::254', 'host.containers.internal'),
                       'docs/mirrors.md', 'Examples:'),
-            'netlog': (('--follow', '--session <n>', '--json', 'help'), 'docs/mirrors.md', 'Examples:'),
+            'netlog': (('--follow', '--denied', '--summary', '--session <n>', '--json', 'help'),
+                       'docs/mirrors.md', 'Examples:'),
             'cache': (('list [--json]', 'prune <targets...>', '--project', '--all-projects', '--orphaned',
                        '--mirror', '--scratch', '--netlog', '--all', '--older-than <days>', '--dry-run',
                        '--json', 'help'), 'docs/security.md', 'Examples:'),
@@ -267,6 +268,11 @@ class RenderDocsTests(unittest.TestCase):
             text = (ROOT / f'help/{topic}.txt').read_text(encoding='ascii')
             for word in re.findall(r'(?<![<\w-])(?:--)?[a-z][a-z-]*(?![\w>-])', usage.split('--hull-' + topic, 1)[1]):
                 self.assertIn(word, text, f'{module}: {word}')
+
+    def test_readme_template_stays_at_its_main_line_budget(self):
+        # main has 91 template lines; the audited mode row must not grow the previews.
+        template = (ROOT / 'docs/templates/README.md.tmpl').read_text(encoding='utf-8')
+        self.assertLessEqual(len(template.splitlines()), 91)
 
     def test_reference_readme_is_concise_and_complete(self):
         readme = (ROOT / 'README.md').read_text(encoding='utf-8')
