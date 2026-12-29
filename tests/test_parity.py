@@ -478,6 +478,58 @@ def spec_class_problems(data, capabilities):
     return problems
 
 
+AGENT_CAPABILITY_PREFIX = 'agent-'
+
+
+def agent_capability_problems(product_names, reference_name, capability_names):
+    """Products other than the reference need their agent-* capability, and vice versa."""
+    products = set(product_names)
+    capabilities = set(capability_names)
+    problems = []
+    for product in sorted(products - {reference_name}):
+        capability = AGENT_CAPABILITY_PREFIX + product
+        if capability not in capabilities:
+            problems.append(f'product {product} has no {capability} capability')
+    for capability in sorted(name for name in capabilities if name.startswith(AGENT_CAPABILITY_PREFIX)):
+        product = capability[len(AGENT_CAPABILITY_PREFIX):]
+        if product not in products:
+            problems.append(f'capability {capability} names no product {product} in products/')
+    return problems
+
+
+class AgentCapabilities(unittest.TestCase):
+    """wrapper-spec-alignment, "Agent capabilities stay in hull-core"."""
+
+    def capabilities(self):
+        specs = ROOT / 'openspec/specs'
+        return {path.parent.name for path in specs.glob('*/spec.md')}
+
+    def products(self):
+        products = ROOT / 'products'
+        return {path.name for path in products.iterdir() if path.is_dir()}
+
+    def test_real_agent_capabilities_match_products(self):
+        reference = json.loads((ROOT / 'agent/profile.json').read_text())['name']
+        self.assertEqual(agent_capability_problems(self.products(), reference, self.capabilities()), [])
+        classes = spec_alignment.parse_classes(json.loads(CLASSES.read_text()))
+        for product in sorted(self.products() - {reference}):
+            capability = AGENT_CAPABILITY_PREFIX + product
+            self.assertEqual(classes.get(capability), 'family', capability)
+
+    def test_product_without_its_capability_is_named(self):
+        problems = agent_capability_problems({'hull-core', 'example'}, 'hull-core', {'agent-hull-core'})
+        self.assertTrue(any('example' in problem and 'agent-example' in problem for problem in problems),
+                        problems)
+
+    def test_capability_without_its_product_is_named(self):
+        problems = agent_capability_problems({'hull-core'}, 'hull-core', {'agent-example'})
+        self.assertTrue(any('agent-example' in problem for problem in problems), problems)
+
+    def test_matching_product_and_capability_pass(self):
+        self.assertEqual(
+            agent_capability_problems({'hull-core', 'example'}, 'hull-core', {'agent-example'}), [])
+
+
 class SpecClasses(unittest.TestCase):
     """wrapper-spec-alignment, "Every reference capability has a class"."""
 

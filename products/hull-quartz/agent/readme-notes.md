@@ -1,27 +1,24 @@
 ## Pi session notes
 
-Pi runs tools without approval prompts, so the container is the only boundary
-around them. `HULL_QUARTZ_YOLO` is accepted for
-compatibility and has no effect on tool approval. Project trust controls
-whether Pi loads project resources. Use `--approve` for one run or `/trust`
-in Pi to save the decision. The runtime image provides `fd` from Debian
-`fd-find`, so Pi needs no download in restricted sessions.
+Pi has no tool-approval layer; the container is the only boundary around its
+tools. `HULL_QUARTZ_YOLO` is accepted for compatibility and has no effect.
+Project trust controls whether Pi loads project resources: use `--approve` for
+one run or `/trust` in Pi to save the decision. The runtime image provides
+`fd` from Debian `fd-find`, so Pi needs no download in restricted sessions.
 
-Provider and unrestricted sessions can forward one provider's API-key variables
-by name with `HULL_QUARTZ_PROVIDER` (default `none`; `OPENAI_BASE_URL` and
-`AZURE_OPENAI_BASE_URL` are forwarded only in `unrestricted` mode, and
-`offline`/`mirror` modes forward no provider variable). See
-[docs/providers.md](docs/providers.md) for the complete list of all 38 built-in
-Pi providers (35 HTTPS hosts) enabled by the unified `pi` profile and their
-credential variables. You can also store credentials for any supported provider
-with `/login` inside Pi (saved in `~/.pi/agent/auth.json`) or forward variables
-explicitly with `HULL_QUARTZ_ENV_VARS`.
-
-Managed restricted sessions use the single `pi` profile (38 fixed-host HTTPS
-providers across 35 hosts; see [docs/providers.md](docs/providers.md)). Desktop
-launchers (`hull-quartz.sh` on macOS and `hull-quartz.ps1` on Windows) also
-forward variables listed in `native.forwarded_env` under the shared blocklist;
-list any additional variables in `HULL_QUARTZ_ENV_VARS`.
+Provider, audited and unrestricted sessions can forward one provider's API-key
+variables by name with `HULL_QUARTZ_PROVIDER` (default `none`;
+`OPENAI_BASE_URL` and `AZURE_OPENAI_BASE_URL` are forwarded only in `audited`
+and `unrestricted` modes, and `offline`/`mirror` modes forward no provider
+variable). Managed restricted sessions use the single `pi` profile: see
+[docs/providers.md](docs/providers.md) for all 38 built-in Pi providers (35
+HTTPS hosts) enabled by the profile and their credential variables. You can
+also store credentials for any supported provider with `/login` inside Pi
+(saved in `~/.pi/agent/auth.json`) or forward variables explicitly with
+`HULL_QUARTZ_ENV_VARS`. Desktop launchers (`hull-quartz.sh` on macOS and
+`hull-quartz.ps1` on Windows) also forward variables listed in
+`native.forwarded_env` under the shared blocklist; list any additional
+variables in `HULL_QUARTZ_ENV_VARS`.
 
 Restricted sessions deny named Unix sockets, host services and hosts outside
 the approved routes. An extension, a tool or a runtime package install that

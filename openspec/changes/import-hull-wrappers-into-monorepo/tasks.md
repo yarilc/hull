@@ -66,7 +66,7 @@ six wrappers only, and change none of them. Put session scratch under
 
 ## 2. Static product checks and classes
 
-- [ ] 2.1 Add `tests/test_products.py` with the per-product checks of design
+- [x] 2.1 Add `tests/test_products.py` with the per-product checks of design
   D10:
   - definitions and generated launcher data;
   - composed recipe rules;
@@ -84,7 +84,7 @@ six wrappers only, and change none of them. Put session scratch under
   160 lines. Verify with
   `python3 -B tools/parallel_tests.py test_products test_image_pins test_assemble`.
   Each mutation must fail and name the product and the rule.
-- [ ] 2.2 Add the real-product cases of the modified `product-assembly`
+- [x] 2.2 Add the real-product cases of the modified `product-assembly`
   requirement "Assembled products stay isolated" to `tests/test_products.py`:
   - the seven trees side by side: another product's name, env prefix or
     label namespace appears only in the family files, in
@@ -95,7 +95,7 @@ six wrappers only, and change none of them. Put session scratch under
     modes.
 
   Verify with `python3 -B tools/parallel_tests.py test_products`.
-- [ ] 2.3 In the shared `tests/test_alignment.py` (design D10, D14), make
+- [x] 2.3 In the shared `tests/test_alignment.py` (design D10, D14), make
   `FamilyTableAlignment` and `sibling_identifiers` also read
   `products/*/agent/profile.json`, except the checkout's own product, and
   name no product. Verify that:
@@ -105,7 +105,7 @@ six wrappers only, and change none of them. Put session scratch under
     copy of `network/session.py` is reported;
   - in a scratch tree with a wrapper's layout and no `products/`, the results
     are unchanged.
-- [ ] 2.4 Add the six `agent-hull-*` names to the `family` list of
+- [x] 2.4 Add the six `agent-hull-*` names to the `family` list of
   `tools/spec-classes.json` (design D8). Add the `wrapper-spec-alignment`
   check "Agent capabilities stay in hull-core" to `tests/test_parity.py`, with
   synthetic cases for a product without its capability and a capability

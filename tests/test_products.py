@@ -1,0 +1,648 @@
+"""Reference-only static checks for the seven product definitions (design D10)."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from urllib.parse import unquote
+
+TESTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TESTS))
+from sandbox_profile import test_setting  # noqa: E402
+import test_image_pins as pin_checks  # noqa: E402
+from test_image_pins import (  # noqa: E402
+    DEBIAN_PROFILE, build_context_violations, copied_python_import_violations,
+    fragment_violations, login_path_violations, transport_violations,
+    violations, workdir_violations,
+)
+import test_alignment  # noqa: E402
+import sandbox_profile  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+agent_profile = sandbox_profile.agent_profile
+PACKAGER_PATH = ROOT / '.github/scripts/package_release.py'
+REFERENCE_PRODUCTS = ('hull-amber', 'hull-cobalt', 'hull-core', 'hull-jade', 'hull-opal',
+                      'hull-quartz', 'hull-slate')
+FAMILY_FILES = ('LICENSE', 'VERSION', 'CHANGELOG.md', 'docs/network-contract.md',
+                'setup/family-paths.json')
+README_LIMIT = 160
+LINK = re.compile(r'\[[^\]]+\]\(([^)]+)\)')
+MOUNT = re.compile(r'\$\{?(?:home|AGENT_HOME)\}?/([^:"\s}]+)')
+FLOAT_VALUES = frozenset(('latest', 'stable', 'main', 'master', 'edge', 'canary'))
+_ASSEMBLERS = {}
+_PACKAGER = None
+
+
+def load_assembler(root):
+    key = str(Path(root).resolve())
+    if key not in _ASSEMBLERS:
+        path = Path(root) / 'tools/assemble.py'
+        spec = importlib.util.spec_from_file_location(
+            'products_assemble_' + str(abs(hash(key))), path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _ASSEMBLERS[key] = module
+    return _ASSEMBLERS[key]
+
+
+def load_packager():
+    global _PACKAGER
+    if _PACKAGER is None:
+        spec = importlib.util.spec_from_file_location('products_package_release', PACKAGER_PATH)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _PACKAGER = module
+    return _PACKAGER
+
+
+def read_tree(root):
+    root = Path(root)
+    return {path.relative_to(root).as_posix(): (stat.S_IMODE(path.stat().st_mode), path.read_bytes())
+            for path in sorted(root.rglob('*')) if path.is_file()}
+
+
+def copy_checkout(source, target):
+    """Copy the files assembling and rendering the product definitions need."""
+    source, target = Path(source), Path(target)
+    target.mkdir(parents=True)
+    ignore = shutil.ignore_patterns('__pycache__', 'bin')
+    for name in ('launcher', 'network', 'setup', 'products'):
+        shutil.copytree(source / name, target / name, ignore=ignore)
+    shutil.copytree(source / 'docs/templates', target / 'docs/templates', ignore=ignore)
+    (target / 'docs').mkdir(parents=True, exist_ok=True)
+    (target / 'agent').mkdir(parents=True, exist_ok=True)
+    (target / 'tools').mkdir(parents=True, exist_ok=True)
+    for rel in ('hull-core.sh', 'hull-core.ps1', 'LICENSE', 'VERSION', 'CHANGELOG.md',
+                'Containerfile.base', 'docs/network-contract.md', 'agent/profile.json',
+                'agent/readme-notes.md', 'agent/setup-notes.md', 'agent/help.txt',
+                'agent/policies/default.json', 'agent/launcher.sh',
+                'tools/assemble.py', 'tools/render_docs.py'):
+        src = source / rel
+        if src.is_file():
+            place = target / rel
+            place.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, place)
+    return target
+
+
+def profile_of(root, name):
+    return agent_profile.load(Path(root) / 'products' / name / 'agent/profile.json')
+
+
+def policy_of(root, name):
+    return json.loads((Path(root) / 'products' / name / 'agent/policies/default.json').read_text(
+        encoding='utf-8'))
+
+
+def definition_files(root, name):
+    directory = Path(root) / 'products' / name
+    return [path.relative_to(directory).as_posix() for path in sorted(directory.rglob('*'))
+            if path.is_file()]
+
+
+def first_cli_pin(policy):
+    return str(policy.get('tested', {}).get('cli', '')).strip().split()[0]
+
+
+def cli_pin_problems(root, name):
+    """Problems of a product's CLI version pin against its policy tested.cli."""
+    problems = []
+    try:
+        profile = profile_of(root, name)
+        policy = policy_of(root, name)
+    except Exception as error:
+        return [f'{name}: CLI pin: cannot read product definition: {error}']
+    fragment = (Path(root) / 'products' / name / 'Containerfile.agent').read_text(encoding='utf-8')
+    expected = first_cli_pin(policy)
+    arg_pins = dict(re.findall(r'^ARG\s+([A-Z0-9_]+_VERSION)=(\S+)\s*$', fragment, re.M))
+    version_file = Path(root) / 'products' / name / '.version'
+    file_pin = version_file.read_text(encoding='utf-8').strip() if version_file.is_file() else ''
+    if not profile.auth:
+        if expected != 'none':
+            problems.append(f'{name}: CLI pin: reference policy tested.cli must start with none')
+        if arg_pins or file_pin:
+            problems.append(f'{name}: CLI pin: reference definition declares a CLI pin')
+        return problems
+    for arg, value in sorted(arg_pins.items()):
+        if value.lower() in FLOAT_VALUES or '$' in value:
+            problems.append(f'{name}: CLI pin: {arg} is a floating pin: {value}')
+        elif value != expected:
+            problems.append(f'{name}: CLI pin: {arg} is {value}, policy tested.cli is {expected}')
+    if file_pin:
+        if file_pin.lower() in FLOAT_VALUES:
+            problems.append(f'{name}: CLI pin: .version is a floating pin: {file_pin}')
+        elif file_pin != expected:
+            problems.append(f'{name}: CLI pin: .version is {file_pin}, policy tested.cli is {expected}')
+    if not arg_pins and not file_pin:
+        problems.append(f'{name}: CLI pin: no version pin matches policy tested.cli {expected}')
+    if arg_pins and file_pin:
+        problems.append(f'{name}: CLI pin: definition declares both an ARG pin and .version')
+    for number, line in enumerate(fragment.splitlines(), 1):
+        if line.lstrip().startswith('#'):
+            continue
+        for token in re.findall(r'\S+', line):
+            lowered = token.lower().strip('"\'')
+            if lowered.endswith(':latest') or '/latest/' in lowered or lowered.startswith('latest:'):
+                problems.append(f'{name}: CLI pin: floating download reference at fragment:{number}: {token}')
+    return problems
+
+
+def download_problems(root, name):
+    """Problems of download trust, HTTPS-only URLs, and recorded architecture checksums."""
+    problems = []
+    fragment = (Path(root) / 'products' / name / 'Containerfile.agent').read_text(encoding='utf-8')
+    text = fragment.replace('\\\n', ' ')
+    for number, line in enumerate(fragment.splitlines(), 1):
+        if line.lstrip().startswith('#'):
+            continue
+        if 'http://' in line:
+            problems.append(f'{name}: download trust: plain HTTP URL at fragment:{number}: {line.strip()}')
+    checksum_arch = {'AMD64': [], 'ARM64': []}
+    for match in re.finditer(r'^ARG\s+([A-Z0-9_]*SHA(?:256|512))_(AMD64|ARM64)=([a-f0-9]+)\s*$', fragment, re.M):
+        checksum_arch[match.group(2)].append((match.group(1), match.group(3)))
+    steps = [line for line in text.splitlines() if re.match(r'^\s*RUN\b', line)]
+    curl_steps = [step for step in steps if 'curl ' in step or 'curl\t' in step or step.rstrip().endswith('curl')]
+    for step in curl_steps:
+        if '--mount=type=secret,id=build-ca,required=false' not in step:
+            problems.append(f'{name}: download trust: curl step does not mount option build-ca')
+        if not re.search(r'--proto-redir\s+[\'"]?=https[\'"]?(?:\s|$)', step):
+            problems.append(f'{name}: download trust: curl step does not restrict redirects to HTTPS')
+        cacert = re.search(r'--cacert\s+(\S+)', step)
+        if cacert is None:
+            problems.append(f'{name}: download bundle: curl step has no --cacert bundle')
+        else:
+            bundle = cacert.group(1)
+            if f'cat /etc/ssl/certs/ca-certificates.crt > {bundle}' not in step:
+                problems.append(f'{name}: download bundle: bundle {bundle} is not built from system roots')
+            guarded = (f'if [ -s /run/secrets/build-ca ]; then cat /run/secrets/build-ca >> '
+                       f'{bundle}; fi')
+            if guarded not in step:
+                problems.append(f'{name}: download bundle: build-ca is not appended guardedly to {bundle}')
+            removed_paths = re.findall(r'\brm\s+(?:-\S+\s+)+([^\s;&]+)', step)
+            if not any(path == bundle or bundle.startswith(path.rstrip('/') + '/')
+                       for path in removed_paths):
+                problems.append(f'{name}: download bundle: bundle {bundle} is not removed in its step')
+        if not re.search(r'\bsha(?:256|512)sum\s+--check\b', step):
+            problems.append(f'{name}: download checksum: curl step does not verify a recorded checksum')
+        if len(checksum_arch['AMD64']) == 0 or len(checksum_arch['ARM64']) == 0:
+            problems.append(f'{name}: download checksum: missing AMD64 or ARM64 checksum record')
+        if not re.search(r'(?:uname -m|TARGETARCH)', step):
+            problems.append(f'{name}: download checksum: download does not select an architecture')
+    # An architecture checksum table must be selected and checked when a product
+    # records one, even if a future rewrite moves curl into a helper.
+    if (checksum_arch['AMD64'] or checksum_arch['ARM64']) and not curl_steps:
+        problems.append(f'{name}: download checksum: checksum records without a curl download')
+    if any(checksum_arch.values()):
+        all_sha = ''.join(value for pairs in checksum_arch.values() for _, value in pairs)
+        for match in re.finditer(r'^ARG\s+([A-Z0-9_]*SHA(?:256|512))_(AMD64|ARM64)=([a-f0-9]+)\s*$',
+                                 fragment, re.M):
+            name_arg, arch, digest = match.groups()
+            expected_len = 128 if 'SHA512' in name_arg else 64
+            if len(digest) != expected_len:
+                problems.append(f'{name}: download checksum: {name_arg}_{arch} has the wrong digest length')
+        if not all_sha:
+            problems.append(f'{name}: download checksum: no recorded digest')
+    return problems
+
+
+def npm_ca_problems(name, fragment):
+    """Problems of NODE_EXTRA_CA_CERTS handling around npm installs."""
+    problems = []
+    text = fragment.replace('\\\n', ' ')
+    guarded = 'if [ -s /run/secrets/build-ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca; fi'
+    steps = [line for line in text.splitlines() if re.match(r'^\s*RUN\b', line)]
+    npm_steps = [step for step in steps if re.search(r'\bnpm\s+(?:install|i)\b', step)]
+    if re.search(r'^\s*(?:ENV|ARG)\b[^\n]*NODE_EXTRA_CA_CERTS', fragment, re.M):
+        problems.append(f'{name}: npm CA handling: NODE_EXTRA_CA_CERTS is set with ENV or ARG')
+    for step in steps:
+        if 'NODE_EXTRA_CA_CERTS' not in step:
+            continue
+        if not re.search(r'\bnpm\s+(?:install|i)\b', step):
+            problems.append(f'{name}: npm CA handling: NODE_EXTRA_CA_CERTS is set outside the npm step')
+            continue
+        install = re.search(r'\bnpm\s+(?:install|i)\b', step).start()
+        if guarded not in step:
+            problems.append(f'{name}: npm CA handling: NODE_EXTRA_CA_CERTS export is not guarded by a nonempty secret')
+        elif step.index(guarded) > install:
+            problems.append(f'{name}: npm CA handling: NODE_EXTRA_CA_CERTS export follows npm install')
+        if '--mount=type=secret,id=build-ca,required=false' not in step:
+            problems.append(f'{name}: npm CA handling: npm step does not mount option build-ca')
+    for step in npm_steps:
+        if 'NODE_EXTRA_CA_CERTS' not in step:
+            problems.append(f'{name}: npm CA handling: npm step does not export NODE_EXTRA_CA_CERTS')
+    stripped = fragment.replace('\\\n', ' ')
+    occurrences = len(re.findall(r'NODE_EXTRA_CA_CERTS', stripped))
+    guarded_count = stripped.count(guarded)
+    if occurrences > guarded_count:
+        problems.append(f'{name}: npm CA handling: misplaced or unguarded NODE_EXTRA_CA_CERTS occurrence')
+    return problems
+
+
+def nanorc_problems(name, fragment):
+    """Problems of a fragment writing nano's history setting."""
+    problems = []
+    for number, line in enumerate(fragment.splitlines(), 1):
+        if line.lstrip().startswith('#'):
+            continue
+        if '/etc/nanorc' in line:
+            problems.append(f'{name}: fragment /etc/nanorc: fragment writes /etc/nanorc at line {number}')
+    return problems
+
+
+def readme_length_problems(name, tree):
+    text = tree['README.md'][1].decode('utf-8')
+    lines = len(text.splitlines())
+    if lines > README_LIMIT:
+        return [f'{name}: README length: README.md has {lines} lines (maximum {README_LIMIT})']
+    return []
+
+
+def document_link_problems(name, tree):
+    """Every non repository-only local link of the assembled README resolves in the tree."""
+    packager = load_packager()
+    problems = []
+    text = tree['README.md'][1].decode('utf-8')
+    for _, destination, parts, target in packager.local_links('README.md', text):
+        if target in tree:
+            if parts.fragment and target.endswith('.md'):
+                headings = packager.markdown_headings(tree[target][1].decode('utf-8'))
+                if unquote(parts.fragment) not in headings:
+                    problems.append(f'{name}: README link: {destination!r} has no heading in {target}')
+            continue
+        if target.endswith('/') and any(rel.startswith(target) for rel in tree):
+            continue
+        if packager.repository_only(target):
+            continue
+        problems.append(f'{name}: README link: {destination!r} has no target in the assembled tree')
+    return problems
+
+
+def help_problems(root, name, tree):
+    problems = []
+    profile = profile_of(root, name)
+    policy = policy_of(root, name)
+    help_text = tree['help/main.txt'][1].decode('ascii')
+    bypass = profile.approval_bypass_env
+    if bypass and bypass not in help_text:
+        problems.append(f'{name}: help content: help/main.txt does not name {bypass}')
+    for profile_name, item in sorted(policy.get('profiles', {}).items()):
+        if profile_name not in help_text:
+            problems.append(f'{name}: help content: help/main.txt does not name policy profile {profile_name}')
+        for destination in item.get('destinations', ()):
+            host = destination['host']
+            if host not in help_text:
+                problems.append(f'{name}: help content: help/main.txt does not name host {host}')
+    return problems
+
+
+def family_table_problems(root, trees):
+    problems = []
+    table = json.loads((Path(root) / 'setup/family-paths.json').read_text(encoding='utf-8')).get('products', {})
+    names = sorted(tree_name for tree_name in trees)
+    if sorted(table) != names:
+        problems.append('setup/family-paths.json: family table: lists ' + ', '.join(sorted(table))
+                        + ' instead of ' + ', '.join(names))
+    for name in names:
+        if name not in table:
+            continue
+        profile = profile_of(root, name)
+        mounts = set()
+        launcher = trees[name].get('agent/launcher.sh', (0, b''))[1].decode('utf-8')
+        for line in launcher.splitlines():
+            if 'agent_mount_specs' in line:
+                mounts.update(MOUNT.findall(line))
+        expected = {
+            'config': profile.config_home,
+            'shared_dirs': list(profile.shared_dirs),
+            'cache_dirs': [item['path'] for item in profile.cache_dirs],
+            'scratch_dirs': list(profile.scratch_dirs),
+            'agent_mounts': sorted(mounts),
+        }
+        for key, value in expected.items():
+            listed = table[name].get(key)
+            if listed != value:
+                problems.append(f'{name}: family table: {key} is {listed!r}, profile declares {value!r}')
+    return problems
+
+
+def recipe_problems(root, name, tree):
+    problems = []
+    fragment = (Path(root) / 'products' / name / 'Containerfile.agent').read_text(encoding='utf-8')
+    recipe = tree['Containerfile'][1].decode('utf-8')
+    base = (Path(root) / 'Containerfile.base').read_text(encoding='utf-8')
+    if base not in recipe:
+        problems.append(f'{name}: composed recipe: Containerfile.base text is not kept byte for byte')
+    for violation in fragment_violations(fragment):
+        problems.append(f'{name}: composed recipe: {violation}')
+    for violation in nanorc_problems(name, fragment):
+        problems.append(violation)
+    for violation in transport_violations(recipe):
+        problems.append(f'{name}: composed recipe: {violation}')
+    for violation in login_path_violations(recipe):
+        problems.append(f'{name}: composed recipe: {violation}')
+    for violation in workdir_violations(recipe):
+        problems.append(f'{name}: composed recipe: {violation}')
+    reference = json.loads((Path(root) / 'agent/profile.json').read_text(encoding='utf-8'))['name']
+    if name != reference:
+        for number, line in enumerate(fragment.splitlines(), 1):
+            if line.lstrip().startswith('#'):
+                continue
+            if re.search(r'\b(?:EDITOR|VISUAL)=', line):
+                problems.append(f'{name}: composed recipe: fragment repeats EDITOR or VISUAL at line {number}')
+    if "unset historylog' >> /etc/nanorc" not in base or "echo 'unset historylog' >> /etc/nanorc" not in base:
+        problems.append(f'{name}: composed recipe: base step does not append unset historylog to /etc/nanorc')
+    return problems
+
+
+def definition_problems(root, name, tree):
+    problems = []
+    try:
+        profile_of(root, name)
+        policy_of(root, name)
+    except Exception as error:
+        problems.append(f'{name}: definition: {error}')
+    launcher = tree.get('agent/launcher.sh')
+    if launcher is None:
+        problems.append(f'{name}: definition: generated launcher missing')
+        return problems
+    hooks_path = Path(root) / 'products' / name / 'agent/hooks.sh'
+    hooks = hooks_path.read_text(encoding='utf-8') if hooks_path.is_file() else ''
+    has_build_hook = bool(re.search(r'(?m)^agent_build_args\s*\(\)', hooks))
+    profile = profile_of(root, name)
+    if profile.auth:
+        if name == 'hull-quartz':
+            if not has_build_hook:
+                problems.append(f'{name}: definition: hull-quartz must define agent_build_args')
+            if 'agent_build_inputs' in hooks:
+                problems.append(f'{name}: definition: hull-quartz agent_build_args declares build inputs')
+            if ".version" not in hooks or 'PI_VERSION' not in hooks:
+                problems.append(f'{name}: definition: hull-quartz build hook does not pass PI_VERSION from .version')
+        elif has_build_hook:
+            problems.append(f'{name}: definition: unexpected agent_build_args hook')
+    elif has_build_hook:
+        problems.append(f'{name}: definition: reference definition defines agent_build_args')
+    return problems
+
+
+class ProductRecipeTests(unittest.TestCase):
+    def setUp(self):
+        self.base = (ROOT / 'Containerfile.base').read_text()
+        self.recipe = (ROOT / 'Containerfile').read_text()
+
+    def test_base_holds_the_only_from_and_fragments_obey_their_rules(self):
+        self.assertEqual(violations(self.base), [])
+        self.assertEqual(transport_violations(self.base), [])
+        self.assertEqual(login_path_violations(self.base), [])
+        self.assertEqual(len(re.findall(r'(?m)^FROM ', self.base)), 1)
+        self.assertIn(self.base, self.recipe)
+        self.assertEqual(len(re.findall(r'(?m)^FROM ', self.recipe)), 1)
+        fragments = sorted((ROOT / 'products').glob('*/Containerfile.agent'))
+        fragments += sorted((ROOT / 'tests/fixtures/products').glob('*/Containerfile.agent'))
+        self.assertTrue(fragments)
+        for path in fragments:
+            with self.subTest(fragment=str(path.relative_to(ROOT))):
+                self.assertEqual(fragment_violations(path.read_bytes().decode('utf-8')), [])
+
+    def test_crlf_fragment_file_is_not_masked_by_universal_newlines(self):
+        with tempfile.TemporaryDirectory(prefix='fragment-crlf-') as directory:
+            path = Path(directory) / 'Containerfile.agent'
+            path.write_bytes(b'# fragment\r\nENV A=1\r\n')
+            self.assertTrue(any('carriage return' in item
+                                for item in fragment_violations(path.read_bytes().decode('utf-8'))))
+
+    def test_fragment_violations_are_detected(self):
+        cases = {
+            'from': ('FROM example\n# comment\n', 'FROM at line 1'),
+            'syntax': ('# syntax=docker/dockerfile:1\n', 'parser directive'),
+            'escape': ('# escape=`\n', 'parser directive'),
+            'check': ('# check=error=true\n', 'parser directive'),
+            'carriage return': ('ENV A=1\r\n', 'carriage return'),
+        }
+        for label, (text, message) in cases.items():
+            with self.subTest(label=label):
+                self.assertTrue(any(message in item for item in fragment_violations(text)))
+
+
+class StaticProductTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix='hull-products-', dir=test_setting('TEST_TMPDIR'))
+        cls.base = Path(cls.tmp.name)
+        cls.assembled = cls.base / 'assembled'
+        assembler = load_assembler(ROOT)
+        cls.names = assembler.list_products(ROOT)
+        cls.trees = {name: assembler.product_tree(name, ROOT) for name in cls.names}
+        assembler.build('all', cls.assembled, root=ROOT)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_seven_product_definitions_and_launcher_data(self):
+        self.assertEqual(self.names, list(REFERENCE_PRODUCTS))
+        for name in self.names:
+            with self.subTest(product=name):
+                tree = self.trees[name]
+                problems = definition_problems(ROOT, name, tree)
+                self.assertEqual(problems, [])
+                launcher = self.assembled / name / 'agent/launcher.sh'
+                self.assertEqual(subprocess.run(['bash', '-n', str(launcher)],
+                                                capture_output=True).returncode, 0)
+                self.assertEqual(test_alignment.agent_part_mismatches(self.assembled / name), [])
+
+    def test_composed_recipes_pass_their_rules(self):
+        for name in self.names:
+            with self.subTest(product=name):
+                self.assertEqual(recipe_problems(ROOT, name, self.trees[name]), [])
+
+    def test_cli_pins_match_policy_and_are_not_floating(self):
+        for name in self.names:
+            with self.subTest(product=name):
+                self.assertEqual(cli_pin_problems(ROOT, name), [])
+
+    def test_downloads_and_npm_installs_trust_only_optional_host_ca(self):
+        for name in self.names:
+            with self.subTest(product=name):
+                fragment = (ROOT / 'products' / name / 'Containerfile.agent').read_text(encoding='utf-8')
+                problems = download_problems(ROOT, name) + npm_ca_problems(name, fragment)
+                self.assertEqual(problems, [])
+
+    def test_build_contexts_admit_copy_inputs(self):
+        for name in self.names:
+            with self.subTest(product=name):
+                context = self.assembled / name
+                recipe_text = (context / 'Containerfile').read_text(encoding='utf-8')
+                problems = build_context_violations(context)
+                problems += copied_python_import_violations(context, recipe_text, context / 'network')
+                self.assertEqual(problems, [])
+
+    def test_readme_budget_and_links(self):
+        for name in self.names:
+            with self.subTest(product=name):
+                tree = self.trees[name]
+                self.assertEqual(readme_length_problems(name, tree), [])
+                self.assertEqual(document_link_problems(name, tree), [])
+
+    def test_help_documents_bypass_and_profile_hosts(self):
+        for name in self.names:
+            with self.subTest(product=name):
+                self.assertEqual(help_problems(ROOT, name, self.trees[name]), [])
+
+    def test_family_table_matches_every_product(self):
+        self.assertEqual(family_table_problems(ROOT, self.trees), [])
+
+
+class RealProductIsolationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix='hull-isolation-', dir=test_setting('TEST_TMPDIR'))
+        cls.base = Path(cls.tmp.name)
+        cls.assembler = load_assembler(ROOT)
+        cls.names = cls.assembler.list_products(ROOT)
+        cls.trees = {name: cls.assembler.product_tree(name, ROOT) for name in cls.names}
+        cls.checkout = copy_checkout(ROOT, cls.base / 'checkout')
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_seven_real_trees_stay_isolated(self):
+        definitions = {name: set(definition_files(ROOT, name)) for name in self.names}
+        profiles = {name: profile_of(ROOT, name) for name in self.names}
+        reference = json.loads((ROOT / 'agent/profile.json').read_text(encoding='utf-8'))['name']
+        agent_products = [name for name in self.names if name != reference]
+        for own in self.names:
+            tree = self.trees[own]
+            with self.subTest(product=own):
+                for other in self.names:
+                    if other == own:
+                        continue
+                    for rel in sorted(definitions[other] - definitions[own]):
+                        self.assertNotIn(rel, tree, f'{own} holds {other} file {rel}')
+                allowed = set(FAMILY_FILES)
+                if own == reference:
+                    allowed.update(('README.md', 'docs/setup.md'))
+                for other in agent_products:
+                    if other == own:
+                        continue
+                    values = (other, profiles[other].env_prefix, profiles[other].label_namespace)
+                    for rel, (_, data) in tree.items():
+                        if rel in allowed:
+                            continue
+                        lowered = data.decode('utf-8', errors='replace').lower()
+                        for value in values:
+                            self.assertNotIn(value.lower(), lowered,
+                                             f'{own}/{rel} names {other} as {value}')
+
+    def test_changing_one_real_definition_leaves_the_others_unchanged(self):
+        before = self.base / 'before'
+        self.assembler.build('all', before, root=ROOT)
+        checkout = copy_checkout(ROOT, self.base / 'changed')
+        profile_path = checkout / 'products/hull-jade/agent/profile.json'
+        profile = json.loads(profile_path.read_text(encoding='utf-8'))
+        profile['display_name'] = 'Codex Edited'
+        profile_path.write_text(json.dumps(profile, indent=2) + '\n', encoding='utf-8')
+        after = self.base / 'after'
+        changed_assembler = load_assembler(checkout)
+        changed_assembler.build('all', after, root=checkout)
+        before_tree = read_tree(before)
+        after_tree = read_tree(after)
+        for name in self.names:
+            with self.subTest(product=name):
+                prefix = name + '/'
+                self.assertEqual(
+                    {rel: value for rel, value in before_tree.items() if rel.startswith(prefix)},
+                    {rel: value for rel, value in after_tree.items() if rel.startswith(prefix)}
+                ) if name != 'hull-jade' else self.assertNotEqual(
+                    {rel: value for rel, value in before_tree.items() if rel.startswith(prefix)},
+                    {rel: value for rel, value in after_tree.items() if rel.startswith(prefix)})
+
+
+class ProductMutationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix='hull-product-mut-', dir=test_setting('TEST_TMPDIR'))
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        self.checkout = copy_checkout(ROOT, self.base / 'checkout')
+
+    def assert_named(self, problems, product, rule):
+        self.assertTrue(problems, f'{product}: mutation was not detected')
+        self.assertTrue(any(message.startswith(f'{product}:') and rule in message for message in problems),
+                        problems)
+
+    def test_floating_pin_mutation_fails_and_names_product_and_rule(self):
+        fragment = self.checkout / 'products/hull-slate/Containerfile.agent'
+        text = fragment.read_text(encoding='utf-8')
+        self.assertIn('ARG OPENCODE_VERSION=2.6.5', text)
+        fragment.write_text(text.replace('ARG OPENCODE_VERSION=2.6.5', 'ARG OPENCODE_VERSION=latest', 1),
+                            encoding='utf-8')
+        problems = cli_pin_problems(self.checkout, 'hull-slate')
+        self.assert_named(problems, 'hull-slate', 'CLI pin')
+        self.assertTrue(any('floating' in message for message in problems), problems)
+
+    def test_tested_cli_mismatch_mutation_fails_and_names_product_and_rule(self):
+        policy_path = self.checkout / 'products/hull-jade/agent/policies/default.json'
+        policy = json.loads(policy_path.read_text(encoding='utf-8'))
+        policy['tested']['cli'] = policy['tested']['cli'].replace('0.180.0', '0.179.9', 1)
+        policy_path.write_text(json.dumps(policy, indent=2) + '\n', encoding='utf-8')
+        problems = cli_pin_problems(self.checkout, 'hull-jade')
+        self.assert_named(problems, 'hull-jade', 'CLI pin')
+
+    def test_unguarded_node_extra_ca_certs_mutation_fails_and_names_product_and_rule(self):
+        fragment_path = self.checkout / 'products/hull-amber/Containerfile.agent'
+        fragment = fragment_path.read_text(encoding='utf-8')
+        old = '    if [ -s /run/secrets/build-ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca; fi \\\n'
+        self.assertIn(old, fragment)
+        fragment_path.write_text(fragment.replace(
+            old, '    export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca \\\n', 1), encoding='utf-8')
+        problems = npm_ca_problems('hull-amber', fragment_path.read_text(encoding='utf-8'))
+        self.assert_named(problems, 'hull-amber', 'npm CA handling')
+
+    def test_download_without_checksum_mutation_fails_and_names_product_and_rule(self):
+        fragment_path = self.checkout / 'products/hull-cobalt/Containerfile.agent'
+        fragment = fragment_path.read_text(encoding='utf-8')
+        old = "    && printf '%s  /tmp/agy/agy.tar.gz\\n' \"$agy_sha512\" | sha512sum --check --strict - \\\n"
+        self.assertIn(old, fragment)
+        fragment_path.write_text(fragment.replace(old, '    && true \\\n', 1), encoding='utf-8')
+        problems = download_problems(self.checkout, 'hull-cobalt')
+        self.assert_named(problems, 'hull-cobalt', 'download checksum')
+
+    def test_download_without_bundle_mutation_fails_and_names_product_and_rule(self):
+        fragment_path = self.checkout / 'products/hull-slate/Containerfile.agent'
+        fragment = fragment_path.read_text(encoding='utf-8')
+        old = '    && cat /etc/ssl/certs/ca-certificates.crt > /tmp/opencode-install/ca.pem \\\n'
+        self.assertIn(old, fragment)
+        fragment = fragment.replace(old, '    && true \\\n', 1)
+        fragment = fragment.replace(
+            "    && if [ -s /run/secrets/build-ca ]; then cat /run/secrets/build-ca >> /tmp/opencode-install/ca.pem; fi \\\n",
+            '    && true \\\n', 1)
+        fragment_path.write_text(fragment, encoding='utf-8')
+        problems = download_problems(self.checkout, 'hull-slate')
+        self.assert_named(problems, 'hull-slate', 'download bundle')
+
+    def test_fragment_write_to_nanorc_mutation_fails_and_names_product_and_rule(self):
+        fragment_path = self.checkout / 'products/hull-quartz/Containerfile.agent'
+        fragment = fragment_path.read_text(encoding='utf-8')
+        fragment += "RUN echo 'set historylog' >> /etc/nanorc\n"
+        fragment_path.write_text(fragment, encoding='utf-8')
+        problems = nanorc_problems('hull-quartz', fragment)
+        self.assert_named(problems, 'hull-quartz', 'fragment /etc/nanorc')
+
+    def test_readme_over_160_lines_mutation_fails_and_names_product_and_rule(self):
+        notes = self.checkout / 'products/hull-quartz/agent/readme-notes.md'
+        notes.write_text(notes.read_text(encoding='utf-8') + '\n' + '\n'.join(
+            f'Extra README line {index}.' for index in range(30)) + '\n', encoding='utf-8')
+        assembler = load_assembler(self.checkout)
+        tree = assembler.product_tree('hull-quartz', self.checkout)
+        problems = readme_length_problems('hull-quartz', tree)
+        self.assert_named(problems, 'hull-quartz', 'README length')
+
+
+if __name__ == '__main__':
+    unittest.main()
