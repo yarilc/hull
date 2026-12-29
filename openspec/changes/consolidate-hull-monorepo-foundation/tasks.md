@@ -85,11 +85,11 @@
 
 ## 8. Runtime image
 
-- [ ] 8.1 Build the composed hull-core image in an unrestricted session with maintenance consent, and compare the image's package set with the previous image's. Then build a second composed recipe that shares `Containerfile.base` (the hull-core fragment plus one extra `RUN` step, in a scratch directory). Compare `podman image inspect --format '{{.RootFS.Layers}}'` up to the base step, to answer the open question in design D2. If the session cannot build images, ask the user for an unrestricted session as the working practices describe, or record the check as unavailable with its reason. Verify with `python3 -B tools/parallel_tests.py test_image_pins` and the recorded layer lists.
+- [x] 8.1 Build the composed hull-core image in an unrestricted session with maintenance consent, and compare the image's package set with the previous image's. Then build a second composed recipe that shares `Containerfile.base` (the hull-core fragment plus one extra `RUN` step, in a scratch directory). Compare `podman image inspect --format '{{.RootFS.Layers}}'` up to the base step, to answer the open question in design D2. If the session cannot build images, ask the user for an unrestricted session as the working practices describe, or record the check as unavailable with its reason. Verify with `python3 -B tools/parallel_tests.py test_image_pins` and the recorded layer lists.
 
 ## 9. Integration verification and record
 
-- [ ] 9.1 Run what `python3 -I tools/select-tests.py` prints for the changed files. It selects every check and runner mode, because `network/agent_profile.py` is in `full`. Ask the user for an unrestricted session for the runner modes whose images the session lacks, as soon as the output is known. Run independent checks in parallel subagents on a cheaper, faster model, each with its own prepared script, scratch directory and log under `.scratch/consolidate-hull-monorepo-foundation/`. Run the host-side modules on Python 3.9 as well. Also run:
+- [x] 9.1 Run what `python3 -I tools/select-tests.py` prints for the changed files. It selects every check and runner mode, because `network/agent_profile.py` is in `full`. Ask the user for an unrestricted session for the runner modes whose images the session lacks, as soon as the output is known. Run independent checks in parallel subagents on a cheaper, faster model, each with its own prepared script, scratch directory and log under `.scratch/consolidate-hull-monorepo-foundation/`. Run the host-side modules on Python 3.9 as well. Also run:
   - `git diff --check main`;
   - `python3 -I tools/legacy-names.py .`;
   - `bash tools/shellcheck.sh .`;
@@ -102,8 +102,8 @@
   Verify each report against its log, and confirm that no failure is caused by the change. Two failures predate the change and must stay unchanged:
   - the hull-quartz README preview failure;
   - `openspec validate --all --strict` on 12 main specs whose requirements exceed 500 characters (`container-isolation`, `container-launcher`, `container-setup`, `dependency-mirror`, `host-ca-trust`, `macos-launcher`, `network-egress`, `persistent-state`, `session-container-engine`, `toolchain-library`, `windows-installation`, `windows-launcher`). The change itself must pass, and its requirements must add no long text.
-- [ ] 9.2 Check that `git diff --stat main...HEAD` touches no file under `openspec/specs/`, no sibling wrapper or kit checkout, and none of `release.yml`, `release-smoke.json`, `tools/propagate.py`, `tools/parity.py`, `tools/adoption-run.sh` or `tests/spec_alignment.py`. Also check that no artifact names an AI model.
-- [ ] 9.3 At the top of `docs/validation.md`, below the title, add a dated record headed `## Change: consolidate-hull-monorepo-foundation (<date>)` with actual evidence:
+- [x] 9.2 Check that `git diff --stat main...HEAD` touches no file under `openspec/specs/`, no sibling wrapper or kit checkout, and none of `release.yml`, `release-smoke.json`, `tools/propagate.py`, `tools/parity.py`, `tools/adoption-run.sh` or `tests/spec_alignment.py`. Also check that no artifact names an AI model.
+- [x] 9.3 At the top of `docs/validation.md`, below the title, add a dated record headed `## Change: consolidate-hull-monorepo-foundation (<date>)` with actual evidence:
   - the starting state and the session;
   - the `select-tests.py` output and `map sha256`;
   - the unit results on the session's Python and on Python 3.9;
@@ -116,7 +116,7 @@
   - a "Follow-up after closure (pending)" list.
 
   Commit the implementation in focused commits and the record as `Record consolidate-hull-monorepo-foundation`, each after `python3 -I -B .github/scripts/privacy.py staged`. Verify that `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passes and that `git status` is clean.
-- [ ] 9.4 Remove the runner's own scratch subdirectories under `.scratch/consolidate-hull-monorepo-foundation/`, keeping the unit brief. Verify that they no longer exist. Stop here: the runner does not sync specs, archive, merge, tag, propagate, update the shared memory, delete the branch or push.
+- [x] 9.4 Remove the runner's own scratch subdirectories under `.scratch/consolidate-hull-monorepo-foundation/`, keeping the unit brief. Verify that they no longer exist. Stop here: the runner does not sync specs, archive, merge, tag, propagate, update the shared memory, delete the branch or push.
 
 ## Follow-up after closure
 

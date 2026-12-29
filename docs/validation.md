@@ -1,5 +1,214 @@
 # Validation record
 
+## Change: consolidate-hull-monorepo-foundation (2026-12-29)
+
+**Starting state and session.** Branch `consolidate-hull-monorepo-foundation`
+created from `hull-core` `main` at
+`c57b3215436a912d1a9498be817080b8540279cc`. The implementation is committed in
+focused commits from `48fcfc9` through `a75eb4a` (planner artifacts, profile
+environment, build-inputs hash, setup-guide renderer, functional digest and
+multi-pair self-check, product assembler and fixtures, root product and image
+pins, product packaging, CI steps, changelog). Session: Linux `aarch64`
+(`7.2.11-300.fc45.aarch64`), host Python 3.11.2, workspace on `virtiofs`,
+rootless Podman server 6.2.1 (client 4.3.1, `cgroupfs`, Netavark,
+`SELinux=false`) over TCP; the session seccomp policy denies `AF_UNIX`, and
+build containers have no external DNS. Cached images were
+`localhost/docgen:1.1.0` (Python 3.12.3),
+`localhost/al2023-systemd:1.1.0` (Python 3.9.25),
+`localhost/powershell:1.1.0` and the Rocky 9 image; the pinned node,
+Alpine, Python, ShellCheck and actionlint images were pulled. The rootless
+engine built the composed hull-core image, the previous main-recipe image, a
+second composed recipe and the guard toolchain image; builds used
+`--network=host` with the session proxy passed through `podman build --env`
+and removed from the final image with `--unsetenv` (the final image
+`Config.Env` holds no proxy variables).
+
+### Selector output (`python3 -I tools/select-tests.py main HEAD`)
+
+```text
+57 changed paths since main to HEAD, tier default
+Images:
+  localhost/hull-core:latest
+  localhost/hull-core-guard-toolchain:development
+Prepare:
+  podman build --pull=never --tag localhost/hull-core-engine:latest launcher/engine
+Unit tests:
+  python3 -B tools/parallel_tests.py
+Lint:
+  bash tools/shellcheck.sh .
+  bash tools/powershell.sh .
+  compile with Python 3.9 (Rocky 9 image): .github/scripts/package_release.py network/agent_profile.py tests/test_agent_profile.py tests/test_alignment.py tests/test_assemble.py tests/test_image_pins.py tests/test_launcher.py tests/test_product_packaging.py tests/test_release_packaging.py tests/test_render_docs.py tools/assemble.py tools/render_docs.py tools/verify-published-release.py
+Checks:
+  git diff --check
+  python3 -I tools/parity.py check block section
+  python3 -I tools/render_docs.py --check
+  python3 -I tools/legacy-names.py
+  python3 -I tools/assemble.py check
+  python3 -I -B .github/scripts/package_release.py --report-smoke
+  podman run --rm -v "$PWD/toolchain-kit:$PWD/toolchain-kit:ro" -w "$PWD/toolchain-kit" docker.io/rhysd/actionlint:1.7.7 -no-color .github/workflows/ci.yml .github/workflows/release.yml
+  openspec validate consolidate-hull-monorepo-foundation --strict
+Runner modes:
+  bash tests/run-runtime.sh --setup
+  bash tests/run-runtime.sh --setup-runtime
+  bash tests/run-runtime.sh --qualification
+  bash tests/run-runtime.sh --wrapper
+  bash tests/run-runtime.sh
+  bash tests/run-runtime.sh --network-feasibility
+  bash tests/run-runtime.sh --network-policy
+  bash tests/run-runtime.sh --mux
+  bash tests/run-runtime.sh --guard
+  bash tests/run-runtime.sh --network
+Manual:
+  copy the Darwin dispatch from the reference Bash entry into the wrapper Bash entry, then verify setup and launch on Apple Silicon with rootless libkrun using the docs/macos.md checklist
+  on a Windows host, from hull-core: .\tools\windows-validate.ps1 -Checkout <the Windows checkout>, on Windows PowerShell 5.1
+Selects everything: network/agent_profile.py (listed in "full")
+Selects everything: tests/fixtures/agent/profile.json (listed in "full")
+map sha256 4640af3b422d0b2261afdc4cac9e6cb893297cc6dc6710a33828ca86b9a9b50a
+```
+
+### Unit results
+
+| Run | Result |
+| --- | --- |
+| Host Python 3.11.2 (`python3 -B tools/parallel_tests.py`, `unit-host.log`) | All 49 test modules printed results (1437 `ok`, 19 `FAIL`, 12 `ERROR`, 160 skipped), then the session run hung in worker teardown and was stopped. The 19 failures and 12 errors are session-environment or pre-existing: 15 `test_launcher` failures (session `AF_UNIX` denial in the synthetic install helper and the three SELinux-label baseline methods), 9 `test_qualification` errors (`AF_UNIX` fixture sockets denied), 1 `test_setup` SELinux baseline failure and 3 `test_setup` `AF_UNIX` errors, 1 `test_mirror_validate` path result under the session's `XDG_DATA_HOME`, 1 `test_parity` pending-spec-sync failure (below), and the pre-existing `hull-quartz` README preview failure (165 lines against the 160-line cap) in `test_render_docs`. |
+| `localhost/docgen:1.1.0` Python 3.12.3 (`python3 -B tools/parallel_tests.py`, `unit-docgen.log`) | 1590 tests in 171.211 s with 4 workers, `FAILED (failures=4, skipped=112)`, 0 errors. The four failures are the two SELinux launcher-layout baseline subtests, the SELinux setup smoke baseline, and the pending-spec-sync `test_parity.SpecClasses` failure. Sibling-checkout checks skip in this container because only `hull-core` is mounted. |
+| `localhost/al2023-systemd:1.1.0` Python 3.9.25 (`python3 -B tools/parallel_tests.py`, `unit-py39.log`) | 1590 tests in 159.508 s with 4 workers, `FAILED (failures=8, errors=10, skipped=125)`. All failures/errors are environment or pre-existing: missing `hostname` and archive command tools in the AL2023 image (`test_adoption_run`, `test_release_run`), Python 3.9's lack of `Path.write_text(newline=...)` (`test_powershell_tool`, 5 errors), the known Python 3.9 `PurePath.parents` slice limitation (`test_network_runtime`, `test_qualification`, 2 errors), the SELinux baseline (`test_launcher`, `test_setup`), and the pending-spec-sync `test_parity` failure. The changed modules passed on Python 3.9 apart from the same environment and SELinux baseline cases and that `test_parity` case. |
+| Python 3.9.25 syntax check (`localhost/al2023-systemd:1.1.0`, `py39-compile.log`) | `PY39_COMPILE_OK 13` for the 13 changed Python files named by the selector, exit 0. |
+
+The `test_parity.SpecClasses` failure is expected during the stop boundary:
+`tools/spec-classes.json` lists the new family capability `product-assembly`
+while its main spec is not yet synced into `openspec/specs/` (the runner is
+required not to sync specs). It will pass after the closure sync and before
+merge. The SELinux-label failures are the same pre-existing baseline recorded
+for this rootless `cgroupfs` session (the tests mock SELinux labeling but the
+session host does not apply it).
+
+### Six wrapper labels from task 2.2 (`wrapper-labels.txt`)
+
+`core_build_inputs_hash` was evaluated for each sibling's unchanged agent part
+with both the `main` core function and the new core function in a scratch copy
+under `.scratch/consolidate-hull-monorepo-foundation/wrapper-labels/`:
+
+| Wrapper | Old and new label (equal) |
+| --- | --- |
+| `hull-amber` | `1cf0e0e4da7c3996c322c752286e1de343c459ef69b1187bca5f4c61d8b32bd8` |
+| `hull-cobalt` | `0f77ebeb11d3dc2a9df6076cfb11fe3b34f3a91521809d564fa30600a885ba0f` |
+| `hull-jade` | `60cbe2f0d28e198868fb80ccc358040211502db5ee64583ab541135e1f834651` |
+| `hull-opal` | `d8b018e7a21a3c25e04ce4edd72b777a0feee28c7786c5d5f124fdf79bc48645` |
+| `hull-quartz` | `5e4fe9a9625348a816f6121943a25c9b47070cd36962bdee81cb07f5aa1ee124` |
+| `hull-slate` | `5b0ebc1f4676027fae4bb58e20555746ddf7dae71eade61ba97f4a8093b40d97` |
+
+### Archive identity from task 7.1 (`dist/default`, `dist/product`, `dist/all`)
+
+At `SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)` the default packaging and
+`--product hull-core` wrote byte-identical `hull-core-v1.2.0.tar.gz`,
+`hull-core-v1.2.0.zip` and `SHA256SUMS` (`cmp` exit 0), and
+`--product all` followed by `--verify-archives` passed for the 92-file tree.
+`hull-core-v1.2.0.tar.gz` is 399888 bytes with SHA-256
+`d7e032e48a33326bcaf757f1d6daa269ea36efd7a70f58e7ceb7a9f114c87b5b`;
+`hull-core-v1.2.0.zip` is 1478344 bytes with SHA-256
+`15668d563e26767657c1f0dd5730f4b8eedd8c457faa63b878b6ffdcdecb688e`.
+The functional payload digest is
+`7af0b58361d6a66e11c8b6b06fcc016aa553205c0a27f49c3bd9ea5fc97c5ae2`
+(checkout, assembled tree and extracted archive equal; the self-check printed
+it). In the temporary-checkout test with `fixture-agent`, `fixture-shell` and
+`hull-core`, `--product all` wrote six archives and one sorted `SHA256SUMS`,
+and every archive held only its own product.
+
+### Image comparison and layer sharing (task 8.1)
+
+- Composed hull-core image `localhost/hull-core:latest`
+  (`a28d37431569a48f936aa054226ce9ea3821c09c517427305fd7af3dd9c3aa33`),
+  label `build-inputs-hash=6fd1085ee6e46145bf0809b9e4ed029bb201bc89c8b94551047cef9b27d5d0b1`,
+  and previous main-recipe image `localhost/hull-core:previous-verify`
+  (`eb867405012638d2ab42f17647e9f2258308bbd11b2c91a73f2c45d8cdf8bb92`)
+  each hold the same 186 Debian package name/version lines (`diff` empty;
+  `packages-composed.txt`, `packages-previous.txt`).
+- Second composed recipe (`layer-check/second/Containerfile`: identical
+  `Containerfile.base` + hull-core fragment + one extra `RUN`) built as
+  `localhost/hull-core:layers-verify`
+  (`150942a00b70733c222b68183db727956946e3a3a83f6953e17e65cfa135a178`) with
+  a different CLI `build-inputs-hash` label. Its seven base/product layers are
+  identical to the composed image's seven layers:
+  `e190899f…`, `f4b3aca2…`, `d1c56605…`, `02dd169f…`, `370c083b…`,
+  `62f103f9…`, `a1dfd7db…`; the second image adds only the extra
+  `761bf9dd…` layer. All base steps reported `Using cache` despite the
+  different `--label`, so CLI labels do not enter the per-step cache key and
+  base layers remain shareable between products. `test_image_pins` passes.
+
+### Runner modes (`tests/run-runtime.sh` with `localhost/hull-core:latest`)
+
+| Mode | Result |
+| --- | --- |
+| `--setup` | 143 tests, `FAILED (failures=1)`: the pre-existing SELinux setup smoke baseline; no change-specific failure. |
+| `--setup-runtime` | 2 tests failed; unavailable in session: setup's guard toolchain build (`network/guard-build.Containerfile`) failed with `unable to select packages` for the pinned `gcc=15.2.0-r9`, `musl-dev=1.2.6-r7`, `binutils=2.45.1-r1` in the nested build container network; setup incomplete exit 3. |
+| `--qualification` | 75 tests, `FAILED (failures=5, skipped=1)`: rootless qualification probe could not reach its engine/frontend inside the session (`newuidmap`, `cgroupfs` budgets not enforced, `127.0.0.1:18080` connection refused); unavailable in session. |
+| `--wrapper` | 193 tests, `FAILED (failures=2, skipped=1)`: the two pre-existing SELinux launcher-layout subtests; all other launcher and wrapper tests passed. |
+| default runtime (`test_runtime.py`) | 39 tests, `FAILED (failures=11, skipped=1)`: all failures are `SessionEngineTests.setUp` `newuidmap`/`cannot copy the local image` errors in the nested session engine; unavailable in session. |
+| `--network-feasibility` | 1 test passed. |
+| `--network-policy` | 18 tests passed. |
+| `--mux` | 34 tests passed. |
+| `--guard` | 28 tests passed (skipped=1). |
+| `--network` | 30 tests, `FAILED (failures=20, skipped=1)`: session engine qualification/rootless engine errors, `cgroupfs` budget caveats and `newuidmap` image-copy errors; unavailable in session. |
+
+### Checks
+
+| Check | Result |
+| --- | --- |
+| `git diff --check main` | exit 0. |
+| `python3 -I tools/legacy-names.py .` / `python3 -I tools/legacy-names.py` | exit 0, no output. |
+| `python3 -I tools/parity.py check block section` | `block`, `section`, `claude` aligned; exit 0. |
+| `python3 -I tools/render_docs.py --check` | exit 0. |
+| `python3 -I tools/render_docs.py --check --target ../<wrapper>` (all six) | reported only `README.md` stale (no `docs/setup.md` reported for any wrapper); exit 1 as before. |
+| `python3 -I tools/assemble.py check` | exit 0. |
+| `bash tools/shellcheck.sh .` | pulled pinned ShellCheck image, warnings level, exit 0. |
+| `bash tools/powershell.sh .` | PSScriptAnalyzer and shim tests: 78 cases, 0 failed, exit 0. |
+| `podman run … actionlint:1.7.7 … .github/workflows/{ci,release}.yml` | exit 0. |
+| `python3 -I -B .github/scripts/package_release.py --report-smoke` | exit 0; reports the expected stale release-smoke note for v1.2.0. |
+| `python3 -I tools/update-check.py inventory --repo hull-core --workspace .` | exit 0, no inventory gaps or differing copies. |
+| `openspec validate consolidate-hull-monorepo-foundation --strict` | valid, 0 warnings, exit 0. |
+| `openspec validate --all --strict` | 34 passed / 12 failed (46 items): the unchanged pre-existing 12 main specs with >500-character requirements (`container-isolation`, `container-launcher`, `container-setup`, `dependency-mirror`, `host-ca-trust`, `macos-launcher`, `network-egress`, `persistent-state`, `session-container-engine`, `toolchain-library`, `windows-installation`, `windows-launcher`); the change itself adds no warnings. |
+| Pre-existing hull-quartz README preview | `test_render_preview_against_sibling_wrappers` fails on `hull-quartz` at 165 lines against 160 in the host run, unchanged; `test_render_docs`' new product-guide tests pass. |
+| `git diff --stat main...HEAD` boundary check | 57 changed paths: no file under `openspec/specs/`, no sibling checkout, no `release.yml`, `release-smoke.json`, `tools/propagate.py`, `tools/parity.py`, `tools/adoption-run.sh` or `tests/spec_alignment.py`. No release artifact names an AI model. |
+
+**Checks that shared an engine.** The rootless engine served all container
+invocations: the `docgen:1.1.0` and `al2023-systemd:1.1.0` unit runs (run
+sequentially, one container at a time), the ShellCheck, PowerShell and
+actionlint checks (started as three parallel invocations on that engine), the
+runtime-mode containers (started one at a time; the runtime image held the
+pinned engine socket), the composed/previous/second/layer-probe image builds
+(one at a time; build cache shared), and the guard-toolchain and session-engine
+image builds. The host Python 3.11.2 unit run used no containers. The
+portable Git wrapper in `.scratch/consolidate-hull-monorepo-foundation/` was
+mounted read-only into the Python containers for the unit suites.
+
+**Maintenance note.** The next launch of `hull-core` reads its runtime image
+stale once: the new `network/revisions.py` build input and the generated
+`ENV` layout change the image label/config once. Rebuild `hull-core` through
+setup or maintenance `--hull-build` and requalify after rerunning setup. No
+wrapper image label changes; wrapper setup guides remain hand-written until
+Phase 2.
+
+### Follow-up after closure (pending)
+
+- The runner modes on WSL and on the macOS Podman Machine, at the next product
+  release's host runs, with the rebuilt hull-core image.
+- The Windows entry and shim of an assembled hull-core tree on Windows
+  PowerShell 5.1.
+- Operator rebuild of the hull-core image and requalification after setup on an
+  existing installation.
+- Adoption of the next reference tag by the six wrappers, each with its
+  checklist. Their image labels must stay unchanged and their setup guides must
+  stay hand-written.
+- The session-unavailable runner cases: `--setup-runtime`, `--qualification`,
+  `--network`, and the default runtime suite's `SessionEngineTests` on a host
+  with working `newuidmap`, cgroup limits and external package/registry access;
+  the two baseline SELinux-label assertions in the session images; and the
+  `test_parity` `product-assembly` main-spec check after the closure spec
+  sync.
+- `tests/test_render_docs.py` hull-quartz README preview length (165 against
+  160), pre-existing and unchanged.
+
 ## Publication and live audited sync for hull-ref-25 (2026-12-29)
 
 **Published `hull-ref-25` and adoptions.** The annotated tag `hull-ref-25`
