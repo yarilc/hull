@@ -2,22 +2,20 @@
 
 Updated: 2026-12-29
 
-- **Monorepo cutover (2026-12-29):** `hull-core` is the Hull monorepo.
-  `products/<name>/` defines the seven products (`hull-core`, `hull-amber`,
-  `hull-cobalt`, `hull-jade`, `hull-opal`, `hull-quartz`, `hull-slate`),
-  assembled on demand by `tools/assemble.py`; `entry/`, `launcher/`,
-  `network/`, `setup/` and the shared tests are single copies, and
-  `tests/products/<name>/` holds product-specific cases. The six wrapper
-  repositories no longer release. Their shared code, tests, docs and history
-  are in this repository; detailed history is in Git and
+- **Monorepo cutover complete:** Phases 1, 2 and 3 are archived and merged
+  locally onto `main` (`13637ce0`), awaiting the operator push and GitHub
+  cutover. Phase 3, `complete-hull-monorepo-cutover`, was archived in
+  `d347a4b2`; its verification is
+  [openspec/changes/archive/2026-12-29-complete-hull-monorepo-cutover/verification.md](../../changes/archive/2026-12-29-complete-hull-monorepo-cutover/verification.md).
+- **Monorepo layout:** `hull-core` is the Hull monorepo. `products/<name>/`
+  defines the seven products (`hull-core`, `hull-amber`, `hull-cobalt`,
+  `hull-jade`, `hull-opal`, `hull-quartz`, `hull-slate`), assembled on demand
+  by `tools/assemble.py`; `entry/`, `launcher/`, `network/`, `setup/` and the
+  shared tests are single copies, and `tests/products/<name>/` holds
+  product-specific cases. The six wrapper repositories no longer release.
+  Their shared code, tests, docs and history are in this repository; detailed
+  history is in Git and
   [the archived records](../../../docs/validation/archive/hull-core.md).
-- **Cutover branch:** change `complete-hull-monorepo-cutover` implements the
-  cutover on its branch from `main` (`b8e149b`): product-tree packaging and
-  smoke helpers, family release and CI workflows, removed propagation and
-  adoption tooling, `vX.Y.Z` release runner and product-tree validators, moved
-  validation records and rewritten process documents, and the unified
-  changelog. Its verification is `verification.md` in the change directory;
-  the operator merges, tags and pushes.
 - **Release model:** continuous-cycle work merges on `main`; a product release
   is one annotated `vX.Y.Z` tag in `hull-core`, with `VERSION` and
   `CHANGELOG.md` at `X.Y.Z`, a candidate smoke record in `release-smoke.json`,
@@ -28,9 +26,9 @@ Updated: 2026-12-29
   [release cycles](../../../docs/release-cycles.md) and
   [propagation](../../../docs/propagation.md).
 - **Open follow-ups:** [open-items.md](open-items.md) lists the v1.3.0 host
-  runs and operator cutover steps, bbrelay follow-ups, update checks and
-  candidate changes. [working-practices.md](working-practices.md) records how
-  the user wants work done.
+  runs, the exact operator GitHub cutover sequence, bbrelay follow-ups, update
+  checks and candidate changes. [working-practices.md](working-practices.md)
+  records how the user wants work done.
 - **Last published family state before the cutover:** `v1.2.0` (2026-12-21)
   and `hull-ref-25` (2026-12-29) on the former wrapper layout; the wrapper
   records are archived under `docs/validation/archive/hull-<name>.md`. The
@@ -45,12 +43,12 @@ Updated: 2026-12-29
   remain beside `hull-core`; family-wide history and memory live under
   `hull-core/openspec/workspace-history/`. The workspace root is not a Git
   repository.
-- **Next steps after verification:** the operator reviews and merges the
-  cutover branch, pushes `hull-core` `main` only when asked, publishes
-  `v1.3.0` with the unified changelog and `release-smoke.json`, runs the
-  v1.3.0 host checks on WSL, macOS Podman Machine and Windows PowerShell 5.1,
-  archives the six wrapper repositories, and refreshes installed products from
-  the family release. The steps are listed in [open-items.md](open-items.md).
+- **Operator cutover awaited:** push `main` and confirm CI, rename `hull-core`
+  to `hull` on GitHub, update `origin` and branch protection, sync the
+  `AGENTS.md` block across the eleven kits and adopt a `kit-ref-N` naming the
+  renamed checkout, smoke and publish/verify `v1.3.0`, archive the six wrapper
+  GitHub repositories, and refresh host installations. The exact sequence is
+  in [open-items.md](open-items.md).
 - **Host-run history:** earlier wrapper host runs, adoptions and published
   kit references remain in Git and under
   [docs/validation/archive](../../../docs/validation/archive/hull-core.md);
@@ -60,7 +58,3 @@ Updated: 2026-12-29
   destinations; the session scratch convention is `.scratch/<topic>/` at the
   workspace root, removed once its results are recorded. Container checks run
   at most two containers at once.
-- **Current branch record:** commit history on `complete-hull-monorepo-cutover`
-  holds the focused groups; `openspec/changes/complete-hull-monorepo-cutover/verification.md`
-  holds the selector output, command results, archive identities, changelog
-  review list and follow-up.

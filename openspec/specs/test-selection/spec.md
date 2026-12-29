@@ -1,7 +1,7 @@
 # test-selection Specification
 
 ## Purpose
-Select the checks a change, a tag or a wrapper adoption needs from one map of the reference's source areas, and keep that map complete, so that a change runs the tests that exercise it and no hand-written list goes stale.
+Select the checks a change or a release tag needs from one map of the monorepo's source areas, and keep that map complete so every product and shared component runs the tests that exercise it and no hand-written list goes stale. The selector resolves Python imports, selects product test trees and runner modes for the reference and agent products, and prints the checklist used by release runners.
 
 ## Requirements
 
