@@ -413,7 +413,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   - `test_products` passes;
   - deleting one kit link makes the check fail, naming the kit;
   - `python3 -I -B .github/scripts/privacy.py staged` passes.
-- [ ] 11.4 Rewrite the shared `[Unreleased]` entries of `CHANGELOG.md`:
+- [x] 11.4 Rewrite the shared `[Unreleased]` entries of `CHANGELOG.md`:
   - `HULL_CORE_ENGINE` becomes `<P>_ENGINE`, and `HULL_CORE_TOOLCHAINS=0`
     becomes `<P>_TOOLCHAINS=0`, where `<P>` is the product's variable
     prefix;

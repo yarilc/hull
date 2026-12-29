@@ -26,9 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docs/setup.md` is rendered from `docs/templates/setup.md.tmpl` and
   `agent/setup-notes.md`. `package_release.py --product <name|all>` packages
   assembled products with one `SHA256SUMS`, a functional payload digest and a
-  multi-pair archive self-check. The `hull-core` image reads stale once; rebuild
-  it under maintenance and rerun setup to requalify. Product images are built from
-  their assembled trees and product guides render from their notes.
+  multi-pair archive self-check. Every product image reads stale once; rebuild
+  each under maintenance and rerun setup to requalify. Product images are built
+  from their assembled trees and product guides render from their notes.
 - **Audited network mode (`<P>_NETWORK=audited`).** A restricted mode available
   in `hull-core` and every agent wrapper without a provider policy or profile.
   It is confined like `mirror` (unchanged static guard run with `--mirror`,
@@ -94,7 +94,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the `--hull-acl add --tunnel` command without running it, and it marks
   hosts that the project's grants already hold. Other denials name the reason
   a grant cannot help.
-- **`HULL_CORE_ENGINE`.** `0`, `false` or `no` starts a session without its
+- **`<P>_ENGINE`.** `0`, `false` or `no` starts a session without its
   container engine: no `CONTAINER_HOST` or `DOCKER_HOST`, no engine container
   and no read-only host `/sys`. A restricted session without an engine needs no
   engine qualification. Engine errors now name this setting. See
@@ -123,7 +123,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Build input hash covers the relay modules.** `build-inputs-hash` now also
   covers `network/revisions.py`, after the agent's own build inputs, with each
   path counted once. An agent part that already declares the module keeps its
-  label. The `hull-core` image reads stale once; rebuild it through setup or
+  label. Every product image reads stale once; rebuild each through setup or
   `--hull-build` under maintenance. Wrapper image labels do not change when a
   wrapper adopts this change.
 - **Local endpoints require maintenance.** Rerun `--hull-setup` and rebuild
@@ -148,9 +148,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   too. `--hull-toolchain remove` still waits for engines that read the image
   store, which now means every open session of any Hull wrapper, and its
   message says so.
-- **`HULL_CORE_TOOLCHAINS=0` keeps the engine.** **Breaking:** a session
+- **`<P>_TOOLCHAINS=0` keeps the engine.** **Breaking:** a session
   without the library now still has an engine, without the library's images.
-  Use `HULL_CORE_ENGINE=0` for a session without an engine.
+  Use `<P>_ENGINE=0` for a session without an engine.
 - **Mirror sessions run the CONNECT frontend.** Every mirror-enabled session
   sets `HTTP_PROXY`/`HTTPS_PROXY` (both cases) to `http://127.0.0.1:18080`
   with the loopback bypass, so a client that honors them gets a recorded
@@ -228,7 +228,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   example, the host-backed mirror library locations, and the host/guest
   storage split for the Windows and Apple Silicon Podman Machine entries.
 - **Session engine in the setup guide.** `docs/setup.md` states that every
-  session runs the container engine unless `HULL_CORE_ENGINE=0`, and that
+  session runs the container engine unless `<P>_ENGINE=0`, and that
   sessions on an image store not yet rebuilt start their engine without the
   library's images, instead of without an engine.
 - **Nested task limits.** The engine's `containers.conf` no longer sets the
@@ -250,17 +250,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **hull-amber**: **Guides.**
   - `docs/network-contract.md` states that every session starts its engine
     unless `HULL_AMBER_ENGINE=0`. It names the six wrappers, drops the removed
-    `install.runtime_build` field, and lists `.github/` and `launcher/` among
-    the copied files.
+    `install.runtime_build` field, and lists `launcher/` among the copied files.
   - `docs/claude.md` gains "Updating pinned image inputs", which the
     `Containerfile` now cites.
-  - `AGENTS.md` describes the agent part's hooks, the nano history setting and
-    the Rovo Dev wrapper.
 - **hull-cobalt**: **Telemetry and restricted-session disclosure.** Help and README state the
   account-mode telemetry, and README and `docs/antigravity.md` name the
   workflows that fail in restricted sessions. Help names every mode that
   forwards a listed `GEMINI_API_KEY`.
-- **hull-cobalt**: **Guide corrections.** `docs/network-contract.md`, `AGENTS.md` and the
+- **hull-cobalt**: **Guide corrections.** `docs/network-contract.md` and the
   `Containerfile` comment describe the build input, the session engine
   setting, forwarding, the budget defaults `6g`, `4` and `1024`, the shared
   copy and the update procedure. `docs/antigravity.md` separates Google CLI
@@ -297,11 +294,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `docs/setup.md` gives the process rlimit example with the default budget
     of 1024.
   - `docs/network-contract.md` states that every session starts its engine
-    unless `HULL_OPAL_ENGINE=0`. It lists `.github/` among the copied files,
-    describes the build hook and the download trust, and points to the
-    real-account checks of 2026-12-23.
-  - `AGENTS.md` describes the hooks and the download trust, and gives the
-    ShellCheck path and a `bash -n` call per file.
+    unless `HULL_OPAL_ENGINE=0`. It describes the build hook and the download
+    trust, and points to the real-account checks of 2026-12-23.
 - **hull-opal**: **ARM64 nested systemd check removed from the setup guide.** The section
   ran `test_systemd_runs_in_nested_containers`, which this wrapper's runtime
   tests do not define. `docs/toolchains.md` shows how to run a systemd
@@ -310,13 +304,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/etc/nanorc`, as the reference image does, so nano keeps no search or
   replace history. Installed images need
   `HULL_QUARTZ_MAINTENANCE=1 ./hull-quartz.sh --hull-build` or a setup rerun.
-- **hull-quartz**: **Guide corrections.** The pinned-input update procedure now lives in
-  `CONTRIBUTING.md`, and `README.md` states that the container is the only
-  boundary around Pi's tools and names the workflows that fail in restricted
-  sessions. `docs/setup.md`, `docs/network-contract.md`, `AGENTS.md`,
-  `SECURITY.md` and `CONTRIBUTING.md` describe the single `pi` method, the
-  budget defaults `6g`, `4` and `1024`, and the adopted `hull-ref-23` tag.
-  `docs/providers.md` names policy revision `pi-2026-12-07-v3`.
+- **hull-quartz**: **Guide corrections.** `README.md` states that the container
+  is the only boundary around Pi's tools and names the workflows that fail in
+  restricted sessions. `docs/setup.md` and `docs/network-contract.md` describe
+  the single `pi` method, the budget defaults `6g`, `4` and `1024`, and the
+  adopted `hull-ref-23` tag. `docs/providers.md` names policy revision
+  `pi-2026-12-07-v3`.
 - **hull-quartz**: **`fd` in Pi restricted sessions.** The runtime image supplies `fd` from
   Debian `fd-find`, so restricted Pi sessions no longer warn that it is
   missing.
