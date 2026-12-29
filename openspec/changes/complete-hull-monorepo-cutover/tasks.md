@@ -396,7 +396,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   Verify that `tests/test_areas.py` passes, and that
   `python3 -I tools/select-tests.py --full --checklist` prints both new
   steps.
-- [ ] 11.2 Fix two anchors in `docs/validation/v1.3.md`:
+- [x] 11.2 Fix two anchors in `docs/validation/v1.3.md`:
   - `#import-hull-wrappers-into-monorepo-2026-12-29` becomes
     `#change-import-hull-wrappers-into-monorepo-2026-12-29`;
   - `#consolidate-hull-monorepo-foundation-2026-12-29` becomes
