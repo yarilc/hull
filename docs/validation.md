@@ -160,11 +160,10 @@ map sha256 675b68bb1a1a4c017035bf7f913accbc168306c534c5bc433aaab95ac0e861de
 | Python 3.9 syntax check of 62 selected Python files (`localhost/al2023-systemd:1.1.0`) | `PY39_COMPILE_OK 62`, exit 0. |
 
 The two pre-sync `test_parity` failures are expected at the stop boundary:
-`tools/spec-classes.json` lists the six `agent-hull-*` capabilities and the new
-family capability `product-assembly` while their main specs are not yet synced
-into `openspec/specs/`. The runner must not sync specs; they pass after the
-closure sync. The SELinux baseline is the pre-existing rootless `cgroupfs`
-session behavior recorded in Phase 1.
+`tools/spec-classes.json` lists the six `agent-hull-*` capabilities while their
+main specs are not yet synced into `openspec/specs/`. The runner must not sync
+specs; they pass after the closure sync. The SELinux baseline is the
+pre-existing rootless `cgroupfs` session behavior recorded in Phase 1.
 
 **Product host suites.** `python3 -I tools/product-tests.py --product all` in
 `localhost/hull-core:latest` (private tmpfs, read-only checkout) exited 0:
@@ -196,7 +195,8 @@ path (`~/..config/hull-core` became `~/.config/hull-core`, and likewise for
 every product), with assertions added for reference and agent guides.
 
 **Packaging, archive identities and functional digests.** At
-`SOURCE_DATE_EPOCH=1798568495` (HEAD `ebe64c0`),
+`SOURCE_DATE_EPOCH=1798568495` (the initial run at HEAD `ebe64c0`; re-run at
+HEAD `fec90bd` after the verification fixes, with the same epoch),
 `python3 -I -B .github/scripts/package_release.py --product all --output-dir <scratch>`
 exited 0 and wrote 14 archives and a `SHA256SUMS` of 14 filename-sorted lines.
 `sha256sum -c SHA256SUMS` reported 14 OK; `--verify-archives` verified all
@@ -205,31 +205,31 @@ complete manifests and passing `--hull-version`/`--hull-help`.
 
 | Product | Archive | Bytes | SHA-256 |
 | --- | --- | --- | --- |
-| hull-amber | `hull-amber-v1.2.0.tar.gz` | 404749 | `952a8d9f2a406efdcf73be4904e11b9aeebcd43a05391f381537b39d0eb73f31` |
-| hull-amber | `hull-amber-v1.2.0.zip` | 1492567 | `1b9e137137754ee412634a2810e2aa9795db96e3fe93cf4d492d039d937944f9` |
-| hull-cobalt | `hull-cobalt-v1.2.0.tar.gz` | 412122 | `a0f255ddb5ca6438106a0b4a5a237df34dda570a472ad3d1f3c3f6b77d7c155d` |
-| hull-cobalt | `hull-cobalt-v1.2.0.zip` | 1514989 | `c064535285191003aec1d18d1a721465b591bcd0553b7a6ca02affb8a28c08c4` |
-| hull-core | `hull-core-v1.2.0.tar.gz` | 400119 | `890f0004016506c0dec111793305d3da097f16b3c278bfebd6d3081ed33b949a` |
-| hull-core | `hull-core-v1.2.0.zip` | 1479148 | `aa125e31b1a42111165606444ec2c32ba21621a5d2664caf338e05a26390c454` |
-| hull-jade | `hull-jade-v1.2.0.tar.gz` | 406747 | `3d38f7fa13c4686353282fae3dfb4439cffe831e467f8c399178e55f3cd7dbf5` |
-| hull-jade | `hull-jade-v1.2.0.zip` | 1497881 | `84ef74370465c3681ed3a8a64f18b3ea382c1921191deccb828523f8d9a00903` |
-| hull-opal | `hull-opal-v1.2.0.tar.gz` | 407749 | `557bc9e5adbc0cc3b364e80cf317041e514df77e2199e17db4d7606280d9cf43` |
-| hull-opal | `hull-opal-v1.2.0.zip` | 1502394 | `58159fd52841c044a360a8c31bde8c06b1b66e220c669920a598419046a5e616` |
-| hull-quartz | `hull-quartz-v1.2.0.tar.gz` | 412374 | `61e6d3c6d93042370f190f4fea4f1d0bdd1003d98ece0ccd9481d8562f4210bc` |
-| hull-quartz | `hull-quartz-v1.2.0.zip` | 1519039 | `817782c0b46e37922c749f181062451f2527580c6053e7d93c2a6156cfc69389` |
-| hull-slate | `hull-slate-v1.2.0.tar.gz` | 414586 | `380fb7d6d3b10dda0c3c84bb4c3ff0065e28954c8ba65fbb74f02fb1f48b6648` |
-| hull-slate | `hull-slate-v1.2.0.zip` | 1524385 | `4feabbc3653278a7efb9df10caf5cadb1d63c06ba15c0c179088b74ba04e5626` |
+| hull-amber | `hull-amber-v1.2.0.tar.gz` | 404745 | `b746f30d408e2f49a7bfee7464a5e47600e274b476c7e2d42b6a5ca53b7f777a` |
+| hull-amber | `hull-amber-v1.2.0.zip` | 1492567 | `dcbea4ce8f2d7b8ec5dae1a796acba10007e747303ecff1ddd99a235671e8163` |
+| hull-cobalt | `hull-cobalt-v1.2.0.tar.gz` | 412203 | `7fabab5d3f589386e51f092e798ec3f455b98900b77cbbc42c362b849ab3a024` |
+| hull-cobalt | `hull-cobalt-v1.2.0.zip` | 1515127 | `e9e1abef8e1ed4dbcdb5f5f06d4376de27be3a3f8afbaab1ee3b26bc13b38374` |
+| hull-core | `hull-core-v1.2.0.tar.gz` | 400117 | `d0db73574e52cc208cb42813f0e947846e21a653050ca66e8bd4295e87ecead4` |
+| hull-core | `hull-core-v1.2.0.zip` | 1479148 | `0acd35ec6a9da56cd401e019d8856094e7aaec5e920044f8c689605e2c0eb2df` |
+| hull-jade | `hull-jade-v1.2.0.tar.gz` | 406745 | `692da0c74172fe7ecf883474c205b33db49f48a772d391ad75bcaccfcbb14d4e` |
+| hull-jade | `hull-jade-v1.2.0.zip` | 1497881 | `70540bc5420473ee089e21ab2543b5f76b8614c256ae6556f9251df35a778b97` |
+| hull-opal | `hull-opal-v1.2.0.tar.gz` | 407747 | `2d9b8afb11e590116efbae1c3ccf8980887aeec688cee31cde7bd015fc04bb36` |
+| hull-opal | `hull-opal-v1.2.0.zip` | 1502394 | `9c06e3d22887fa09db6caa76b498c1c28f6bf0e72273df3e68e36503af3d0f84` |
+| hull-quartz | `hull-quartz-v1.2.0.tar.gz` | 412366 | `f6502ff1fc1310f8125e1e57ab68beed3a25d6cb10d3ba54cfe544cf918d7f97` |
+| hull-quartz | `hull-quartz-v1.2.0.zip` | 1519039 | `660a906e1b7de2095910a038fd23707eb6d4d85c2dd53e5a8e31cd1b50f92c5d` |
+| hull-slate | `hull-slate-v1.2.0.tar.gz` | 414582 | `a6d011b660ba93dfcb0f30706cd1b704ff799e0d3dc95159843c0b49f58ffe05` |
+| hull-slate | `hull-slate-v1.2.0.zip` | 1524385 | `418989290abaf0dad400ed61b4808e3590da560b7f911925763b5c256975a03d` |
 
 Functional payload digests (`--verify-archives`, printed per product):
 `hull-amber` `49cd3d0d5f4db909062970c7c0f0ffe537df797404c4eb375b5b68330804d54a`
 (93 files), `hull-cobalt`
-`e30c7d3321173e9c01ad66ef087091b00cc8a2eb00425b0d0331278cb304834b` (94),
+`993492c084a34421e999fcf1ead695c2a67423ce4c0c571124fdc80fdbc988f0` (94),
 `hull-core` `7af0b58361d6a66e11c8b6b06fcc016aa553205c0a27f49c3bd9ea5fc97c5ae2`
 (92; unchanged from Phase 1), `hull-jade`
 `609326adcb5457596d3ab9c0176f8740a44633e061a616a3f4361d924b667158` (93),
 `hull-opal` `7e9c71720ada763043d689225372c4f725dbe18df65eda32ab125dc6dff0635c`
 (93), `hull-quartz`
-`48e9cffb84b602d84f05c2d3f4caa9874d703b1cf4a070d37e5c9d1bf0e3b820` (94),
+`48e9cffb84b602d84f05c2d3f4caa9874d703b0cf4a070d37e5c9d1bf0e3b820` (94),
 `hull-slate` `bc7f533a82a61555289f107caf060c94d897c40f1596c8c1136be2b8cad82520`
 (94).
 
@@ -277,6 +277,54 @@ not archive the change, merge into `main`, tag, propagate, update the shared
 memory, delete the branch or push. The six sibling wrappers and kits were not
 modified. `git status` is clean on `import-hull-wrappers-into-monorepo`; the
 session scratch directory was removed after this record (task 9.4).
+
+### Verification fixes
+
+The verifier's findings were fixed on the branch (commits `c87650b`,
+`8a15392`, `fec90bd` and this record update):
+
+- `.github/workflows/ci.yml` now runs
+  `LC_ALL=C sort -c -k2,2 "$RUNNER_TEMP/dist-all/SHA256SUMS"` (matching the
+  bytewise filename sort of `package_release.py`). The exact updated
+  `Release packaging dry-run` step body ran locally with a scratch
+  `$RUNNER_TEMP` and exited 0: 14 archives, 14 `SHA256SUMS` lines and filename
+  sort exit 0 (`Verified 14 archives and 14 sorted SHA256SUMS lines`).
+- `docs/validation.md`: removed trailing whitespace from the 17 blank
+  diff-context lines of the Task 4.2 diff block; corrected the quartz
+  functional digest to
+  `48e9cffb84b602d84f05c2d3f4caa9874d703b0cf4a070d37e5c9d1bf0e3b820`; removed
+  `product-assembly` from the pre-sync explanation (only the six
+  `agent-hull-*` capabilities await archiver sync). `git diff --check main`
+  exits 0 with no output.
+- `tools/shellcheck.sh` keeps the temporary assembly directory under
+  `${checkout%/*}/.scratch` when that writable directory exists, falling back
+  to the checkout parent for standalone clones. `bash tools/shellcheck.sh .`
+  exited 0 with only the platform-mismatch warning and left no temporary
+  directory (`NO_LEFTOVER_TEMP`).
+- `products/hull-cobalt/Containerfile.agent` now reads
+  `dpkg-query -W -f='${db:Status-Status}\n' gzip libc6 libgcc-s1 libstdc++6 openssl`
+  and requires exactly five `installed` lines via `awk`. In `/bin/sh` testing
+  against a mocked `dpkg-query`, the all-installed case exited 0 while
+  `config-files`, too-few, too-many, empty and `half-installed` cases exited
+  1. Re-ran `package_release.py --product all` at
+  `SOURCE_DATE_EPOCH=1798568495` (HEAD `fec90bd`): 14 archives, 14
+  filename-sorted lines, `sha256sum -c` 14 OK and `--verify-archives` verified
+  all seven pairs; the updated archive identities are in the table above and
+  the `hull-cobalt` functional digest is
+  `993492c084a34421e999fcf1ead695c2a67423ce4c0c571124fdc80fdbc988f0`.
+  `--functional-hash` output matched all seven digests recorded above (amber
+  `49cd3d0d…`, cobalt `993492c0…`, core `7af0b583…`, jade `609326ad…`, opal
+  `7e9c7172…`, quartz `48e9cffb…`, slate `bc7f533a…`).
+- Reruns: `python3 -B tools/parallel_tests.py test_alignment test_products
+  test_product_packaging test_assemble` — 98 tests, `OK` (115.542 s);
+  `python3 -I tools/product-tests.py --product hull-cobalt` (in
+  `localhost/hull-core:latest`) — 124 tests, `OK` (skipped 57);
+  `python3 -I tools/render_docs.py --check`, `python3 -I tools/assemble.py check`,
+  `python3 -I tools/legacy-names.py .` and
+  `openspec validate import-hull-wrappers-into-monorepo --strict` all passed.
+  `tests/test_parity.py` was not changed. Privacy checks passed before each
+  fix commit and `python3 -I -B .github/scripts/privacy.py check --ref HEAD`
+  passed after the final record commit.
 
 ### Follow-up after closure (pending)
 
@@ -764,7 +812,7 @@ index f2e8ee3..523c090 100644
 @@ -30,39 +30,35 @@ Invalid budget answers are asked again. A budget requires a positive limit,
  and memory requires a unit. On Windows and macOS, the CA file must be readable
  inside the Linux Podman Machine.
- 
+
 -Basic setup selects `provider` for profiles with authentication methods and
 -`mirror` for profiles without them, including this reference shell. The setup plan names the provider profile used for remote inference.
 +Basic setup selects `mirror` for this profile, which declares no authentication
@@ -774,7 +822,7 @@ index f2e8ee3..523c090 100644
  the setup prompts should omit the former provider acknowledgement answer.
  Both setup commands reuse the first mirror acknowledgement in the protected
  installation. Approved dependency upstreams can observe request paths and timing.
- 
+
 -For wrappers that enable the basic provider question, setup lists the methods
 -declared by the protected profile. Choose one explicitly on a fresh install.
 -On rerun, Enter keeps a compatible method from the active release or restored
@@ -783,7 +831,7 @@ index f2e8ee3..523c090 100644
 -the release and never asks for an API key.
 +Authentication methods are not applicable: this profile declares none, so
 +setup does not ask for a method and never asks for an API key.
- 
+
  On a fresh installation, basic setup uses shared state and the current
 -workspace. On native Linux, shared state defaults to `~/.config/<wrapper>` and
 +workspace. On native Linux, shared state defaults to `~/.config/hull-core` and
@@ -803,22 +851,22 @@ index f2e8ee3..523c090 100644
 -and session lifetime. Basic setup enables YOLO for agent profiles that support
 -it.
 +and session lifetime. Approval bypass is not applicable: this profile declares no bypass variable.
- 
+
  Run `--hull-advanced-setup` to choose networking, authentication, state,
  workspace scope, installation paths, Podman endpoint, permission bypass where
  supported, CA settings, session lifetime and maintenance. Fresh advanced setup
 -proposes `provider` where available and `offline` for this reference shell.
 +proposes `offline` because this profile declares no authentication methods.
  Advanced setup offers the saved settings on rerun.
- 
+
  Basic setup checks explicit, saved and default Unix endpoints for a verified
 @@ -133,7 +129,7 @@ re-verification and offers interactively to restore them via
  leaves the activated sandbox ready and prints the manual restore command.
- 
+
  Setup and qualification refuse provider mode for this profile before any
 -image, proxy or container operation. Each agent wrapper documents its provider profiles.
 +image, proxy or container operation because it declares no authentication methods.
- 
+
  Restricted modes admit native Linux and WSL2 x86_64, and Linux aarch64 on Apple
  Silicon Podman Machine, with a matching guard and usable Landlock ABI >= 3,
 @@ -482,14 +478,16 @@ or inaccessible existing roots are diagnosed before maintenance confirmation.
@@ -828,14 +876,14 @@ index f2e8ee3..523c090 100644
 -this shell declares none) must also be private depends on the optional
 +this profile declares none) must also be private depends on the optional
  profile field `native.private_shared_dirs`:
- 
+
 -- `false`, the default and this shell's value: shared directories are created
 -  privately when missing and must be accessible. Existing modes are kept.
 +- `false`: shared directories are created privately when missing and must be
 +  accessible. Existing modes are kept.
  - `true`: the wrapper refuses non-private shared directories. Setup then checks
    them the same way as the configuration directory, before any image work.
- 
+
 +This profile's `native.private_shared_dirs` is `false`.
 +
  A refusal names the path and the reason: not a directory, another owner,
@@ -843,7 +891,7 @@ index f2e8ee3..523c090 100644
  changes permissions itself; for example, a host tool that created a directory
 @@ -640,7 +638,7 @@ persistent effects remain and are reported; setup does not remove shared
  engine resources or undo service enablement automatically.
- 
+
  Each wrapper owns its setup image IDs. Setup labels the proxy, engine and
 -guard toolchain images it builds with `io.hull.product=<wrapper>`, so different
 +guard toolchain images it builds with `io.hull.product=hull-core`, so different
@@ -874,7 +922,7 @@ index f2e8ee3..523c090 100644
 -  variable by name.
 +entry starts sessions; the entry then prints the exact command. Authentication steps are not applicable for PowerShell: this profile declares
 +no authentication methods and needs no login or API key.
- 
+
  `.\hull-core.ps1 --hull-install` runs the same checks, copies
  the checkout's setup inputs and Windows scripts into
 @@ -809,15 +800,15 @@ stay on guest storage (see [macOS guide](macos.md#host-persistence-confighull-vs
@@ -894,11 +942,11 @@ index f2e8ee3..523c090 100644
 +    `~/.local/lib/hull-core/releases/<id>`;
 +  - an atomic replacement of `~/.local/lib/hull-core/current`;
    - the managed command, a `/bin/sh` script that runs the copy's entry.
- 
+
    Setup run from the installed copy keeps that copy. A declined, failed or
 @@ -866,10 +857,11 @@ manifest digest are published in the [Rocky Linux ARM64 manifest](https://hub.do
  ## Readiness and authentication
- 
+
  Setup smoke-checks the actual installed wrapper with the selected state, network
 -and CA settings, without credentials in its environment. It checks the Bash
 -shell; offline smoke also exercises enforced Unix socket denial, direct egress
@@ -909,23 +957,23 @@ index f2e8ee3..523c090 100644
 +offline smoke also exercises enforced Unix socket denial, direct egress denial
 +and own-loopback/pair compatibility. ABI query success alone is not accepted.
 +Failure prevents activation and returns nonzero.
- 
+
  When the smoke launch fails, or does not confirm readiness, setup prints the
  last lines of the wrapper's standard error, labeled `hull-core: smoke:`,
 @@ -882,12 +874,11 @@ Completion distinguishes:
- 
+
  | Result | Meaning |
  | --- | --- |
 -| `Sandbox: ready`, authentication not applicable | Installation and smoke passed. The reference profile has nothing to authenticate. |
 +| `Sandbox: ready`, authentication not applicable | Installation and smoke passed. This profile declares no authentication methods. |
  | setup incomplete | A prerequisite/preparation/smoke step failed. Setup returns nonzero and leaves the last activated release selected. |
- 
+
 -Profiles with authentication methods (the agent wrappers) add login assistance
 -and a separate authentication status here; the reference shell never asks for
 -a login or a key.
 +Login assistance is not applicable: this profile declares no authentication
 +methods and never asks for a login or a key.
- 
+
  The wrapper reclassifies Podman 4.3's successful `Should restart: false` message
  as informational (`INFO[...]` or `level=info`), preserving its timestamp and
 ```
