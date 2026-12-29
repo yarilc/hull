@@ -346,7 +346,7 @@ def summary(path, raw):
     for line in data.split(b'\n')[:-1]:
         try:
             record = json.loads(line.decode('utf-8', 'replace'), object_pairs_hook=unique_object)
-        except (ValueError, PolicyError):
+        except (ValueError, PolicyError, RecursionError):
             skipped += 1
             continue
         if not isinstance(record, dict):

@@ -479,6 +479,16 @@ class NetlogTests(unittest.TestCase):
         self.assertIn('skipped 6 unreadable traffic records', error)
         self.assertNotIn('truncated', output)
 
+    def test_summary_skips_a_recursion_error_line_and_keeps_valid_records(self):
+        self.logs.mkdir(parents=True, mode=0o700)
+        path = self.logs / '20261220T100000Z-session.Nested0001.jsonl'
+        path.write_text(json.dumps(ALLOWED) + '\n' + '[' * 100000 + '\n' + json.dumps(DENIED) + '\n')
+        output, error = self.show('--summary', '--json')
+        groups = [json.loads(line) for line in output.splitlines()]
+        self.assertEqual([(group['kind'], group['host'], group['allowed'], group['denied']) for group in groups],
+                         [('acl', 'docs.test', 1, 1)])
+        self.assertIn('skipped 1 unreadable traffic record', error)
+
     def test_summary_only_marker_has_no_records_and_exits_successfully(self):
         marker = {'time': 1796738999, 'session': 's', 'kind': 'log', 'outcome': 'truncated',
                   'reason': 'traffic-log-limit'}
