@@ -441,7 +441,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
     and the path;
   - `git grep -n -i -E "parity|sibling" docs/network-contract.md` finds no
     line about per-repository parity or sibling wrappers.
-- [ ] 11.6 Polish, then verify the remediation again:
+- [x] 11.6 Polish, then verify the remediation again:
   - pass `copy_function=shutil.copy` to the `shutil.copytree` calls of
     `tools/product-tests.py` and `tests/sandbox_profile.py`, so that copying
     from `virtiofs` to native storage does not fail with `EACCES` on

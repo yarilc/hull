@@ -303,3 +303,95 @@ wrapper checkouts:
 The session stops after this record: it does not sync specs, archive, merge,
 tag, push or rename; the branch is committed locally with the session scratch
 removed.
+
+## Remediation re-verification (tasks 11.1-11.6, 2026-12-29)
+
+The plan revision and task fixes were committed in focused commits
+`8832bb6` (revised plan artifacts), `64d191a` (11.1), `a65d0d4` (11.2),
+`aba1ba7` (11.3), `fbcd11c` (11.4), `87f0043` (11.5) and `f364662` (11.6),
+followed by this record update. The selector map digest changed from the
+earlier record because task 11.1 rewrote the two manual steps. Its final
+value is
+`d0013c0e29b8014ec23685437671de3db8753cd6b3c888d3819bef8fc18b2556`.
+
+`python3 -I tools/select-tests.py 444e8ee` printed 14 changed paths at tier
+default and selected everything because `tests/sandbox_profile.py` is listed
+in `full`:
+
+```text
+14 changed paths since 444e8ee (working tree), tier default
+Images:
+  localhost/hull-core:latest
+  localhost/hull-core-guard-toolchain:development
+Prepare:
+  podman build --pull=never --tag localhost/hull-core-engine:latest launcher/engine
+Unit tests:
+  python3 -B tools/parallel_tests.py
+Lint:
+  bash tools/powershell.sh .
+  bash tools/shellcheck.sh .
+  compile with Python 3.9 (Rocky 9 image): .github/scripts/package_release.py tests/sandbox_profile.py tests/test_products.py tools/product-tests.py
+Checks:
+  git diff --check
+  python3 -I tools/render_docs.py --check
+  python3 -I tools/legacy-names.py
+  python3 -I tools/assemble.py check
+  python3 -I tools/product-tests.py --product hull-core
+  python3 -I tools/product-tests.py --product hull-amber
+  python3 -I tools/product-tests.py --product hull-cobalt
+  python3 -I tools/product-tests.py --product hull-jade
+  python3 -I tools/product-tests.py --product hull-opal
+  python3 -I tools/product-tests.py --product hull-quartz
+  python3 -I tools/product-tests.py --product hull-slate
+  python3 -I tools/parity.py check block
+  python3 -I -B .github/scripts/package_release.py --report-smoke
+  podman run --rm -v "$PWD/toolchain-kit:$PWD/toolchain-kit:ro" -w "$PWD/toolchain-kit" docker.io/rhysd/actionlint:1.7.7 -no-color .github/workflows/ci.yml .github/workflows/release.yml
+  openspec validate complete-hull-monorepo-cutover --strict
+Runner modes:
+  python3 -I tools/product-tests.py --product hull-core --mode setup
+  python3 -I tools/product-tests.py --product hull-core --mode setup-runtime
+  python3 -I tools/product-tests.py --product hull-core --mode qualification
+  python3 -I tools/product-tests.py --product hull-core --mode wrapper
+  python3 -I tools/product-tests.py --product hull-core --mode runtime
+  python3 -I tools/product-tests.py --product hull-core --mode network-feasibility
+  python3 -I tools/product-tests.py --product hull-core --mode network-policy
+  python3 -I tools/product-tests.py --product hull-core --mode mux
+  python3 -I tools/product-tests.py --product hull-core --mode guard
+  python3 -I tools/product-tests.py --product hull-core --mode network
+Manual:
+  on Apple Silicon with rootless libkrun, verify setup and launch of an assembled product tree using that tree's rendered docs/macos.md checklist
+  on a Windows host, from hull-core, in Windows PowerShell 5.1: .\tools\windows-validate.ps1 -Checkout <assembled or extracted product tree>, never on the monorepo root
+Selects everything: tests/sandbox_profile.py (listed in "full")
+map sha256 d0013c0e29b8014ec23685437671de3db8753cd6b3c888d3819bef8fc18b2556
+```
+
+| Task | Rerun result |
+| --- | --- |
+| 11.1 | `tests/test_areas.py`: 40 tests passed (`OK`, exit 0). `python3 -I tools/select-tests.py --full --checklist` prints both new manual steps, naming the assembled or extracted product tree, the rendered `docs/macos.md`, and no monorepo-root or Darwin-dispatch copy. |
+| 11.2 | Scratch link checker using the packager's `local_links()` and `markdown_headings()`: `links=23 anchors=22 problems=0` (the two `#change-...` anchors before the fix were missing). |
+| 11.3 | `tests/test_products.py`: 31 tests passed. The test reads all 11 kit URLs from `docs/templates/toolchains.md.tmpl`; deleting the `go-toolchain` link yields `README.md: missing link to kit go-toolchain`. `privacy.py staged` passed for every commit. |
+| 11.4 | `--check-version` printed `hull-core 1.2.0`, exit 0. `--extract-notes 1.3.0` on a scratch copy whose `[Unreleased]` was renamed printed 64 entries (26 product-prefixed), with `<P>_ENGINE`, `<P>_TOOLCHAINS=0` and the every-product stale-image wording; unprefixed entries contain no `HULL_CORE_` name (0 occurrences overall in the extracted notes). Wrapper-repository-only file bullets were removed from the merged Guides entries. Released sections are unchanged. |
+| 11.5 | New `RealProductIsolationTests.test_shared_launchers_and_entries_match_the_monorepo` passed. Changing one byte of the assembled `launcher/windows/core.ps1` produces `hull-amber: launcher/windows/core.ps1 differs from the monorepo shared file`; changing its entry produces `hull-amber: hull-amber.sh differs from entry/hull.sh`. `git grep -n -i -E 'parity\|sibling' docs/network-contract.md` finds no match (exit 1, no line). |
+| 11.6 | `copy_function=shutil.copy` is passed to every `shutil.copytree` call in `tools/product-tests.py` and `tests/sandbox_profile.py`; `.github/scripts/package_release.py` has two blank lines before `def main`. Reruns below. |
+
+**Remediation reruns.**
+
+| Check | Result |
+| --- | --- |
+| Unit suite in `localhost/hull-core:latest` as non-root (`python3 -B tools/parallel_tests.py`) | `Ran 1556 tests in 190.804s with 4 workers`, `FAILED (failures=3, skipped=108)`, exit 1. The three are the same SELinux-label baseline recorded above and reproduced on `main`; no other failure. |
+| `python3 -I tools/product-tests.py --product all` in the same container | Exit 0: `hull-amber` 105 OK (skipped 50), `hull-cobalt` 124 OK (skipped 57), `hull-core` 32 OK, `hull-jade` 112 OK (skipped 52), `hull-opal` 122 OK (skipped 45), `hull-quartz` 121 OK (skipped 53), `hull-slate` 116 OK (skipped 53). |
+| `bash tools/shellcheck.sh .` | Exit 0. |
+| `bash tools/powershell.sh .` | Exit 0; `78 cases, 0 failed` and `5 cases, 0 failed`. |
+| Selector actionlint on `toolchain-kit/.github/workflows/{ci,release}.yml` | Exit 0. |
+| Python 3.9 compile of the four selected files in `localhost/al2023-systemd:1.1.0` | `PY39_COMPILE_OK 4`, exit 0. |
+| `git diff --check main` | Exit 0. |
+| `python3 -I tools/assemble.py check` | Exit 0. |
+| `python3 -I tools/render_docs.py --check` | Exit 0. |
+| `python3 -I tools/legacy-names.py .` | Exit 0, no output. |
+| `python3 -I tools/parity.py check block` | `block: aligned`, `claude: aligned`, exit 0. |
+| `python3 -I -B .github/scripts/package_release.py --report-smoke` | Exit 0; all 14 product/architecture pairs missing (no run recorded). |
+| `python3 -I -B .github/scripts/package_release.py --check-version` | `hull-core 1.2.0`, exit 0. |
+| `openspec validate complete-hull-monorepo-cutover --strict` | `Change 'complete-hull-monorepo-cutover' is valid`, exit 0. |
+| v1.3 local links and anchors | `links=23 anchors=22 problems=0`, exit 0. |
+| `git grep -n -i -E 'parity\|sibling' docs/network-contract.md` | No match (exit 1), as required. |
+| `python3 -I -B .github/scripts/privacy.py check --ref HEAD` | Passed after the record commit; `git status` is clean and the session scratch is removed. |
