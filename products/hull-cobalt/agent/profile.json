@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "name": "hull-cobalt",
+  "display_name": "Antigravity",
+  "wrapper": "hull-cobalt.sh",
+  "env_prefix": "HULL_COBALT",
+  "label_namespace": "io.hull-cobalt",
+  "identifiers": ["hull-cobalt", "hull_cobalt", "antigravity", "agy", "gemini"],
+  "harness": {"name": "Antigravity CLI", "vendor": "Google LLC"},
+  "images": {
+    "agent": "localhost/hull-cobalt",
+    "proxy": "localhost/hull-cobalt-egress",
+    "toolchain": "localhost/hull-cobalt-guard-toolchain"
+  },
+  "install": {
+    "state_name": "hull-cobalt-egress",
+    "files": ["container-entrypoint.sh"]
+  },
+  "native": {
+    "home": "/hull-home",
+    "command": "agy",
+    "config_dir_env": "HULL_COBALT_CONFIG_DIR",
+    "approval_bypass_env": "HULL_COBALT_YOLO",
+    "config_home": ".gemini",
+    "exec": "/usr/local/bin/hull-cobalt-entrypoint",
+    "exec_tmp": true,
+    "shared_dirs": [],
+    "protected_env": ["AGY_", "ANTIGRAVITY_", "GEMINI_", "GOOGLE_API_KEY"],
+    "environment": {
+      "session": ["AGY_CLI_DISABLE_AUTO_UPDATE=true"],
+      "restricted": ["GODEBUG=tlsechgrease=0"],
+      "provider": [],
+      "unset": ["DBUS_SESSION_BUS_ADDRESS"],
+      "reserved": ["AGY_CLI_DISABLE_AUTO_UPDATE"]
+    }
+  },
+  "auth": {
+    "account": {
+      "description": "reuses Google account sign-in with the remote URL and code flow",
+      "policy_profile": "google-account",
+      "hosts": ["oauth2.googleapis.com", "cloudcode-pa.googleapis.com", "daily-cloudcode-pa.googleapis.com",
+               "www.googleapis.com", "aicode.googleapis.com", "www.gstatic.com", "play.googleapis.com"],
+      "login_args": []
+    },
+    "gemini": {
+      "description": "uses a Gemini API key supplied at launch",
+      "policy_profile": "gemini-api",
+      "hosts": ["generativelanguage.googleapis.com"],
+      "credential_env": "GEMINI_API_KEY"
+    }
+  }
+}

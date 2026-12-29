@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "name": "hull-amber",
+  "display_name": "Claude",
+  "wrapper": "hull-amber.sh",
+  "env_prefix": "HULL_AMBER",
+  "label_namespace": "io.hull-amber",
+  "identifiers": ["hull-amber", "hull_amber", "claude", "anthropic"],
+  "harness": {"name": "Claude Code", "vendor": "Anthropic PBC"},
+  "images": {
+    "agent": "localhost/hull-amber",
+    "proxy": "localhost/hull-amber-egress",
+    "toolchain": "localhost/hull-amber-guard-toolchain"
+  },
+  "install": {
+    "state_name": "hull-amber-egress"
+  },
+  "native": {
+    "home": "/hull-home",
+    "command": "claude",
+    "config_dir_env": "CLAUDE_CONFIG_DIR",
+    "approval_bypass_env": "HULL_AMBER_YOLO",
+    "config_home": ".claude",
+    "shared_dirs": [],
+    "protected_env": ["CLAUDE_CODE_", "ANTHROPIC_", "DISABLE_TELEMETRY", "DISABLE_AUTOUPDATER",
+                      "DISABLE_ERROR_REPORTING", "ENABLE_CLAUDEAI_MCP_SERVERS"],
+    "environment": {
+      "session": [],
+      "restricted": [],
+      "provider": [
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+        "DISABLE_AUTOUPDATER=1",
+        "DISABLE_TELEMETRY=1",
+        "DISABLE_ERROR_REPORTING=1",
+        "ENABLE_CLAUDEAI_MCP_SERVERS=false",
+        "CLAUDE_CODE_DISABLE_ARTIFACT=1"
+      ],
+      "unset": [],
+      "reserved": []
+    }
+  },
+  "auth": {
+    "account": {
+      "description": "reuses Claude account login",
+      "policy_profile": "anthropic-account",
+      "hosts": ["api.anthropic.com", "platform.claude.com"],
+      "login_args": ["auth", "login", "--claudeai"]
+    },
+    "api": {
+      "description": "uses an API key supplied at launch",
+      "policy_profile": "anthropic-api",
+      "hosts": ["api.anthropic.com"],
+      "credential_env": "ANTHROPIC_API_KEY"
+    }
+  }
+}

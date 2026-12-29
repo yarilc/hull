@@ -1,0 +1,21 @@
+# Image inputs are pinned. Update them only through the maintenance procedure in
+# docs/codex.md ("Updating pinned image inputs") and record the result in docs/validation.md.
+ARG CODEX_VERSION=0.180.0
+
+ENV CODEX_HOME=/hull-home/.codex
+
+RUN --mount=type=secret,id=build-ca,required=false \
+    if [ -s /run/secrets/build-ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca; fi \
+    && npm install --global --omit=dev "@openai/codex@${CODEX_VERSION}" \
+    && rm -rf /root/.npm /hull-home \
+    && mkdir -m 1777 /hull-home
+
+# Agent-side relay for restricted sessions; the guard is mounted from the
+# protected installation at launch, never baked into this image.
+COPY network/relay.py network/mux.py network/revisions.py /opt/hull-egress/
+
+# /workspace is created in the package step above: a WORKDIR missing from every
+# layer is created and chowned by the engine at each container start, which
+# fails for large domain UIDs under --userns=keep-id.
+WORKDIR /workspace
+ENTRYPOINT ["codex"]

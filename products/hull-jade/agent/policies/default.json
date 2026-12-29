@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "revision": "openai-2026-11-11-v1",
+  "source_date": "2026-11-09",
+  "sources": ["https://learn.chatgpt.com/docs/auth", "https://developers.openai.com/mcp"],
+  "tested": {
+    "cli": "0.180.0 (static endpoint inventory diff against 0.179.0 and -c override check on 2026-12-27; provider hosts unchanged)",
+    "node": "24.24.0 (version query only)",
+    "authentication": "unverified: operator API key and ChatGPT device-code sign-in, request and refresh not yet run"
+  },
+  "profiles": {
+    "openai-api": {
+      "authentication": "api",
+      "disable_optional_traffic": true,
+      "destinations": [{"host": "api.openai.com", "port": 443}]
+    },
+    "openai-account": {
+      "authentication": "account",
+      "disable_optional_traffic": true,
+      "destinations": [
+        {"host": "auth.openai.com", "port": 443},
+        {"host": "chatgpt.com", "port": 443},
+        {"host": "developers.openai.com", "port": 443}
+      ]
+    },
+    "openai-api-docs": {
+      "authentication": "api",
+      "disable_optional_traffic": true,
+      "destinations": [
+        {"host": "api.openai.com", "port": 443},
+        {"host": "developers.openai.com", "port": 443}
+      ]
+    }
+  }
+}

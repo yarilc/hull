@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "name": "hull-jade",
+  "display_name": "Codex",
+  "wrapper": "hull-jade.sh",
+  "env_prefix": "HULL_JADE",
+  "label_namespace": "io.hull-jade",
+  "identifiers": ["hull-jade", "hull_jade", "codex", "openai"],
+  "harness": {"name": "Codex CLI", "vendor": "OpenAI, Inc."},
+  "images": {
+    "agent": "localhost/hull-jade",
+    "proxy": "localhost/hull-jade-egress",
+    "toolchain": "localhost/hull-jade-guard-toolchain"
+  },
+  "install": {
+    "state_name": "hull-jade-egress"
+  },
+  "native": {
+    "home": "/hull-home",
+    "command": "codex",
+    "config_dir_env": "CODEX_HOME",
+    "approval_bypass_env": "HULL_JADE_YOLO",
+    "config_home": ".codex",
+    "shared_dirs": [],
+    "protected_env": ["CODEX_", "OPENAI_"],
+    "environment": {
+      "session": [],
+      "restricted": [],
+      "provider": [],
+      "unset": [],
+      "reserved": []
+    }
+  },
+  "auth": {
+    "account": {
+      "description": "reuses ChatGPT account sign-in with device code login",
+      "policy_profile": "openai-account",
+      "hosts": ["auth.openai.com", "chatgpt.com", "developers.openai.com"],
+      "login_args": ["login", "--device-auth"]
+    },
+    "api": {
+      "description": "uses an API key supplied at launch",
+      "policy_profile": "openai-api",
+      "hosts": ["api.openai.com"],
+      "credential_env": "OPENAI_API_KEY"
+    }
+  }
+}

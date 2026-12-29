@@ -7,7 +7,7 @@ six wrappers only, and change none of them. Put session scratch under
 
 ## 1. Product definitions
 
-- [ ] 1.1 For each wrapper, record the full commit of its `main` (design D1),
+- [x] 1.1 For each wrapper, record the full commit of its `main` (design D1),
   then create `products/<name>/` from it:
   - `agent/profile.json`, with the five fixed environment arrays of
     `agent/launcher.sh` added as `native.environment` lists (design D3);
@@ -27,7 +27,7 @@ six wrappers only, and change none of them. Put session scratch under
     `env -i bash` finds the five arrays equal to the profile's lists;
   - `git diff --no-index` of every copied file against the wrapper shows only
     the new profile field and `hull-slate`'s link line.
-- [ ] 1.2 Write each product's `Containerfile.agent` as design D2 describes.
+- [x] 1.2 Write each product's `Containerfile.agent` as design D2 describes.
 
   Verify with a scratch diff of each wrapper's `Containerfile` against the
   composed recipe:
@@ -41,7 +41,7 @@ six wrappers only, and change none of them. Put session scratch under
   Also grep the tests of `hull-core` and of the six wrappers for
   `org.opencontainers.image`, and record that no test reads the dropped
   labels.
-- [ ] 1.3 Write each product's `agent/hooks.sh` as design D3 describes. It
+- [x] 1.3 Write each product's `agent/hooks.sh` as design D3 describes. It
   holds the ShellCheck directive, the hooks with their comments, the private
   helpers and variables, and no `agent_build_args` except `hull-quartz`'s
   `PI_VERSION` hook without `agent_build_inputs`.
@@ -54,7 +54,7 @@ six wrappers only, and change none of them. Put session scratch under
 
   Also run `bash -n` on each generated part, and `bash tools/shellcheck.sh .`
   once the files are staged.
-- [ ] 1.4 Update `AGENTS.md`, "Project Structure":
+- [x] 1.4 Update `AGENTS.md`, "Project Structure":
   - `products/` holds the reference and the six agent products;
   - agent hooks go in `agent/hooks.sh`;
   - agent-only image steps go in `Containerfile.agent`;

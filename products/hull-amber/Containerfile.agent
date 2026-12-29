@@ -1,0 +1,17 @@
+# Image inputs are pinned. Update them only through the maintenance procedure in
+# docs/claude.md ("Updating pinned image inputs") and record the result in
+# docs/validation.md. CLAUDE_CODE_VERSION must equal agent/policies/default.json `tested.cli`.
+ARG CLAUDE_CODE_VERSION=2.1.352
+
+ENV CLAUDE_CONFIG_DIR=/hull-home/.claude \
+    DISABLE_AUTOUPDATER=1
+
+RUN --mount=type=secret,id=build-ca,required=false \
+    if [ -s /run/secrets/build-ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca; fi \
+    && npm install --global --omit=dev "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+    && rm -rf /root/.npm /hull-home \
+    && mkdir -m 1777 /hull-home
+
+WORKDIR /workspace
+COPY network/relay.py network/mux.py network/revisions.py /opt/hull-egress/
+ENTRYPOINT ["claude"]

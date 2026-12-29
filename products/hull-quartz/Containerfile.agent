@@ -1,0 +1,46 @@
+# Pi Coding Agent — container image
+#
+# Designed for rootless Podman with keep-id: the launcher runs Pi as the
+# caller's numeric UID/GID without capabilities. Tooling in /usr/local is
+# readable/executable by arbitrary users; state/cache mounts provide writes.
+#
+# Image inputs are pinned. Update them only through the maintenance procedure
+# in CONTRIBUTING.md ("Updating pinned image inputs") and record the result in
+# docs/validation.md. The Pi version comes from .version via PI_VERSION.
+#
+# Build arguments:
+#   PI_VERSION        Pi Coding Agent version (agent/launcher.sh passes the first
+#                     line of .version to every build)
+# OpenSpec is not an image input: it comes from the operator toolchain library.
+
+ARG PI_VERSION
+
+# Bash with pipefail for RUN commands (hadolint DL4006).
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+RUN --mount=type=secret,id=build-ca,required=false \
+    cat /etc/ssl/certs/ca-certificates.crt > /tmp/fd-apt-ca.pem \
+    && if [ -s /run/secrets/build-ca ]; then cat /run/secrets/build-ca >> /tmp/fd-apt-ca.pem; fi \
+    && apt-get -o Acquire::https::CAInfo=/tmp/fd-apt-ca.pem update \
+    && apt-get -o Acquire::https::CAInfo=/tmp/fd-apt-ca.pem install --no-install-recommends -y fd-find \
+    && ln -s /usr/bin/fdfind /usr/local/bin/fd \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/* \
+    && rm -f /tmp/fd-apt-ca.pem
+
+# npm verifies the registry integrity of every package.
+RUN --mount=type=secret,id=build-ca,required=false \
+    test -n "${PI_VERSION}" || { echo "PI_VERSION build arg is required" >&2; exit 1; } \
+    && if [ -s /run/secrets/build-ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build-ca; fi \
+    && npm install --global --omit=dev "@earendil-works/pi-coding-agent@${PI_VERSION}" \
+    && test "$(pi --version)" = "${PI_VERSION}" \
+    && rm -rf /root/.npm /root/.cache /hull-home \
+    && mkdir -m 1777 /hull-home \
+    && mkdir -p /workspace
+
+# Agent-side relay for restricted sessions; the guard is mounted from the
+# protected installation at launch, never baked into this image.
+COPY network/relay.py network/mux.py network/revisions.py /opt/hull-egress/
+
+WORKDIR /workspace
+ENTRYPOINT ["pi"]
