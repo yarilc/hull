@@ -282,13 +282,12 @@ def git_output(root, *args):
 class SourceLinks:
     """Resolve repository-only targets against the source commit or an identified export."""
 
-    def __init__(self, root, repository, revision, tree=None):
+    def __init__(self, root, repository, revision):
         root = Path(root).resolve()
         toplevel = git_output(root, 'rev-parse', '--show-toplevel')
         self.checkout = bool(toplevel and Path(toplevel).resolve() == root)
         head = git_output(root, 'rev-parse', 'HEAD') if self.checkout else None
         self.root = root
-        self.tree = Path(tree).resolve() if tree is not None else root
         self.revision = revision or head
         self.repository = repository
         workspace = os.environ.get('GITHUB_WORKSPACE')
@@ -356,7 +355,7 @@ def render_documentation(root, files, source_repository, source_revision, link_r
                 continue
             try:
                 if source is None:
-                    source = SourceLinks(link_root or root, source_repository, source_revision, tree=root)
+                    source = SourceLinks(link_root or root, source_repository, source_revision)
                 url = source.url(parts, target)
             except PackagingError as error:
                 raise PackagingError(f'{document}: link {destination!r}: {error}') from None

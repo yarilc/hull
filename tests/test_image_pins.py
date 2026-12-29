@@ -240,7 +240,14 @@ class ProductRecipeTests(unittest.TestCase):
         self.assertTrue(fragments)
         for path in fragments:
             with self.subTest(fragment=str(path.relative_to(ROOT))):
-                self.assertEqual(fragment_violations(path.read_text()), [])
+                self.assertEqual(fragment_violations(path.read_bytes().decode('utf-8')), [])
+
+    def test_crlf_fragment_file_is_not_masked_by_universal_newlines(self):
+        with tempfile.TemporaryDirectory(prefix='fragment-crlf-') as directory:
+            path = Path(directory) / 'Containerfile.agent'
+            path.write_bytes(b'# fragment\r\nENV A=1\r\n')
+            self.assertTrue(any('carriage return' in item
+                                for item in fragment_violations(path.read_bytes().decode('utf-8'))))
 
     def test_fragment_violations_are_detected(self):
         cases = {
