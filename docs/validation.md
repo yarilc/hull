@@ -12,7 +12,9 @@ request-integer parsing with plain-HTTP peer-evidence qualification) and
 `39e11fc` (README fold), plus its refreshed record `5f5e25b`. Round 3 adds
 `57dadf0` (race-free bounded deadlines with first-chunk validation) and
 `7bc1442` (phase-tagged plain-HTTP peer evidence, parsed fail-closed), plus
-this refreshed record.
+its refreshed record `226bc40`. Round 4 adds `c3f9b38` (same-tick results
+ahead of expired deadlines in the Python 3.9 fallback), plus this refreshed
+record.
 Host: Linux `7.2.11-300.fc45.aarch64` `aarch64`, host Python 3.11.2, workspace
 on `virtiofs`, rootless Podman client 4.3.1 (`cgroupfs` manager, no
 `newuidmap`), `localhost/docgen:1.1.0` (Python 3.12.3) and
@@ -25,7 +27,7 @@ Unit runs used `-B`, unset `XDG_CACHE_HOME`, `XDG_DATA_HOME` and
 on the host, on the container's own private storage inside the images).
 
 **Selection.** `python3 -I tools/select-tests.py main HEAD` reported 84
-changed paths at tier default at the final round-3 head; map sha256
+changed paths at tier default at the final round-4 head; map sha256
 `491c8cfa1268c5fdb292e67e10141f7d951987db7bd0e941213cb76d1c2eb412` (the map
 is unchanged from round 1). All new
 source, help, test and documentation paths were mapped; the six changed
@@ -39,10 +41,10 @@ checks were also run below.
 
 | Run | Result |
 | --- | --- |
-| Host Python 3.11.2 full unit discovery (`python3 -B tools/parallel_tests.py`) | 1501 tests in 314.213 s, `FAILED (failures=8, errors=2, skipped=105)`. Every round-2 and round-3 regression test passed; the failures and errors are exactly the pre-sync spec checks and the pre-existing host issues named below. |
+| Host Python 3.11.2 full unit discovery (`python3 -B tools/parallel_tests.py`) | 1504 tests in 318.201 s, `FAILED (failures=8, errors=2, skipped=105)`. Every round-2, round-3 and round-4 regression test passed; the failures and errors are exactly the pre-sync spec checks and the pre-existing host issues named below. |
 | Host targeted modules (`test_local`, `test_local_endpoints`, `test_local_forward`, `test_mux`, `test_tls_client_hello`, `test_tls_proxy`, `test_session`, `test_netlog`, `test_qualification`, `test_network_policy`, `test_guard`, `test_render_docs`, `test_propagate`, `test_areas`, `test_alignment`, `test_image_pins`, `test_macos_launcher`, `test_setup_wrapper`) | Within the full discovery above, every targeted module passed except the two pre-sync `tools/spec-classes.json` checks and the baseline host failures named below. |
-| `localhost/docgen:1.1.0` Python 3.12.3 (`test_mux`, `test_local_forward`, `test_qualification`, `test_tls_proxy`, `test_tls_client_hello`, `test_local`, `test_local_endpoints`, `test_network_policy`, `test_netlog`, `test_session`) | 279 tests in 28.779 s, `OK` (skipped=8). |
-| `localhost/al2023-systemd:1.1.0` Python 3.9.25 (`test_mux`, `test_local_forward`, `test_qualification`, `test_local`, `test_local_endpoints`, `test_network_policy`, `test_netlog`, `test_session` in full, `test_tls_client_hello`, `test_tls_proxy`) | 279 tests in 28.736 s, 1 error, 9 skipped (the eight harness skips plus `test_real_openssl_retry_binding`, whose openssl CLI is absent in the image). The error is `test_runtime_fixture_installs_every_qualified_file`: `PurePath.parents` slicing is unsupported on Python 3.9. The identical test on a disposable `main` worktree errors the same way in the same image (reproduced again this round), so it is pre-existing, not change-caused. The `test_mux` suite passes on Python 3.9, including the racing-cancellation regression test. |
+| `localhost/docgen:1.1.0` Python 3.12.3 (`test_mux`, `test_local_forward`, `test_qualification`, `test_tls_proxy`, `test_tls_client_hello`, `test_local`, `test_local_endpoints`, `test_network_policy`, `test_netlog`, `test_session`) | 282 tests in 33.455 s, `OK` (skipped=8). |
+| `localhost/al2023-systemd:1.1.0` Python 3.9.25 (`test_mux`, `test_local_forward`, `test_qualification`, `test_local`, `test_local_endpoints`, `test_network_policy`, `test_netlog`, `test_session` in full, `test_tls_client_hello`, `test_tls_proxy`) | 282 tests in 33.873 s, 1 error, 9 skipped (the eight harness skips plus `test_real_openssl_retry_binding`, whose openssl CLI is absent in the image). The error is `test_runtime_fixture_installs_every_qualified_file`: `PurePath.parents` slicing is unsupported on Python 3.9; the test helper is untouched by this branch and the identical test on a disposable `main` worktree errors the same way in the same image (reproduced in rounds 2 and 3), so it is pre-existing, not change-caused. The `test_mux` suite passes on Python 3.9, including the external-cancellation and same-tick deadline regression tests. |
 | Python 3.9.25 syntax check of 39 changed Python files (`compile()` in `localhost/al2023-systemd:1.1.0`) | `py39-compile-ok 39`; no `match`, runtime `X | Y` annotations or `asyncio.timeout` in the host modules, and no direct `asyncio.timeout` use outside the `bounded`/`bounded_at` delegation in `network/mux.py`. |
 
 Baseline host issues in this session (reproduced on `main` at `083800ab` in
@@ -117,6 +119,26 @@ values, missing `outcome`, duplicate traffic keys and the rejected
 `denials.jsonl`-only substitute; a behavioral test drives the fixture's own
 `serve()` and verifies the post-TLS zero-byte attribution.
 
+**Round 4 (verifier findings).** The remaining critical issue and the polish
+suggestion are fixed. `_wait_bounded()` in `network/mux.py` now checks the
+task before the timer: a result completing in the same tick as the deadline
+is returned, and after a timer win the cancelled task is gathered and, when
+it completed instead of being cancelled, its result or exception is returned
+so finished work is never discarded as `TimeoutError` — matching
+`asyncio.timeout_at()` on Python 3.11 and 3.12. The already-expired special
+case is gone: an immediate non-suspending coroutine under a passed deadline
+keeps its result (its first step runs before the timer handle) and a
+suspending one is cancelled with `TimeoutError` and no completed work, again
+matching 3.11+. A regression test races `bounded_at()` over twenty trials
+against a future resolving at the exact deadline tick and asserts every
+trial yields either the value with its side effect or a timeout without it,
+never a timeout after the work finished; a second test pins the
+already-expired behavior; the round-3 external-cancellation race still
+passes twenty trials. The synthetic `400` of the malformed first-chunk
+denial is now sent best-effort after the durable denial row, so a vanished
+client can neither interrupt the record nor add a second row, with a focused
+test that makes the client-side send fail.
+
 **Static and repository checks.** `bash tools/shellcheck.sh .` passed (pinned
 ShellCheck image pulled, exit 0); `bash tools/powershell.sh .` passed
 PSScriptAnalyzer and `tests/windows/shim_tests.ps1` with `78 cases, 0 failed`
@@ -159,11 +181,11 @@ qualification revision is `local-enforcement-v3` with the new
 `http-forward-denied` check, and the multiplex protocol is revision 3
 (`HTTP_OPEN`, while the unchanged guard reports `GUARD_MUX = 2`).
 
-**Checks that shared an engine.** In round 3 the Python 3.12 and Python 3.9
-unit runs shared the Podman engine concurrently (two containers), as did
-ShellCheck and PowerShell lint; the `main`-baseline-proof container ran
-alone; the full host unit run used no containers. Rounds 1 and 2 followed
-the same at-most-two-containers rule.
+**Checks that shared an engine.** In rounds 3 and 4 the Python 3.12 and
+Python 3.9 unit runs shared the Podman engine concurrently (two
+containers), as did ShellCheck and PowerShell lint; the `main`-baseline
+proof container ran alone; the full host unit runs used no containers.
+Rounds 1 and 2 followed the same at-most-two-containers rule.
 
 **Follow-up after closure (pending).**
 - Sync the change specs into `openspec/specs/` and archive the change; the two
