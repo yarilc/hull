@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Validate the end-to-end dependency mirror delta across native Linux (Rocky Linux 9), WSL, and Windows Podman Machine for `hull-core` and the six sibling agent wrappers without disturbing operator state.
+Validate the end-to-end dependency mirror behavior for any Hull product tree assembled or extracted from the monorepo across native Linux (Rocky Linux 9), WSL, and Windows Podman Machine without disturbing operator state. The validators read the product's `agent/profile.json`, refuse the monorepo root, and can assemble a product on request; they cover build-context preflight, host mirror library operations, session mirror and provider checks, offline regression, adaptive nested systemd and DNF checks, and structured logs.
 
 ## Requirements
 

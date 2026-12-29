@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Keep the texts that must be identical across the Hull family aligned with one reference tool, and report where the wrappers' specs depart from the reference. The texts are the parity table, the "Family workspace" block and the shared guideline section: the tool checks every copy against its source and writes the source into the copies that differ. It compares the wrappers' specs with the reference at each wrapper's pinned tag and never writes them.
+Keep the Hull family's shared workspace texts aligned across the monorepo and the toolchain kits with one tool. The source is the monorepo checkout's "Family workspace" block in `AGENTS.md`; `tools/parity.py` checks that block in the eleven kit checkouts and at the workspace root and checks that every `CLAUDE.md` holds exactly `@AGENTS.md`. It writes a differing block into the copies only when `sync` runs, leaving staging, commits and branches to the maintainer.
 
 ## Requirements
 
