@@ -1,6 +1,6 @@
 # Open items
 
-Updated: 2026-12-28
+Updated: 2026-12-29
 
 Open follow-ups and backlog. Each item names the record or change it comes
 from. When an item closes, record the result there, then remove the item here.
@@ -13,6 +13,52 @@ Windows or macOS use or add no information: record "Open items review
 They resolve every pending host follow-up from `hull-ref-19` to the new
 reference ("Open items review (2026-12-22)"). Record them in the new release
 record.
+- **Next reference tag (`hull-ref-25`) and six-wrapper adoption:** once
+  `hull-core` `main` (carrying `support-large-mirror-indexes`,
+  `add-local-egress-endpoints`, `add-audited-network-mode`, and the
+  `tests/test_tls_proxy.py` fixture isolation fix) is pushed and passes hosted
+  CI, tag `hull-ref-25` per `docs/propagation.md` and adopt across all six
+  wrappers (`hull-amber`, `hull-cobalt`, `hull-jade`, `hull-opal`,
+  `hull-quartz`, `hull-slate`). During wrapper adoption, extend mode-branching
+  hooks in `hull-quartz/agent/launcher.sh` and `hull-slate/agent/launcher.sh`
+  (`HULL_QUARTZ_PROVIDER` / `HULL_SLATE_PROVIDER`, `OPENAI_BASE_URL`,
+  `AZURE_OPENAI_BASE_URL`) for `audited` (and local endpoint use as
+  appropriate); `hull-cobalt` (`GODEBUG=tlsechgrease=0`) and `hull-jade`
+  (`sandbox_mode="danger-full-access"`, `--no-daemon`) already activate under
+  `restricted=1`. After push and CI, rerun `--hull-setup` on each host/wrapper
+  to rebuild the egress proxy and session engine images and requalify (no agent
+  runtime image or C guard rebuild required).
+- **`support-large-mirror-indexes` host checks:** confirm the hosted CI run ID
+  for `083800ab` if needed; run the unavailable `--qualification`, `--network`
+  and 256 MiB proxy load checks on WSL and the macOS Podman Machine at the next
+  release host runs; run `bash tools/mirror-validate.sh` on WSL or the Windows
+  Podman Machine with an npm profile for `registry.npmjs.org` (`--hull-mirror
+  verify` and `npm install next typescript`).
+  [Record](../../../docs/validation.md#change-support-large-mirror-indexes-2026-12-28).
+- **`add-local-egress-endpoints` host checks:** runner modes `--network`,
+  `--qualification` and `--network-policy` on WSL and the macOS Podman Machine
+  (including `host.containers.internal` across pasta, slirp4netns and gvproxy);
+  an operator check with a real local inference server over plain HTTP and
+  HTTPS with a private CA through `TRUST_HOST_CA` in `mirror` and provider
+  sessions; and `--hull-local add|list|remove|help` via the managed macOS
+  command and Windows PowerShell 5.1.
+  [Record](../../../docs/validation.md#change-add-local-egress-endpoints-2026-12-28).
+- **`add-audited-network-mode` host checks:** selected runner modes (`--setup`,
+  `--setup-runtime`, `--qualification`, `--wrapper`, default,
+  `--network-feasibility`, `--network-policy`, `--mux`, `--guard`, `--network`)
+  on WSL and the macOS Podman Machine; task 4.3 engine runtime case
+  (`test_egress_session_engine_proxy_environment_readiness_nested_and_build`)
+  and recording the observed design D7 Buildah `--network=host` `RUN` proxy-var
+  propagation (updating docs if the observation differs from the conservative
+  `--build-arg` note); task 6.4 `audited` qualification (all three phases:
+  `shared`, `isolated`, `tls`) and network runtime cases; an operator live check
+  of an `audited` session with real public hosts (web fetch, release download
+  and `podman pull` from a public registry in the session engine, reviewed with
+  `--hull-netlog --summary`); an operator check of `podman pull` in a `mirror`
+  session with and without a registry tunnel grant; `<P>_NETWORK=audited` via
+  the managed macOS command and Windows PowerShell 5.1; and an agent wrapper's
+  `audited` session with real authentication after adoption.
+  [Record](../../../docs/validation.md#change-add-audited-network-mode-2026-12-29).
 - **`hull-ref-24` / `preserve-login-shell-path` / `adopt-hull-ref-24` host
   checks:** rebuilt `hull-jade` already confirmed live Codex default
   `/bin/sh -lc` with `bbrelay` without `allow_login_shell=false`; pending are
@@ -29,9 +75,10 @@ record.
   `disable-codex-daemon-in-all-modes` (2026-12-28)").
 - **Pre-existing sibling preview budget:** `hull-core`'s
   `test_render_preview_against_sibling_wrappers` fails on the current
-  `hull-quartz` `README.md` preview (166 lines against the 160-line budget;
-  pre-existing at `hull-ref-23`, observed during `release-hull-ref-24`);
-  `hull-quartz/agent/readme-notes.md` was not changed for it.
+  `hull-quartz` `README.md` preview (165 lines against the 160-line budget;
+  `add-audited-network-mode` compacted `docs/templates/README.md.tmpl` from 91
+  to 89 lines, reducing the preview from 166 to 165 lines; still above the
+  160-line cap; `hull-quartz/agent/readme-notes.md` remains untouched).
 - `tools/release-run.sh <new reference>` on WSL and on the macOS Podman
   Machine, all modes in full. Follow the [host run procedure](../../../docs/propagation.md#releases).
   They cover the whole `--guard` mode
@@ -159,6 +206,12 @@ record.
 
 ## Candidate changes
 
+- **Low-priority qualification proxy hardening:** `network/qualification_proxy.py`
+  flips its `post-tls` phase at `len(counts) == 2`; single faults are all
+  caught, and destination-separated attribution is optional later hardening
+  against a simultaneous double fault noted during `add-local-egress-endpoints`.
+  Record:
+  [Change `add-local-egress-endpoints`](../../../docs/validation.md#change-add-local-egress-endpoints-2026-12-28).
 - **`bbrelay` merge-only archiver no-op branch risk (`R1`):** if a
   repository's unit branch adds no commits beyond its base branch,
   `git merge --no-ff` creates no merge commit and `archiver_violations`
