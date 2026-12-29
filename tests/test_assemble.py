@@ -49,12 +49,18 @@ def make_checkout(base, *, fixtures=True, root_product=False):
     shutil.copytree(ROOT / 'docs/templates', checkout / 'docs/templates',
                     ignore=shutil.ignore_patterns('__pycache__'))
     for rel in ('hull-core.sh', 'hull-core.ps1', 'LICENSE', 'VERSION', 'CHANGELOG.md',
+                'Containerfile', '.containerignore', 'README.md', 'agent/launcher.sh',
                 'docs/network-contract.md', 'agent/profile.json', 'agent/readme-notes.md',
                 'agent/setup-notes.md', 'agent/help.txt', 'agent/policies/default.json',
                 'tools/render_docs.py', 'tools/assemble.py'):
         source = ROOT / rel
         if source.is_file():
             copy_file(source, checkout / rel)
+    if (ROOT / 'help').is_dir():
+        shutil.copytree(ROOT / 'help', checkout / 'help',
+                        ignore=shutil.ignore_patterns('__pycache__'))
+    for source in sorted((ROOT / 'docs').glob('*.md')):
+        copy_file(source, checkout / 'docs' / source.name)
     base_file = ROOT / 'Containerfile.base'
     if base_file.is_file():
         copy_file(base_file, checkout / 'Containerfile.base')
@@ -386,6 +392,64 @@ class AssembleTests(unittest.TestCase):
         self.assertEqual(read_tree(output2 / 'fixture-shell'), shell_files)
         self.assertNotEqual(read_tree(output2 / 'fixture-agent'), agent_files)
         self.assertIn(b'Changed setup note.', read_tree(output2 / 'fixture-agent')['docs/setup.md'][1])
+
+
+class RootConsistencyTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='assemble-root-', dir=test_setting('TEST_TMPDIR')))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.checkout = make_checkout(self.tmp / 'checkout', fixtures=False, root_product=True)
+
+    def test_consistent_checkout_passes_check(self):
+        result = run_cli(self.checkout, 'check')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, '')
+
+    def test_edited_root_files_are_named_with_sync_root(self):
+        profile = self.checkout / 'agent/profile.json'
+        data = json.loads(profile.read_text(encoding='utf-8'))
+        data['display_name'] = 'Hull core edited'
+        profile.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+        containerfile = self.checkout / 'Containerfile'
+        containerfile.write_text(containerfile.read_text(encoding='utf-8') + '# root edit\n', encoding='utf-8')
+        launcher = self.checkout / 'agent/launcher.sh'
+        launcher.write_text(launcher.read_text(encoding='utf-8') + '# root edit\n', encoding='utf-8')
+        result = run_cli(self.checkout, 'check')
+        self.assertEqual(result.returncode, 1)
+        for rel in ('agent/profile.json', 'Containerfile', 'agent/launcher.sh'):
+            self.assertIn(rel, result.stderr)
+        self.assertIn('python3 -I tools/assemble.py sync-root', result.stderr)
+
+    def test_sync_root_rewrites_only_differing_files(self):
+        launcher = self.checkout / 'agent/launcher.sh'
+        launcher_before = launcher.stat().st_mtime_ns
+        fragment = self.checkout / 'products/hull-core/Containerfile.agent'
+        fragment.write_text(fragment.read_text(encoding='utf-8') + '# Changed fragment.\n', encoding='utf-8')
+        result = run_cli(self.checkout, 'sync-root')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ['Containerfile'])
+        self.assertIn(b'# Changed fragment.', (self.checkout / 'Containerfile').read_bytes())
+        self.assertEqual(launcher.stat().st_mtime_ns, launcher_before)
+        self.assertEqual(run_cli(self.checkout, 'check').returncode, 0)
+
+        root_file = self.checkout / 'Containerfile'
+        root_file.write_text(root_file.read_text(encoding='utf-8') + '# Root edit.\n', encoding='utf-8')
+        result = run_cli(self.checkout, 'sync-root')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ['Containerfile'])
+        self.assertIn(b'# Changed fragment.', root_file.read_bytes())
+        self.assertNotIn(b'# Root edit.', root_file.read_bytes())
+        self.assertEqual(run_cli(self.checkout, 'check').returncode, 0)
+
+        setup_notes = self.checkout / 'products/hull-core/agent/setup-notes.md'
+        setup_notes.write_text(setup_notes.read_text(encoding='utf-8') + '\nAdded reference note.\n',
+                               encoding='utf-8')
+        result = run_cli(self.checkout, 'sync-root')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ['agent/setup-notes.md', 'docs/setup.md'])
+        self.assertIn('Added reference note.', (self.checkout / 'agent/setup-notes.md').read_text(encoding='utf-8'))
+        self.assertIn('Added reference note.', (self.checkout / 'docs/setup.md').read_text(encoding='utf-8'))
+        self.assertEqual(run_cli(self.checkout, 'check').returncode, 0)
 
 
 if __name__ == '__main__':

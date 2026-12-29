@@ -66,12 +66,30 @@ OpenCode, Pi and Rovo Dev wrappers:
   editing it. The Mac launcher and its installed copy, the command,
   connection state and private guest files must stay outside the effective
   writable project scope.
-- `Containerfile` defines the shell image on the same pinned base and package
-  baseline as the agent wrappers, with no npm package and no agent CLI,
-  including `nano` with `EDITOR` and `VISUAL` set to it. Optional tools such
-  as OpenSpec come from the toolchain library. The image disables
-  nano's history log in `/etc/nanorc`, because the session home is per-session
-  scratch, removed when the session ends.
+- `products/<name>/` holds each product definition as data:
+  `agent/profile.json`, `agent/policies/default.json`, `agent/help.txt`,
+  `Containerfile.agent`, optional `agent/readme-notes.md`,
+  `agent/setup-notes.md`, `agent/hooks.sh`, product `docs/` guides and the
+  profile's `install.files`. `products/hull-core/` defines the reference
+  product.
+- `Containerfile.base` is the shared product-neutral base: the pinned `FROM`,
+  the shared `ENV` and the Debian package `RUN` step. A product's generated
+  `Containerfile` composes the two generated comment lines,
+  `Containerfile.base` and its `Containerfile.agent`. Root `Containerfile`,
+  `.containerignore` and `agent/launcher.sh` are generated outputs of
+  `products/hull-core/`; `docs/setup.md`, the other rendered guides, `help/`
+  and `README.md` are rendered from `docs/templates/` and the product
+  definition. Edit `products/hull-core/` (or the templates and the root
+  `agent/readme-notes.md`/`agent/setup-notes.md` copies), then run
+  `python3 -I tools/assemble.py sync-root`.
+- `tools/assemble.py` lists, validates and assembles products in memory or
+  into a destination, checks that the root product matches its definition
+  (`python3 -I tools/assemble.py check`) and synchronizes the root files.
+  The shell image defines no npm package and no agent CLI, including `nano`
+  with `EDITOR` and `VISUAL` set to it; optional tools such as OpenSpec come
+  from the toolchain library. The image disables nano's history log in
+  `/etc/nanorc`, because the session home is per-session scratch, removed when
+  the session ends.
 - `README.md` documents setup, usage, persistence, and security boundaries.
 - `openspec/` holds the OpenSpec project: `specs/` for the durable capability
   specs (for example `host-ca-trust`) and `changes/` for in-flight changes.
@@ -171,6 +189,8 @@ HULL_CORE_NETWORK=unrestricted ./hull-core.sh -c 'git status'
 bash -n hull-core.sh             # Validate Bash syntax
 bash tools/shellcheck.sh .               # ShellCheck at warning level (also for a wrapper checkout)
 bash tools/powershell.sh .               # PSScriptAnalyzer and shim tests (pinned PowerShell 7 image)
+python3 -I tools/assemble.py check       # Validate product definitions and generated root files
+python3 -I tools/assemble.py sync-root   # Rewrite differing root files from products/hull-core/
 git diff --check                         # Detect whitespace errors
 ```
 

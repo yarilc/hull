@@ -176,6 +176,10 @@
     "reason": "Records and guides quote old and current pins; a guide that names a pin follows the apply procedure of its repository."
    },
    {
+    "glob": "docs/templates/*",
+    "reason": "Rendered guide templates quote the guides' pins; a guide that names a pin follows the apply procedure of its repository."
+   },
+   {
     "glob": "openspec/*",
     "reason": "OpenSpec changes, archives and specs record pins of their time."
    },
@@ -489,10 +493,17 @@
    "locations": [
     {
      "repo": "hull-core",
-     "path": "Containerfile",
+     "path": "Containerfile.base",
      "form": "index",
      "pattern": "^FROM docker\\.io/library/node:24-bookworm-slim@(?P<pin>sha256:[0-9a-f]{64})$",
      "owner": true
+    },
+    {
+     "repo": "hull-core",
+     "path": "Containerfile",
+     "form": "index",
+     "pattern": "^FROM docker\\.io/library/node:24-bookworm-slim@(?P<pin>sha256:[0-9a-f]{64})$",
+     "owner": false
     },
     {
      "repo": "hull-amber",

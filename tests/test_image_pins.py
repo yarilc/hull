@@ -208,6 +208,53 @@ def login_path_violations(recipe):
     return found
 
 
+def fragment_violations(recipe):
+    """Return violation messages for a product Containerfile.agent fragment."""
+    found = []
+    if '\r' in recipe:
+        found.append('carriage return in fragment')
+    for number, line in enumerate(recipe.splitlines(), 1):
+        stripped = line.strip()
+        if re.match(r'^#\s*(?:syntax|escape|check)\s*=', stripped, re.I):
+            found.append(f'parser directive at line {number}: {line}')
+        tokens = stripped.split()
+        if tokens and tokens[0].upper() == 'FROM':
+            found.append(f'FROM at line {number}: {line}')
+    return found
+
+
+class ProductRecipeTests(unittest.TestCase):
+    def setUp(self):
+        self.base = (ROOT / 'Containerfile.base').read_text()
+        self.recipe = (ROOT / 'Containerfile').read_text()
+
+    def test_base_holds_the_only_from_and_fragments_obey_their_rules(self):
+        self.assertEqual(violations(self.base), [])
+        self.assertEqual(transport_violations(self.base), [])
+        self.assertEqual(login_path_violations(self.base), [])
+        self.assertEqual(len(re.findall(r'(?m)^FROM ', self.base)), 1)
+        self.assertIn(self.base, self.recipe)
+        self.assertEqual(len(re.findall(r'(?m)^FROM ', self.recipe)), 1)
+        fragments = sorted((ROOT / 'products').glob('*/Containerfile.agent'))
+        fragments += sorted((ROOT / 'tests/fixtures/products').glob('*/Containerfile.agent'))
+        self.assertTrue(fragments)
+        for path in fragments:
+            with self.subTest(fragment=str(path.relative_to(ROOT))):
+                self.assertEqual(fragment_violations(path.read_text()), [])
+
+    def test_fragment_violations_are_detected(self):
+        cases = {
+            'from': ('FROM example\n# comment\n', 'FROM at line 1'),
+            'syntax': ('# syntax=docker/dockerfile:1\n', 'parser directive'),
+            'escape': ('# escape=`\n', 'parser directive'),
+            'check': ('# check=error=true\n', 'parser directive'),
+            'carriage return': ('ENV A=1\r\n', 'carriage return'),
+        }
+        for label, (text, message) in cases.items():
+            with self.subTest(label=label):
+                self.assertTrue(any(message in item for item in fragment_violations(text)))
+
+
 class ImagePinTests(unittest.TestCase):
     def setUp(self):
         self.recipe = (ROOT / 'Containerfile').read_text()
