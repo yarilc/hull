@@ -38,7 +38,7 @@
   - the checkout digest equals the extracted archive's.
 
   Verify with `python3 -B tools/parallel_tests.py test_release_packaging`, run on the session's Python and on Python 3.9.
-- [x] 4.2 Let `--verify-archives` accept several pairs of one version (design D12), print one result line and the digest per product, and keep the one-pair output unchanged. Add cases for two good pairs, a missing `.zip`, mixed versions and a repeated product. Verify with `python3 -B tools/parallel_tests.py test_release_packaging test_verify_published_release`.
+- [x] 4.2 Let `--verify-archives` accept several pairs of one version (design D12), print one result line and one `Functional digest: <name> <hex>` line per product, and otherwise keep the one-pair output unchanged. Add cases for two good pairs, a missing `.zip`, mixed versions and a repeated product. Verify with `python3 -B tools/parallel_tests.py test_release_packaging test_verify_published_release`.
 
 ## 5. Product assembler
 
@@ -117,6 +117,26 @@
 
   Commit the implementation in focused commits and the record as `Record consolidate-hull-monorepo-foundation`, each after `python3 -I -B .github/scripts/privacy.py staged`. Verify that `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passes and that `git status` is clean.
 - [x] 9.4 Remove the runner's own scratch subdirectories under `.scratch/consolidate-hull-monorepo-foundation/`, keeping the unit brief. Verify that they no longer exist. Stop here: the runner does not sync specs, archive, merge, tag, propagate, update the shared memory, delete the branch or push.
+
+## 10. Verification fixes
+
+- [ ] 10.1 Extend `_check_hooks` in `tools/assemble.py` as design D4 describes. In one `env -i bash --noprofile --norc` process, compare `declare -F`, and `declare -p` of every variable whose name is not all lower-case, before and after sourcing the hook file, leaving out only the listed Bash dynamic variables. This refuses new upper-case names, and reassigned, exported, unset or otherwise modified baseline variables. Add refusal cases to `test_hook_file_refusals` in `tests/test_assemble.py` for `PATH=/nonexistent`, `IFS=:`, `export LC_ALL=POSIX` and `OPTIND=5`, keep the existing cases (`AGENT_BAD=1`, `BAD_UPPER=1`), and add `declare -x UPPERX=1` and `unset PATH`. Each case must fail naming the product, `agent/hooks.sh` and the variable, and write nothing. Verify with `python3 -B tools/parallel_tests.py test_assemble`, run on the session's Python and on Python 3.9, and with `python3 -I tools/assemble.py check`.
+- [ ] 10.2 In `_validate_definition` in `tools/assemble.py`, refuse an `install.files` path that equals or lies under `launcher/`, `network/`, `setup/`, `agent/`, `docs/` or `help/`, or that equals `VERSION`, `LICENSE`, `CHANGELOG.md`, `<name>.sh`, `<name>.ps1`, `Containerfile`, `.containerignore` or `README.md` (design D1). Make the in-memory tree refuse a second entry for a path it already holds, naming both sources (design D8). Add layout-refusal cases to `tests/test_assemble.py` for `launcher/core.sh`, `<name>.ps1`, `launcher/windows/core.ps1` and `help/main.txt`, each failing with the product and the path and writing nothing. Verify with `python3 -B tools/parallel_tests.py test_assemble test_product_packaging`, and verify that both fixture products and `hull-core` still assemble.
+- [ ] 10.3 Fix `AGENTS.md`: `agent/readme-notes.md` and `agent/setup-notes.md` are edited only under `products/hull-core/agent/`, and their root copies are generated outputs that `python3 -I tools/assemble.py sync-root` overwrites. Templates stay edited in `docs/templates/`. Verify with `python3 -I tools/parity.py check block section`, and verify on a scratch clone that an edit to `products/hull-core/agent/setup-notes.md` followed by `sync-root` reaches the root copy and `docs/setup.md`.
+- [ ] 10.4 Apply the verifier's polish suggestions:
+  - remove the unused `SourceLinks.tree` from `.github/scripts/package_release.py`, with its `tree=` argument;
+  - in `tests/test_image_pins.py`, read `Containerfile.agent` fragments with `read_bytes().decode('utf-8')`, so that universal newlines do not mask a carriage return, and add a case that a fragment with `\r\n` fails;
+  - in `test_assembled_products_stay_isolated`, also change the other product's `agent/profile.json` (for example its display name), and check that the first product's tree stays byte-identical.
+
+  Verify with `python3 -B tools/parallel_tests.py test_release_packaging test_product_packaging test_image_pins test_assemble`.
+- [ ] 10.5 Run what `python3 -I tools/select-tests.py` prints for the files that 10.1 to 10.4 change. Run independent checks in parallel subagents on a cheaper, faster model, each with its own prepared script, scratch directory and log under `.scratch/consolidate-hull-monorepo-foundation/`. Also run:
+  - `bash tools/shellcheck.sh` on the generated `agent/launcher.sh` of `fixture-agent`, `fixture-shell` and `hull-core`, and on the fixture `container-entrypoint.sh`, written to a scratch directory (the task 5.2 run that the record lacks);
+  - `git diff --check main`;
+  - `python3 -I tools/assemble.py check`;
+  - `python3 -I tools/render_docs.py --check`;
+  - `openspec validate consolidate-hull-monorepo-foundation --strict`.
+
+  Verify each report against its log. Add both results to the change's record in `docs/validation.md` (verifier suggestion 9) under a "Verification fixes" heading: the task 5.2 ShellCheck run, and the remediation reruns with the selector output and `map sha256`. Commit the fixes in focused commits and the record update, each after `python3 -I -B .github/scripts/privacy.py staged`. Verify that `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passes and that `git status` is clean. Remove the runner's scratch subdirectories, keeping the unit brief. Stop here, as in 9.4.
 
 ## Follow-up after closure
 

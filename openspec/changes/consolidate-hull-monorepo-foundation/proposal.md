@@ -20,8 +20,9 @@ cases.
   small product files: `agent/profile.json`, `agent/policies/default.json`,
   `agent/help.txt`, optional `agent/readme-notes.md`, `agent/setup-notes.md`
   and `agent/hooks.sh`, a `Containerfile.agent` fragment, optional
-  product-owned guides in `docs/`, and the profile's `install.files`.
-  `products/hull-core/` is the first definition.
+  product-owned guides in `docs/`, and the profile's `install.files`, which
+  may not take the place of any path that the assembled tree takes from
+  another source. `products/hull-core/` is the first definition.
 - Add `Containerfile.base`, the shared runtime base: the pinned `FROM`, the
   shared `ENV` and the one Debian base `RUN` step. A product's image recipe is
   the base followed by its `Containerfile.agent`. Product `ARG`, `ENV`, agent
@@ -52,7 +53,9 @@ cases.
   validates the products. It assembles any product into a complete, runnable
   tree in an empty destination, and checks during the transition that the
   root files of `hull-core` equal the assembled `products/hull-core` (`check`,
-  and `sync-root` to rewrite them).
+  and `sync-root` to rewrite them). Hook files are checked with Bash, so that
+  they define only functions and lower-case variables and change no other
+  variable.
 - Extend `.github/scripts/package_release.py` with `--product <name|all>`. It
   assembles each product into private staging, then runs the existing
   deterministic packaging, link, import and privacy checks on it, and writes

@@ -100,6 +100,22 @@ anything else:
 - it refuses unknown files, symbolic links, carriage returns in text and
   missing required files;
 - each `install.files` path must exist at `products/<name>/<path>`;
+- no `install.files` path may equal or lie under a path that the tree takes
+  from another source:
+  - the shared directories `launcher/`, `network/` and `setup/`;
+  - `agent/`, `docs/` and `help/`, which hold the definition's copies and the
+    rendered guides and help;
+  - the family files `VERSION`, `LICENSE` and `CHANGELOG.md`;
+  - the entries `<name>.sh` and `<name>.ps1`;
+  - the generated `Containerfile`, `.containerignore` and `README.md`.
+
+  The shared profile loader keeps its narrower rule (no install file under
+  `network/`, `setup/` or `agent/`), because only the assembler knows the
+  tree's other sources. Without this rule an install file could replace the
+  shared core (`launcher/core.sh`), an entry (`<name>.ps1`) or the Windows
+  shim (`launcher/windows/core.ps1`), or be silently replaced by rendered
+  help (`help/main.txt`). No current wrapper's install file (an entrypoint
+  script, a version file) is affected;
 - product guides must not reuse the names of rendered guides
   (`linux`, `macos`, `windows`, `toolchains`, `mirrors`, `security`,
   `setup`), of family documents (`network-contract`) or of root-only
@@ -226,9 +242,25 @@ The hook file must start with the same directive line, so that
 `tools/shellcheck.sh` checks the tracked source and the generated part alike.
 It may hold comments, the documented `agent_*` hook functions, helper
 functions and lower-case assignments. The generator checks this contract with
-Bash itself: it sources the file alone in `env -i bash --noprofile --norc`,
-then compares `declare -F` and the variable set before and after (the same
+Bash itself: in one `env -i bash --noprofile --norc` process it records
+`declare -F` and `declare -p` of every variable whose name is not all
+lower-case, sources the file, records both again, and compares (the same
 technique as the alignment dump). Bash is the only reliable parser here.
+
+The comparison covers names, attributes and values, so it refuses:
+
+- a new upper-case variable;
+- a reassigned, exported, unset or otherwise modified baseline variable,
+  such as `PATH`, `IFS`, `LC_ALL`, `OPTIND` or any `AGENT_*` name;
+- output on standard output or standard error.
+
+Comparing names alone is not enough: an assignment to a variable that Bash
+already sets would pass, and would land at top level in the generated part,
+which the core sources. A fixed list of Bash dynamic variables that change
+without any assignment (`_`, `BASHPID`, `BASH_ARGC`, `BASH_ARGV`,
+`BASH_COMMAND`, `BASH_LINENO`, `BASH_SOURCE`, `BASH_SUBSHELL`,
+`EPOCHREALTIME`, `EPOCHSECONDS`, `FUNCNAME`, `LINENO`, `PIPESTATUS`, `RANDOM`,
+`SECONDS`, `SRANDOM`) is left out of the comparison.
 Comments in the current parts that explain values move to the hook file or to
 the product's documents.
 
@@ -301,6 +333,16 @@ New tokens computed from the profile:
 Their text says "not applicable" where the profile declares no methods and no
 bypass variable.
 
+During Phase 1 the root reference product is the one exception: it renders
+its existing reference-specific setup sections as fixed text
+(`SETUP_REFERENCE_TEXT` in `tools/render_docs.py`), so that `docs/setup.md`
+stays byte-identical to the current guide except for the generated notice.
+That text keeps the current guide's examples, including the variables and
+commands of other products. Every non-reference product, fixtures included,
+derives all its setup sections from `agent/profile.json`. A change to the
+hull-core profile therefore does not reach its guide until Phase 2 replaces
+the fixed text (D15).
+
 `agent/setup-notes.md` holds the marker lines
 `<!-- setup-notes: intro -->`, `preparation` and `readiness`. Each slot's text
 fills `SETUP_NOTES_<SLOT>`.
@@ -365,7 +407,9 @@ The tree's sources:
   `agent/launcher.sh`.
 
 Notes, hooks and the fragment are inputs only and are not copied into the
-tree. The root product renders with `is_reference=True` and the others with
+tree. Each tree path has exactly one source: the in-memory tree refuses a
+second entry for a path it already holds, naming both sources. This backs up
+the `install.files` rule of D1. The root product renders with `is_reference=True` and the others with
 `False`. No reference tag is involved, because all products come from one
 commit.
 
@@ -382,7 +426,9 @@ Refused destinations, before anything is written:
 `check` compares every path of the in-memory `hull-core` tree with the root
 file: bytes, and mode normalized to `0755` or `0644`. It also compares the
 root `agent/readme-notes.md` and `agent/setup-notes.md` with the definition's
-copies. Any difference is listed together with
+copies. Those notes are edited only in `products/hull-core/agent/`. The root
+copies are outputs, and `sync-root` overwrites them like every other root
+file, so an edit made to a root copy is lost. Any difference is listed together with
 `python3 -I tools/assemble.py sync-root`. `sync-root` rewrites only differing
 files and prints them.
 
@@ -444,16 +490,19 @@ archives whose Windows entry differs are functionally different. Markdown,
 `LICENSE` and `CHANGELOG.md` stay out by construction.
 
 `--functional-hash` works in both modes and prints `<name> <hex>` per product.
-The self-check prints each archive's digest after extraction, and tests assert
-that the checkout, tree and archive digests are equal.
+The self-check prints `Functional digest: <name> <hex>` for each verified
+pair after extraction. Tests assert that the checkout, tree and archive
+digests are equal.
 
 ### D12. The self-check accepts several pairs
 
 `read_release_assets` groups the `SHA256SUMS` entries by product name. It
 requires both archives of each product and a single version across products,
 and refuses a repeated product, all before extraction. Each pair then runs the
-existing checks unchanged. The one-pair output stays the same, so CI and
-`release.yml` are unaffected.
+existing checks unchanged. Every verified pair, a single pair included, adds
+one line `Functional digest: <name> <hex>` (D11). Otherwise the one-pair
+output stays the same. Neither CI nor `release.yml` parses the self-check
+output, so neither is affected.
 
 ### D13. Tests and fixtures
 
@@ -476,17 +525,21 @@ which `test_fixture_identifiers_stay_in_the_fixtures` already confines to
 
 The tests cover:
 
-- layout refusals;
+- layout refusals, including install files that collide with a shared
+  directory, an entry, the Windows shim or rendered help (D1);
 - determinism of two builds;
 - unsafe destinations;
 - composed text rules;
 - launcher generation, through the alignment comparison, `bash -n`, the hook
-  refusals and ShellCheck when the pinned image is available;
+  refusals (new upper-case names, and reassigned or exported baseline
+  variables such as `PATH=/nonexistent`, `IFS=:`, `export LC_ALL=POSIX` and
+  `OPTIND=5`) and ShellCheck when the pinned image is available;
 - filter generation;
 - slot refusals;
 - the root check and `sync-root`;
 - isolation: no foreign definition file, no foreign identifier, and unchanged
-  trees when another definition changes;
+  trees when another definition's profile, notes, hooks, fragment or install
+  file changes;
 - product packaging in both directions;
 - digests;
 - the multi-pair self-check.
@@ -533,6 +586,8 @@ The change records the following:
   - move fixed environment arrays into profiles;
   - move per-wrapper hooks into `agent/hooks.sh`;
   - replace hand-written guides with setup notes and product guides;
+  - derive the reference product's setup sections from its profile,
+    replacing the fixed reference text of D7;
   - decide where per-product validation records live.
 - **Phase 3:**
   - remove the root product copy and `sync-root`;

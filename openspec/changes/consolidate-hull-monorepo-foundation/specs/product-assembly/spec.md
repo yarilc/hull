@@ -10,7 +10,7 @@ build, check and package each product without product-specific code.
 ## ADDED Requirements
 
 ### Requirement: Product definitions under products/
-`hull-core` SHALL define each product in `products/<name>/`, where `<name>` equals the profile's `name`. A definition SHALL hold `agent/profile.json`, `agent/policies/default.json`, `agent/help.txt` and `Containerfile.agent`, and otherwise only optional `agent/readme-notes.md`, `agent/setup-notes.md` and `agent/hooks.sh`, Markdown guides in `docs/` and the paths that the profile's `install.files` names. The assembler SHALL refuse any other file, a symbolic link and a missing required file.
+`hull-core` SHALL define each product in `products/<name>/`, where `<name>` is the profile's `name`. A definition SHALL hold `agent/profile.json`, `agent/policies/default.json`, `agent/help.txt` and `Containerfile.agent`, and otherwise only optional `agent/readme-notes.md`, `agent/setup-notes.md` and `agent/hooks.sh`, guides in `docs/` and its `install.files`. Assembly SHALL refuse other files, symbolic links, missing required files and install paths that the tree takes from another source.
 
 #### Scenario: Products are listed
 - **WHEN** `python3 -I tools/assemble.py list` runs in `hull-core`
@@ -18,6 +18,10 @@ build, check and package each product without product-specific code.
 
 #### Scenario: Definition outside its layout
 - **WHEN** a definition holds an unlisted file or a symbolic link, lacks `Containerfile.agent` or an `install.files` path, or its directory name differs from its profile's `name`
+- **THEN** assembling or checking that product fails, names the product and the path, and writes nothing
+
+#### Scenario: Install file collides with an assembled path
+- **WHEN** a profile's `install.files` names a path that equals or lies under `launcher/`, `network/`, `setup/`, `agent/`, `docs/` or `help/`, or equals `VERSION`, `LICENSE`, `CHANGELOG.md`, `<name>.sh`, `<name>.ps1`, `Containerfile`, `.containerignore` or `README.md`, for example `launcher/core.sh`, `launcher/windows/core.ps1`, `<name>.ps1` or `help/main.txt`
 - **THEN** assembling or checking that product fails, names the product and the path, and writes nothing
 
 #### Scenario: Product guide with a reserved name
@@ -57,7 +61,7 @@ A product's `Containerfile` SHALL consist of generated comment lines, then `Cont
 - **THEN** the second build reuses the layers of the first through the base `RUN` step, and the two images report the same layer digests up to that step
 
 ### Requirement: Generated agent launcher part
-A product's `agent/launcher.sh` SHALL be generated from its profile, default policy and optional `agent/hooks.sh`: fixed header comments with the ShellCheck directive, one assignment per `AGENT_*` value in a fixed order with deterministic quoting, then the hook file without its directive line. The hook file SHALL start with that directive. Sourced alone in an empty Bash environment, it SHALL print nothing and define only functions and lower-case variables.
+A product's `agent/launcher.sh` SHALL be generated from its profile, default policy and optional `agent/hooks.sh`: fixed header comments with the ShellCheck directive, one assignment per `AGENT_*` value in a fixed order with deterministic quoting, then the hook file without its directive line. The hook file SHALL start with that directive. Sourced alone in an empty Bash environment, it SHALL print nothing, define only functions and lower-case variables, and change no other variable.
 
 #### Scenario: Generated part matches its profile
 - **WHEN** the launcher part of any product is generated
@@ -65,7 +69,7 @@ A product's `agent/launcher.sh` SHALL be generated from its profile, default pol
 - **AND** the generated root `agent/launcher.sh` passes ShellCheck at warning level
 
 #### Scenario: Hook file outside its contract
-- **WHEN** `agent/hooks.sh` lacks the directive line, assigns an `AGENT_*` value or another upper-case variable, prints output, defines `agent_help` or an `agent_` function that is not a documented hook
+- **WHEN** `agent/hooks.sh` lacks the directive line, assigns, exports or unsets an `AGENT_*` value or another upper-case variable, including one that Bash already sets such as `PATH`, `IFS`, `LC_ALL` or `OPTIND`, prints output, defines `agent_help` or an `agent_` function that is not a documented hook
 - **THEN** generation fails, naming the file and the rule
 
 #### Scenario: Generation is deterministic
@@ -84,15 +88,19 @@ A product's `.containerignore` SHALL be generated to exclude every path, then ad
 - **THEN** its generated `.containerignore` admits only the shared build inputs and the build secret files
 
 ### Requirement: Setup guide rendered for products
-Each product's `docs/setup.md` SHALL be rendered from `docs/templates/setup.md.tmpl`, from sections derived from the profile, and from the optional slots `intro`, `preparation` and `readiness` of `agent/setup-notes.md`. Rendering SHALL refuse text outside a slot, an unknown or repeated slot and an unresolved placeholder. The guide SHALL be rendered only for the reference checkout and for assembled products, never for a sibling wrapper checkout.
+Each product's `docs/setup.md` SHALL be rendered from `docs/templates/setup.md.tmpl`, sections derived from its profile (fixed reference sections for the reference product while the root holds its copy) and the optional `intro`, `preparation` and `readiness` slots of `agent/setup-notes.md`. Rendering SHALL refuse text outside a slot, an unknown or repeated slot and an unresolved placeholder. It SHALL run only for the reference checkout and assembled products, never for a sibling wrapper.
 
 #### Scenario: Reference guide matches its template
 - **WHEN** `python3 -I tools/render_docs.py --check` runs in `hull-core`
 - **THEN** it also compares `docs/setup.md` with its rendered output and exits nonzero naming the file when they differ
 
 #### Scenario: Profile decides the product facts
-- **WHEN** the guide renders for a profile with authentication methods and an approval bypass variable, and for a profile without them
+- **WHEN** the guide renders for a non-reference profile with authentication methods and an approval bypass variable, and for one without them
 - **THEN** each guide states its own default network mode, its methods or the absence of methods, and its own bypass variable or the absence of a bypass
+
+#### Scenario: Reference guide keeps its sections
+- **WHEN** the guide renders for the reference product while the repository root holds its copy
+- **THEN** its setup sections are the fixed reference text, whatever methods or bypass variable its profile declares, and the rest of the guide comes from the template and its notes
 
 #### Scenario: Sibling wrapper guide untouched
 - **WHEN** `tools/render_docs.py --target <wrapper checkout>` runs with or without `--check`, or `tools/propagate.py` renders documentation for a wrapper checkout
