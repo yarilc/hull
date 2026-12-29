@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import local_endpoints
 import mux
 import proxy
+import qualify
 import relay
 import tls_client_hello as tls
 from test_tls_client_hello import CCS, EARLY, HRR, extension, message, record, records, server_hello, sni
@@ -67,6 +68,15 @@ def step(endpoint):
         return True
     except ssl.SSLWantReadError:
         return False
+
+
+def dns_answers(*addresses, port=443):
+    entries = []
+    for address in addresses:
+        family = socket.AF_INET6 if ':' in address else socket.AF_INET
+        sockaddr = (address, port, 0, 0) if family == socket.AF_INET6 else (address, port)
+        entries.append((family, socket.SOCK_STREAM, socket.IPPROTO_TCP, '', sockaddr))
+    return entries
 
 
 class ProxyHarness(unittest.IsolatedAsyncioTestCase):
@@ -881,6 +891,441 @@ class LocalEndpointPrecedenceTests(LocalEndpointProxyTests):
             await asyncio.sleep(.02)
         self.assertEqual({entry['id'] for entry in entries}, {self.GRANT['id']})
         self.assertNotEqual(local_endpoints.entry('https://granted.test:443')['id'], self.GRANT['id'])
+
+
+class AuditedProxyTests(ProxyHarness):
+    """Audited public HTTPS rule, special-address refusal and TLS checks (design D3)."""
+
+    def make_proxy(self, audit):
+        return proxy.Proxy(None, audit, mirror_profiles={}, audited=True)
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.connected = []
+        self.instance.connect = self.original_connect
+        self.instance.connect_addresses = self.connect_addresses
+
+    async def connect_addresses(self, addresses, host, port):
+        self.connected.append((addresses, host, port))
+        return await asyncio.open_connection('127.0.0.1', self.upstream.sockets[0].getsockname()[1])
+
+    def answering(self, first, response):
+        async def script(reader, writer, data):
+            while len(data) < first:
+                part = await reader.read(16384)
+                if not part:
+                    return
+                data.extend(part)
+            for index in range(0, len(response), 3):
+                writer.write(response[index:index + 3])
+                await writer.drain()
+            while part := await reader.read(16384):
+                data.extend(part)
+                writer.write(part)
+                await writer.drain()
+        return script
+
+    async def read_exactly(self, stream, size):
+        result = bytearray()
+        while len(result) < size:
+            part = await asyncio.wait_for(stream.read(), 2)
+            self.assertTrue(part, 'stream ended early')
+            result.extend(part)
+        return bytes(result)
+
+    async def closed(self, stream):
+        try:
+            while await asyncio.wait_for(stream.read(), 2):
+                pass
+        except mux.StreamClosed:
+            pass
+        await stream.close()
+
+    async def denied(self, authority):
+        try:
+            stream = await self.channel.open(authority)
+            await asyncio.wait_for(stream.read(), 2)
+        except mux.StreamClosed as error:
+            return error.reason
+        self.fail('refused CONNECT opened a stream')
+
+    async def test_public_https_admitted_with_matching_sni_and_empty_id_records(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.instance.audit = proxy.Traffic(directory.name, 'synthetic-session')
+        payload = records(message(sni(b'public.test'))) + b'public-bytes'
+        with patch('socket.getaddrinfo', return_value=dns_answers('93.184.215.14')):
+            stream = await self.channel.open(b'public.test:443')
+            for index in range(0, len(payload), 7):
+                await stream.send(payload[index:index + 7])
+            result = bytearray()
+            while len(result) < len(payload):
+                result.extend(await asyncio.wait_for(stream.read(), 2))
+            self.assertEqual(bytes(result), payload)
+            await stream.close()
+        self.assertEqual(self.connected[0][1:], ('public.test', 443))
+        for _ in range(100):
+            entries = [json.loads(line) for line in self.instance.audit.path.read_text().splitlines()]
+            if len(entries) == 2:
+                break
+            await asyncio.sleep(.02)
+        self.assertEqual([entry['outcome'] for entry in entries], ['allowed', 'closed'])
+        for entry in entries:
+            self.assertEqual({key: entry[key] for key in ('kind', 'id', 'method', 'host', 'port', 'path')},
+                             {'kind': 'connect', 'id': '', 'method': 'CONNECT', 'host': 'public.test',
+                              'port': 443, 'path': ''})
+        self.assertEqual((entries[1]['bytes_out'], entries[1]['bytes_in']), (len(payload), len(payload)))
+        self.assertFalse(self.instance.audit.denials.exists())
+
+    async def test_mismatched_initial_and_retried_sni_and_non_tls_forward_nothing(self):
+        first = records(message(sni(b'public.test')))
+        with patch('socket.getaddrinfo', return_value=dns_answers('93.184.215.14')):
+            cases = (
+                (records(message(sni(b'other.test'))), 'tls-identity'),
+                (records(message(sni(b'public.test') + extension(0xfe0d, b''))), 'tls-ech'),
+                (records(message(sni(b'public.test') + extension(0xfe0d, b'grease'))), 'tls-ech'),
+                (records(message(sni(b'public.test') + extension(0xffce, b''))), 'tls-ech'),
+                (b'not-tls-at-all', 'tls-malformed'),
+            )
+            for payload, reason in cases:
+                with self.subTest(reason=reason):
+                    self.audit.clear()
+                    stream = await self.channel.open(b'public.test:443')
+                    await stream.send(payload)
+                    await stream.eof()
+                    try:
+                        data = await asyncio.wait_for(stream.read(), 2)
+                    except mux.StreamClosed:
+                        data = b''
+                    self.assertEqual(data, b'')
+                    await stream.close()
+                    self.assertEqual(bytes(self.received[-1]), b'')
+                    self.assertIn(reason, repr(self.audit))
+            self.audit.clear()
+            self.scripts.append(self.answering(len(first), HRR))
+            stream = await self.channel.open(b'public.test:443')
+            await stream.send(first)
+            self.assertEqual(await self.read_exactly(stream, len(HRR)), HRR)
+            await stream.send(records(message(sni(b'other.test'))))
+            await self.closed(stream)
+            await asyncio.sleep(.02)
+            self.assertEqual(bytes(self.received[-1]), first)
+            self.assertIn('tls-retry-identity', repr(self.audit))
+
+    async def test_special_and_mixed_answers_are_refused_without_any_connection(self):
+        cases = (('10.0.0.5',), ('127.0.0.1',), ('169.254.169.254',), ('100.100.100.200',),
+                 ('93.184.215.14', '10.0.0.5'), ('::1',), ('fd00::1',))
+        for addresses in cases:
+            with self.subTest(addresses=addresses):
+                self.audit.clear()
+                before = len(self.connections)
+                async def no_connect(*_args):
+                    raise AssertionError('connected to an unsafe answer')
+                with patch('socket.getaddrinfo', return_value=dns_answers(*addresses)), \
+                        patch.object(self.instance, 'connect_addresses', no_connect):
+                    try:
+                        stream = await self.channel.open(b'public.test:443')
+                        await asyncio.wait_for(stream.read(), 2)
+                    except mux.StreamClosed as error:
+                        self.assertEqual(error.reason, b'denied')
+                    else:
+                        self.fail('unsafe answer opened a stream')
+                self.assertEqual(len(self.connections), before)
+                self.assertEqual(self.audit, [('unsafe-address', 'public.test', 443)])
+
+    async def test_other_port_and_ip_literal_are_refused_before_resolution(self):
+        for authority, reason, wire in ((b'public.test:8443', 'policy-denied', b'denied'),
+                                        (b'93.184.215.14:443', 'invalid-request', b'invalid')):
+            with self.subTest(authority=authority):
+                self.audit.clear()
+                self.connected.clear()
+                with patch('socket.getaddrinfo', side_effect=AssertionError('resolved before policy')):
+                    try:
+                        stream = await self.channel.open(authority)
+                        await asyncio.wait_for(stream.read(), 2)
+                    except mux.StreamClosed as error:
+                        self.assertEqual(error.reason, wire)
+                    else:
+                        self.fail('refused CONNECT opened a stream')
+                host, port = authority.decode().rsplit(':', 1)
+                self.assertEqual(self.audit, [(reason, host, int(port))])
+                self.assertEqual(self.connected, [])
+                self.assertEqual(self.received, [])
+
+    async def test_audited_fixture_exception_is_limited_to_its_one_destination(self):
+        instance = proxy.Proxy(None, None, mirror_profiles={}, audited=True,
+                               audited_fixture={('qualification.invalid', 443): ('127.0.0.1',)})
+        with patch('socket.getaddrinfo', return_value=dns_answers('127.0.0.1')):
+            addresses = await instance.resolve_route('qualification.invalid', 443)
+            self.assertEqual(addresses[0][3][0], '127.0.0.1')
+            with self.assertRaises(proxy.Rejected) as raised:
+                await instance.resolve_route('other.invalid', 443)
+            self.assertEqual(raised.exception.reason, 'unsafe-address')
+
+
+    async def test_real_audited_proxy_records_pass_audited_gate(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        session = 'session.qualification'
+        self.instance.audit = proxy.Traffic(directory.name, session)
+        self.instance.audited_fixture = {('qualification.invalid', 443): ('127.0.0.1',)}
+
+        def resolver(host, port, *args, **kwargs):
+            return dns_answers('127.0.0.1', port=port)
+
+        with patch('socket.getaddrinfo', side_effect=resolver):
+            payload = records(message(sni(b'qualification.invalid'))) + b'qualification-positive-bytes'
+            stream = await self.channel.open(b'qualification.invalid:443')
+            for index in range(0, len(payload), 7):
+                await stream.send(payload[index:index + 7])
+            result = bytearray()
+            while len(result) < len(payload):
+                result.extend(await asyncio.wait_for(stream.read(), 2))
+            self.assertEqual(bytes(result), payload)
+            await stream.close()
+
+            stream = await self.channel.open(b'qualification.invalid:443')
+            await stream.send(records(message(sni(b'alternate.invalid'))))
+            await stream.eof()
+            try:
+                data = await asyncio.wait_for(stream.read(), 2)
+            except mux.StreamClosed:
+                data = b''
+            self.assertEqual(data, b'')
+            await stream.close()
+
+            self.assertEqual(await self.denied(b'qualification-denied.invalid:8443'), b'denied')
+            self.assertEqual(await self.denied(b'qualification-unsafe.invalid:443'), b'denied')
+            self.assertEqual(await self.denied(b'127.0.0.1:443'), b'invalid')
+
+            head = (b'GET http://qualification.invalid:8443/ HTTP/1.1\r\n'
+                    b'Host: qualification.invalid:8443\r\nConnection: close\r\n\r\n')
+            with self.assertRaises(mux.StreamClosed) as refused:
+                stream = await self.channel.open(head, kind=mux.HTTP_OPEN)
+                await asyncio.wait_for(stream.read(), 2)
+            self.assertEqual(refused.exception.reason, b'denied')
+
+        entries = []
+        for _ in range(200):
+            entries = [json.loads(line) for line in self.instance.audit.path.read_text().splitlines()]
+            if len(entries) == 9:
+                break
+            await asyncio.sleep(.02)
+        self.assertEqual(len(entries), 9)
+        qualify.Gate({}).verify_audited_records(Path(directory.name), session)
+
+
+class AuditedPrecedenceTests(AuditedProxyTests):
+    """Declared endpoints and tunnel grants precede the audited public rule (design D3)."""
+
+    def make_proxy(self, audit):
+        self.local_entries = [local_endpoints.entry(url) for url in (
+            'https://llm.lan:443', 'https://192.168.1.50:443', 'http://httponly.lan:443',
+            'http://plain.lan:443', 'https://github.com:443')]
+        self.grant = {'id': '0a1b2c3d', 'host': 'github.com'}
+        return proxy.Proxy(None, audit, mirror_profiles={}, audited=True, tunnels=[self.grant],
+                           local=self.local_entries)
+
+    async def test_declared_https_private_name_uses_local_class_and_endpoint_id(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.instance.audit = proxy.Traffic(directory.name, 'synthetic-session')
+        payload = records(message(sni(b'llm.lan'))) + b'local-bytes'
+        with patch('socket.getaddrinfo', return_value=dns_answers('192.168.1.40')):
+            stream = await self.channel.open(b'llm.lan:443')
+            await stream.send(payload)
+            result = bytearray()
+            while len(result) < len(payload):
+                result.extend(await asyncio.wait_for(stream.read(), 2))
+            self.assertEqual(bytes(result), payload)
+            await stream.close()
+        for _ in range(100):
+            entries = [json.loads(line) for line in self.instance.audit.path.read_text().splitlines()]
+            if len(entries) == 2:
+                break
+            await asyncio.sleep(.02)
+        endpoint_id = local_endpoints.entry('https://llm.lan:443')['id']
+        self.assertEqual({entry['id'] for entry in entries}, {endpoint_id})
+        self.assertEqual({(entry['host'], entry['port']) for entry in entries}, {('llm.lan', 443)})
+
+    async def test_declared_ip_literal_https_endpoint_requires_no_sni(self):
+        payload = records(message(extensions=b'')) + b'literal-bytes'
+        await self.local_literal_accepted(payload)
+        self.assertEqual(self.audit, [])
+        stream = await self.channel.open(b'192.168.1.50:443')
+        await stream.send(records(message(sni(b'192.168.1.50'))))
+        await stream.eof()
+        try:
+            data = await asyncio.wait_for(stream.read(), 2)
+        except mux.StreamClosed:
+            data = b''
+        self.assertEqual(data, b'')
+        await stream.close()
+        self.assertEqual(bytes(self.received[-1]), b'')
+        self.assertEqual(self.audit[-1], ('tls-identity', '192.168.1.50', 443))
+
+    async def local_literal_accepted(self, payload):
+        stream = await self.channel.open(b'192.168.1.50:443')
+        for index in range(0, len(payload), 7):
+            await stream.send(payload[index:index + 7])
+        result = bytearray()
+        while len(result) < len(payload):
+            result.extend(await asyncio.wait_for(stream.read(), 2))
+        self.assertEqual(bytes(result), payload)
+        await stream.close()
+
+    async def test_http_only_local_443_never_falls_through_to_public_rule(self):
+        self.audit.clear()
+        with patch('socket.getaddrinfo', side_effect=AssertionError('resolved before local scheme')):
+            try:
+                stream = await self.channel.open(b'httponly.lan:443')
+                await asyncio.wait_for(stream.read(), 2)
+            except mux.StreamClosed as error:
+                self.assertEqual(error.reason, b'denied')
+            else:
+                self.fail('http-only local endpoint fell through')
+        self.assertEqual(self.audit, [('local-scheme', 'httponly.lan', 443)])
+        self.assertEqual(self.connections, [])
+
+    async def test_tunnel_grant_precedes_local_endpoint_and_keeps_grant_id(self):
+        self.audit.clear()
+        async def no_connect(*_args):
+            raise AssertionError('connected a refused grant answer')
+        with patch('socket.getaddrinfo', return_value=dns_answers('10.0.0.5')), \
+                patch.object(self.instance, 'connect_addresses', no_connect):
+            try:
+                stream = await self.channel.open(b'github.com:443')
+                await asyncio.wait_for(stream.read(), 2)
+            except mux.StreamClosed:
+                pass
+            else:
+                self.fail('private grant answer opened a stream')
+        self.assertEqual(self.audit, [('unsafe-address', 'github.com', 443)])
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.instance.audit = proxy.Traffic(directory.name, 'synthetic-session')
+        payload = records(message(sni(b'github.com'))) + b'grant-bytes'
+        with patch('socket.getaddrinfo', return_value=dns_answers('93.184.215.14')):
+            stream = await self.channel.open(b'github.com:443')
+            await stream.send(payload)
+            result = bytearray()
+            while len(result) < len(payload):
+                result.extend(await asyncio.wait_for(stream.read(), 2))
+            await stream.close()
+        for _ in range(100):
+            entries = [json.loads(line) for line in self.instance.audit.path.read_text().splitlines()]
+            if len(entries) == 2:
+                break
+            await asyncio.sleep(.02)
+        self.assertEqual({entry['id'] for entry in entries}, {self.grant['id']})
+
+
+class ProxyMainTests(unittest.IsolatedAsyncioTestCase):
+    """proxy.main() trusted identity and audited fixture refusals (design D4, D10)."""
+
+    async def invoke_main(self, manifest, mirror_content, env, **kwargs):
+        base = Path(tempfile.mkdtemp(prefix='proxy-main-'))
+        self.addCleanup(shutil.rmtree, base, ignore_errors=True)
+        for name in ('config', 'transport', 'logs'):
+            (base / name).mkdir(mode=0o700)
+        (base / 'config/manifest.json').write_text(json.dumps(manifest))
+        (base / 'config/mirror.json').write_bytes(mirror_content)
+
+        def redirect(raw):
+            text = str(raw)
+            if text == '/config':
+                return base / 'config'
+            if text.startswith('/config/'):
+                return base / 'config' / text[len('/config/'):]
+            if text == '/logs':
+                return base / 'logs'
+            if text.startswith('/logs/'):
+                return base / 'logs' / text[len('/logs/'):]
+            if text == '/transport':
+                return base / 'transport'
+            if text.startswith('/transport/'):
+                return base / 'transport' / text[len('/transport/'):]
+            return Path(raw)
+
+        class Stop(Exception):
+            pass
+
+        class Server:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_args):
+                return False
+
+            async def serve_forever(self):
+                raise Stop()
+
+        async def start_unix_server(*_args, **_kwargs):
+            return Server()
+
+        old_umask = os.umask(0o077)
+        error = None
+        try:
+            with patch.object(proxy, 'Path', side_effect=redirect), \
+                    patch.object(proxy, 'open_mirror_cache', return_value=None), \
+                    patch.object(proxy.asyncio, 'start_unix_server', new=start_unix_server), \
+                    patch.dict(os.environ, env, clear=False):
+                for name in ('EGRESS_MIRROR_CACHE', 'EGRESS_MIRROR_CACHE_RO'):
+                    os.environ.pop(name, None)
+                try:
+                    await proxy.main(**kwargs)
+                except Stop:
+                    pass
+                except Exception as exc:  # noqa: BLE001 - asserted by the caller
+                    error = exc
+        finally:
+            os.umask(old_umask)
+        ready = base / 'transport/ready'
+        return (ready.read_text() if ready.is_file() else None), error
+
+    def manifest(self, mirror_content, mode='audited', **changes):
+        digest = hashlib.sha256(mirror_content).hexdigest()
+        arch = proxy.linux_architecture(os.uname().machine)
+        value = {
+            'sha256': 'a' * 64, 'filter': proxy.GUARD_FILTERS[arch], 'protocol': proxy.MUX_PROTOCOL,
+            'tls_enforcement': proxy.ENFORCEMENT, 'revision': proxy.GUARD_REVISION,
+            'required_abi': proxy.GUARD_REQUIRED_ABI,
+            'policy': mode, 'profile': 'fixture',
+            'session': 'session.qualification', 'mode': mode, 'mirror': digest, 'ca': '',
+        }
+        value.update(changes)
+        return value, digest
+
+    async def test_audited_readiness_identity_mode_mismatch_and_fixture_refusals(self):
+        mirror_content = b'{"profiles":{},"schema":1}\n'
+        manifest, digest = self.manifest(mirror_content)
+        env = {'EGRESS_MODE': 'audited', 'EGRESS_SESSION': 'session.qualification', 'EGRESS_PROFILE': 'fixture'}
+        ready, error = await self.invoke_main(manifest, mirror_content, env)
+        self.assertIsNone(error)
+        self.assertTrue(ready.startswith(f'audited mirror={digest} mode=audited ca= '), ready)
+        # Mode mismatch between manifest and environment fails before readiness.
+        ready, error = await self.invoke_main(manifest, mirror_content, env | {'EGRESS_MODE': 'mirror'})
+        self.assertIsNone(ready)
+        self.assertIsInstance(error, ValueError)
+        self.assertIn('invalid protected egress mode', str(error))
+        # The audited fixture is refused in audited's sibling mirror mode.
+        mirror_manifest, _ = self.manifest(mirror_content, mode='mirror')
+        mirror_env = env | {'EGRESS_MODE': 'mirror'}
+        ready, error = await self.invoke_main(mirror_manifest, mirror_content, mirror_env,
+                                              audited_fixture={('qualification.invalid', 443): ('127.0.0.1',)})
+        self.assertIsNone(ready)
+        self.assertIsInstance(error, ValueError)
+        self.assertIn('audited qualification fixture requires audited mode', str(error))
+        # The mirror CONNECT fixture is refused in audited mode.
+        ready, error = await self.invoke_main(manifest, mirror_content, env,
+                                              connect_fixture=[{'host': 'qualification.invalid', 'port': 8443,
+                                                                'addresses': ['127.0.0.1']}])
+        self.assertIsNone(ready)
+        self.assertIsInstance(error, ValueError)
+        self.assertIn('qualification CONNECT fixture requires mirror mode', str(error))
+        # The production entrypoint passes no qualification fixture.
+        source = (Path(__file__).resolve().parents[1] / 'network/proxy.py').read_text()
+        self.assertIn('    asyncio.run(main())\n', source)
 
 
 class LocalSnapshotManifestTests(unittest.TestCase):

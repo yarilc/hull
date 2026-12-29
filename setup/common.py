@@ -45,6 +45,8 @@ SHARE_FSTYPES = frozenset({'drvfs', '9p', 'virtiofs'})
 # WSL drive mounts (drvfs) ignore letter case.
 DRIVE_MOUNT = re.compile(r'/mnt/[A-Za-z](?:/|$)')
 
+EGRESS_MODES = ('mirror', 'audited', 'provider')
+NETWORK_MODES = ('offline', *EGRESS_MODES, 'unrestricted')
 HOST_PREFS_SCHEMA = 1
 HOST_PREFS_FIELDS = {
     'schema_version', 'wrapper', 'network', 'auth', 'state_mode',
@@ -362,7 +364,7 @@ def validate(value):
             absolute(value[name])
     if not value['installation'] or not value['command']:
         raise SetupError('Installation and command paths are required.')
-    if value['network'] not in ('offline', 'mirror', 'provider', 'unrestricted') or value['auth'] not in ('none', *PROFILE.auth):
+    if value['network'] not in NETWORK_MODES or value['auth'] not in ('none', *PROFILE.auth):
         raise SetupError('Invalid network/authentication choice.')
     if value['network'] == 'provider' and value['auth'] == 'none':
         raise SetupError('Provider mode requires an authentication profile.')
@@ -378,7 +380,7 @@ def validate(value):
     for name in ('image_id', 'proxy_image', 'toolchain_image', 'guard_sources_sha256', *ENGINE_FIELDS):
         if value[name] and not IMAGE_ID.fullmatch(value[name]):
             raise SetupError('Invalid immutable image or source identity.')
-    if value['network'] in ('mirror', 'provider') and (not value['runtime_dir'] or not value['proxy_image']):
+    if value['network'] in EGRESS_MODES and (not value['runtime_dir'] or not value['proxy_image']):
         raise SetupError('Egress preferences require a runtime directory and immutable proxy image.')
     for name, suffix in BUDGETS.items():
         try:
@@ -496,7 +498,7 @@ def runtime_environment(value, release, *, overrides=True):
     }
     if PROFILE.approval_bypass_env:
         selected[PROFILE.approval_bypass_env] = '1' if value['yolo'] else '0'
-    if PROFILE.auth or value['network'] == 'mirror':
+    if PROFILE.auth or value['network'] in ('mirror', 'audited'):
         selected.update({name('NETWORK_RUNTIME_DIR'): value['runtime_dir'], name('EGRESS_IMAGE'): value['proxy_image']})
     # Provider policy inputs exist only for a profile with authentication methods.
     if PROFILE.auth:
@@ -683,7 +685,7 @@ def protect_mounts(value, env, args=(), *, launcher=None, workspace=None):
                or lexical in mount.parents for mount in mounts):
             raise SetupError('Managed installation/command overlaps a writable workspace or state mount; relocate it or choose another workspace.')
     mode = env.get(PROFILE.env('NETWORK')) or PROFILE.default_mode
-    if mode in ('mirror', 'provider'):
+    if mode in EGRESS_MODES:
         names = ('NETWORK_POLICY', 'NETWORK_RUNTIME_DIR') if mode == 'provider' else ('NETWORK_RUNTIME_DIR',)
         for suffix in names:
             name = PROFILE.env(suffix)
@@ -743,7 +745,7 @@ def validate_host_preferences(value, *, path=None):
     for name in HOST_PREFS_BOOLS:
         if type(value[name]) is not bool:
             raise SetupError(f'Invalid host preferences boolean {name}{location}.')
-    if value['network'] not in ('offline', 'mirror', 'provider', 'unrestricted') or value['auth'] not in ('none', *PROFILE.auth):
+    if value['network'] not in NETWORK_MODES or value['auth'] not in ('none', *PROFILE.auth):
         raise SetupError(f'Invalid host preferences network/authentication choice{location}.')
     if value['network'] == 'provider' and value['auth'] == 'none':
         raise SetupError(f'Host preferences provider mode requires an authentication profile{location}.')

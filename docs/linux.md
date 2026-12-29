@@ -78,14 +78,14 @@ The managed command runs qualification when it needs a new report, for example a
 
 With `HULL_CORE_NETWORK` unset or empty, `hull-core.sh` selects `offline` mode, which requires a protected installation; invoking it directly from a repository checkout stops with setup guidance before querying Podman or creating state.
 
-Operators who want an explicit direct launch from a checkout can select `unrestricted` networking (image builds still require separate maintenance consent with `HULL_CORE_MAINTENANCE=1`; mode selection alone does not establish restricted readiness):
+Operators who want an explicit direct launch from a checkout can select `unrestricted` networking as the emergency fallback, with no guard, proxy or traffic log (image builds still require separate maintenance consent with `HULL_CORE_MAINTENANCE=1`; mode selection alone does not establish restricted readiness):
 
 ```bash
 HULL_CORE_NETWORK=unrestricted HULL_CORE_MAINTENANCE=1 ./hull-core.sh --hull-build
 HULL_CORE_NETWORK=unrestricted ./hull-core.sh
 ```
 
-Direct `offline`, `mirror`, or `provider` launches require a protected installation outside writable workspaces and a current local qualification report (`--hull-qualify`).
+Direct `offline`, `mirror`, `audited`, or `provider` launches require a protected installation outside writable workspaces and a current local qualification report (`--hull-qualify`).
 
 ## Arguments, Environment & Image Builds
 

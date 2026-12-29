@@ -22,8 +22,9 @@ PROVIDER_HOSTS = ('api.provider.test', 'login.provider.test', 'other.provider.te
 
 
 def fixture_resolver(host, port, *args, **kwargs):
-    return original_resolver('127.0.0.1' if host in ('localhost.localdomain', 'alternate.test') + PROVIDER_HOSTS else host,
-                             8443 if host in PROVIDER_HOSTS else port, *args, **kwargs)
+    fixture = host in ('localhost.localdomain', 'alternate.test') + PROVIDER_HOSTS
+    mapped = 8443 if host in PROVIDER_HOSTS or (fixture and port == 443) else port
+    return original_resolver('127.0.0.1' if fixture else host, mapped, *args, **kwargs)
 socket.getaddrinfo = fixture_resolver
 
 
@@ -264,7 +265,9 @@ def acl_resolver(host, port, addresses):
 # controlled peer with its loopback exception, passed by this test entrypoint as
 # the qualification fixture passes its own, never read from a project store.
 MIRROR_CONNECT = [{'host': 'localhost.localdomain', 'port': 8443, 'addresses': ['127.0.0.1']}]
+AUDITED_FIXTURE = {('localhost.localdomain', 443): ('127.0.0.1',)}
 
-
+mode = os.environ.get('EGRESS_MODE', 'provider')
 asyncio.run(proxy.main(mirror_resolver=acl_resolver,
-                       connect_fixture=MIRROR_CONNECT if os.environ.get('EGRESS_MODE') == 'mirror' else None))
+                       connect_fixture=MIRROR_CONNECT if mode == 'mirror' else None,
+                       audited_fixture=AUDITED_FIXTURE if mode == 'audited' else None))

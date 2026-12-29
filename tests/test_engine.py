@@ -9,7 +9,6 @@ import stat
 import subprocess
 import sys
 import tempfile
-import tomllib
 import time
 import unittest
 import unittest.mock
@@ -75,6 +74,8 @@ def configuration_violations(text):
         found.append('log_driver must be k8s-file')
     if settings.get(('containers', 'label')) != 'false':
         found.append('label must be false for nested containers')
+    if settings.get(('containers', 'http_proxy')) != 'false':
+        found.append('[containers] must set http_proxy = false for nested containers')
     if settings.get(('engine', 'runtime')) != '"crun"':
         found.append('runtime must be crun')
     if settings.get(('engine', 'exit_command_delay')) != '15':
@@ -119,6 +120,15 @@ class EngineRecipeTests(unittest.TestCase):
         self.assertTrue(configuration_violations(self.configuration.replace('k8s-file', 'journald')))
         self.assertTrue(configuration_violations(self.configuration.replace('label = false\n', '')))
         self.assertTrue(configuration_violations(self.configuration.replace('label = false', 'label = true')))
+        self.assertEqual(configuration_violations(self.configuration), [])
+        self.assertIn('http_proxy = false', self.configuration)
+        removed = self.configuration.replace('http_proxy = false\n', '')
+        self.assertNotEqual(removed, self.configuration)
+        self.assertEqual(configuration_violations(removed),
+                         ['[containers] must set http_proxy = false for nested containers'])
+        enabled = self.configuration.replace('http_proxy = false', 'http_proxy = true')
+        self.assertEqual(configuration_violations(enabled),
+                         ['[containers] must set http_proxy = false for nested containers'])
 
     def test_configuration_refuses_a_nested_pids_limit(self):
         expected = ['pids_limit must stay unset: rootless Podman on cgroupfs ignores it']
@@ -161,8 +171,18 @@ class EngineRecipeTests(unittest.TestCase):
         # session-container-engine: Engine storage on kernel overlay. The drop-in
         # replaces the base's fuse-overlayfs mount program and its fsync=0 option
         # (use-native-overlay-in-session-engine, design D1).
-        storage = tomllib.loads((ENGINE / 'storage.conf').read_text())
-        self.assertEqual(storage['storage']['options']['overlay'], {'mount_program': '', 'mountopt': 'nodev'})
+        settings = {}
+        table = ''
+        for line in (ENGINE / 'storage.conf').read_text().splitlines():
+            heading = re.fullmatch(r'\s*\[([^]]+)\]\s*(?:#.*)?', line)
+            if heading:
+                table = heading[1]
+            setting = re.fullmatch(r'\s*([a-z_]+)\s*=\s*(.+?)\s*', line)
+            if setting:
+                settings[table, setting[1]] = setting[2]
+        overlay = {key: value for (section, key), value in settings.items()
+                   if section == 'storage.options.overlay'}
+        self.assertEqual(overlay, {'mount_program': '""', 'mountopt': '"nodev"'})
 
     def test_probe_root_belongs_to_the_engine_user(self):
         # Kernel overlay refuses a nested write into the root-owned skeleton, so the
@@ -493,6 +513,25 @@ class EngineOptionsTests(unittest.TestCase):
         # The image's own default user stays unprivileged for any other use of it.
         self.assertRegex((ENGINE / 'Containerfile').read_text(), r'(?m)^USER ' + engine.ENGINE_USER + '$')
 
+    def test_egress_options_set_exactly_the_six_loopback_proxy_variables(self):
+        self.assertFalse(any(value == '--env' for value in self.options()))
+        options = self.options(egress=True)
+        environment = [options[i + 1] for i, value in enumerate(options) if value == '--env']
+        self.assertEqual(environment, [
+            'HTTP_PROXY=http://127.0.0.1:18080', 'HTTPS_PROXY=http://127.0.0.1:18080',
+            'http_proxy=http://127.0.0.1:18080', 'https_proxy=http://127.0.0.1:18080',
+            'NO_PROXY=localhost,127.0.0.1,::1', 'no_proxy=localhost,127.0.0.1,::1',
+        ])
+        self.assertIn('--http-proxy=false', options)
+        self.assertFalse([value for value in environment if value.upper().startswith('ALL_PROXY=')])
+        network_path = str(ROOT / 'network')
+        sys.path.insert(0, network_path)
+        try:
+            import session
+        finally:
+            sys.path.remove(network_path)
+        self.assertEqual((engine.PROXY_URL, engine.NO_PROXY), (session.PROXY_URL, session.LOCAL))
+
     def test_mounts_are_storage_store_workspace_and_ca_only(self):
         # session-container-engine: Engine mounts only the workspace and the image store.
         options = self.options(mounts=['/home/user/project', '/home/user'], ca_bundle='/etc/ssl/ca.pem',
@@ -541,7 +580,16 @@ class EngineOptionsTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.split('\0')[:-1],
                          engine.container_options(name='n', seccomp='/s.json', mounts=['/w']))
+        result = subprocess.run([sys.executable, '-I', str(ROOT / 'setup/engine.py'), 'options',
+                                 '--name', 'n', '--seccomp', '/s.json', '--egress', '1'],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.split('\0')[:-1],
+                         engine.container_options(name='n', seccomp='/s.json', egress=True))
         for argv in (['options', '--name', 'n'], ['options', '--seccomp', '/s.json'], ['options', '--bogus', 'x'],
+                     ['options', '--name', 'n', '--seccomp', '/s.json', '--egress', '0'],
+                     ['options', '--name', 'n', '--seccomp', '/s.json', '--egress', 'true'],
+                     ['options', '--name', 'n', '--seccomp', '/s.json', '--egress'],
                      ['other']):
             with self.subTest(argv=argv):
                 result = subprocess.run([sys.executable, '-I', str(ROOT / 'setup/engine.py'), *argv],

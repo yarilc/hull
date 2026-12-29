@@ -9,6 +9,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Audited network mode (`<P>_NETWORK=audited`).** A restricted mode available
+  in `hull-core` and every agent wrapper without a provider policy or profile.
+  It is confined like `mirror` (unchanged static guard run with `--mirror`,
+  relay, mux v3 and trusted proxy), admits public ASCII DNS names on port 443
+  only when every resolved address is public, keeps provider TLS checks and
+  end-to-end encryption, refuses IP literals, other ports and undeclared plain
+  HTTP with zero upstream bytes, and records every destination in the traffic
+  log. Mirrors, read ACLs, tunnel grants and declared local endpoints work with
+  grant and local precedence over the public rule. It applies restricted agent
+  settings without reserving a provider credential. Setup offers it with an
+  explicit disclosure and acknowledgement, all entries pass it unchanged, and
+  qualification is mode-bound with a fixture-only `qualification.invalid:443`
+  address exception. `unrestricted` is presented as the emergency fallback.
+  Rerun setup to rebuild the proxy and engine images, then requalify every
+  restricted installation; the guard, `MUX_PROTOCOL`, `TLS_ENFORCEMENT` and
+  qualification `REVISION` are unchanged.
+- **Session engine egress proxy settings.** In `mirror`, `audited` and
+  `provider` sessions the private container engine receives exactly the six
+  fixed loopback settings (`HTTP_PROXY`, `HTTPS_PROXY`, `http_proxy`,
+  `https_proxy` = `http://127.0.0.1:18080`; `NO_PROXY`, `no_proxy` =
+  `localhost,127.0.0.1,::1`) and keeps `--http-proxy=false`. `podman pull` then
+  goes through the trusted proxy under the active mode's policy and is logged.
+  Offline and unrestricted engines get none. `containers.conf` sets
+  `http_proxy = false` so nested containers do not inherit the variables by
+  default; a `--network=host` build `RUN` step reaches `127.0.0.1:18080` and
+  `:18081` and can be given `--build-arg HTTPS_PROXY=http://127.0.0.1:18080`.
+- **`--hull-netlog --summary`.** Groups every record of the selected log by
+  kind, host and port with allowed, denied and failed counts, open tunnels,
+  bytes in each direction, first and last time, reasons and IDs. Opening and
+  closing `connect` records count as one allowed tunnel and closing records
+  supply the bytes; unreadable rows and truncation are reported on stderr and
+  `--json` prints one object per group. It supports `--session <n>` and refuses
+  `--follow` or `--denied`.
 - **Local egress endpoints (`--hull-local`).** Operator-declared exact
   `http://` or `https://` host or LAN services, managed globally on the host
   (`--hull-local add|list|remove|help`; the store is

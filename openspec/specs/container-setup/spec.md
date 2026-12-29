@@ -23,7 +23,7 @@ Provide an interactive, repeatable host-side procedure that prepares a usable sa
 - **THEN** help succeeds without loading managed preferences, prompting or requiring Podman
 
 ### Requirement: Workflow questionnaire with explicit defaults
-Basic setup SHALL select `provider` wherever the profile supports it and `mirror` otherwise. For choices omitted from the basic questionnaire, it SHALL resolve the defaults the advanced questionnaire would offer, including compatible saved settings (and host `preferences.json` on a fresh Podman Machine), subject to the basic overrides for networking, resources, CA trust and YOLO. When a host sandbox data directory is active, default shared configuration SHALL be `<host_root>/<wrapper>/config` and default isolated state SHALL be `<host_root>/<wrapper>/state`. Advanced setup SHALL offer the existing conditional choices and saved answers.
+Basic setup SHALL select `provider` when the profile supports it, else `mirror`. Omitted choices SHALL take the advanced defaults, with compatible saved settings and a fresh Podman Machine's host `preferences.json`, subject to its network, resource, CA trust and YOLO overrides. With a host sandbox data directory, shared configuration and isolated state SHALL default to `<host_root>/<wrapper>/config` and `<host_root>/<wrapper>/state`. Advanced setup SHALL offer its choices and saved answers.
 
 #### Scenario: First basic setup
 - **WHEN** a profile is installed for the first time through basic setup
@@ -37,7 +37,8 @@ Basic setup SHALL select `provider` wherever the profile supports it and `mirror
 
 #### Scenario: First setup choices
 - **WHEN** advanced setup runs with a reachable or startable same-host service
-- **THEN** it offers `offline`, `mirror` and `unrestricted`, and includes `provider` when authentication methods exist
+- **THEN** it offers `offline`, `mirror`, `audited` and `unrestricted`, and includes `provider` when authentication methods exist
+- **AND** its explanation presents `audited` as the confined mode for public HTTPS and `unrestricted` as the emergency fallback
 - **AND** it retains the existing fresh network defaults of `provider` with the first declared method or `offline` without provider support, and offers saved choices on rerun
 - **AND** it explains and collects the existing network, authentication, state, scope, paths, CA trust and authority choices where applicable
 
@@ -47,7 +48,7 @@ Basic setup SHALL select `provider` wherever the profile supports it and `mirror
 
 #### Scenario: Previously saved network mode
 - **WHEN** advanced setup reruns with saved preferences and a reachable or startable service
-- **THEN** its network question proposes the saved mode, including explicit offline
+- **THEN** its network question proposes the saved mode, including explicit offline and `audited`
 
 ### Requirement: Provider selection in basic setup
 

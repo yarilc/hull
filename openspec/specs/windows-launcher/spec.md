@@ -306,7 +306,7 @@ Sessions and setup that the entry starts SHALL run as the selected user in the P
 - **THEN** the wrapper receives them unchanged inside the namespaces, and no file of the transport remains
 
 ### Requirement: Network modes from setup, without delegation
-On Windows the entry SHALL pass `<P>_NETWORK` unset, `unrestricted`, `offline`, `mirror` or, when the profile declares authentication methods, `provider` to the launcher, and SHALL accept `--hull-qualify`. It SHALL exit with status 1, before running WSL, when `<P>_PODMAN` is exactly `1`, with the launcher's message that host Podman delegation was removed and image toolchains replace it. Restricted launches SHALL run the managed bootstrap and per-launch checks.
+On Windows the entry SHALL pass `<P>_NETWORK` unset, `unrestricted`, `offline`, `mirror`, `audited` or, when the profile declares authentication methods, `provider` to the launcher, and SHALL accept `--hull-qualify`. It SHALL exit with status 1, before running WSL, when `<P>_PODMAN` is exactly `1`, with the launcher's message that host Podman delegation was removed and image toolchains replace it. Restricted launches SHALL run the managed bootstrap and per-launch checks.
 
 #### Scenario: Offline session
 - **WHEN** setup prepared offline networking in the machine and the user launches the entry from a project directory
@@ -315,6 +315,11 @@ On Windows the entry SHALL pass `<P>_NETWORK` unset, `unrestricted`, `offline`, 
 #### Scenario: Provider session
 - **WHEN** an agent wrapper's setup prepared provider networking in the machine
 - **THEN** the session starts with `network mode=provider` and reaches approved provider hosts through CONNECT and active dependency repositories through the read-only mirror
+
+#### Scenario: Audited session
+- **WHEN** setup prepared audited networking in the machine and the user launches the entry from a project directory
+- **THEN** the session starts with `network mode=audited` through the machine's normal restricted path and reaches public HTTPS only through the trusted proxy
+- **AND** the entry help lists `audited` among the accepted `<P>_NETWORK` values
 
 #### Scenario: Restricted mode without a prepared installation
 - **WHEN** `$env:<P>_NETWORK='offline'` is set but setup prepared only unrestricted networking

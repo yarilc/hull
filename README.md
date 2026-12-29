@@ -45,9 +45,7 @@ cd /path/to/my-project
 hull-core
 ```
 
-Both setup modes ask for the Podman Machine's CPU count and memory. To change
-either value on an existing machine, follow setup's manual removal guidance
-and rerun setup. Removing the machine deletes its guest-resident data.
+Both setup modes ask for the Podman Machine's CPU count and memory. To change either value on an existing machine, follow setup's manual removal guidance and rerun setup. Removing the machine deletes its guest-resident data.
 
 ### Windows (PowerShell 5.1 / 7)
 
@@ -73,7 +71,7 @@ hull-core
 | Add or list host toolchains | `hull-core --hull-toolchain add <recipe.json>` / `list` |
 | Add or list dependency mirror profiles | `hull-core --hull-mirror add <profile.json>` / `list` |
 | Grant this project read-only web access, a tunnel grant or a local endpoint | `hull-core --hull-acl add <rule>` / `add --tunnel <host>` / `list` / `remove <id>`; `hull-core --hull-local add <http\|https>://<host>:<port>` / `list` / `remove <id>` |
-| Show the session traffic log | `hull-core --hull-netlog [--follow \| --denied] [--session <n>] [--json]` |
+| Show the session traffic log | `hull-core --hull-netlog [--follow \| --denied \| --summary] [--session <n>] [--json]` |
 | Inspect or prune guest cache and scratch | `hull-core --hull-cache list` / `prune <targets...>` |
 | Run basic setup or refresh after an update | `hull-core --hull-setup` (Windows: `.\hull-core.ps1 --hull-install`) |
 | Choose networking, paths and other setup options | `hull-core --hull-advanced-setup` |
@@ -89,9 +87,10 @@ The runtime image no longer includes the OpenSpec CLI, and sessions no longer sh
 | --- | --- |
 | `offline` *(default)* | No external network (`--network=none` + Landlock/seccomp guard); loopback only |
 | `mirror` | Restricted read-only access to operator-approved dependency mirrors ([docs/mirrors.md](docs/mirrors.md)) |
-| `unrestricted` | Explicit ordinary runtime networking (same capability drop and resource budgets) |
+| `audited` | Confined public HTTPS on port 443 only, recorded but not inspected; mirrors and local endpoints also apply ([docs/network-contract.md](docs/network-contract.md)) |
+| `unrestricted` | Emergency fallback: explicit ordinary runtime networking with no guard, proxy or traffic log (same capability drop and resource budgets) |
 
-Sessions are **offline by default** and never fall back to `unrestricted` automatically. `provider` mode is not offered because this reference shell declares no authentication method. Each agent wrapper lists its own approved provider hosts. Local endpoints: `hull-core --hull-local add <http|https>://<host>:<port>` (also `list`, `remove <id>`, `help`) declares exact services in the local class only (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `169.254.0.0/16`, `fc00::/7`; never cloud metadata, loopback or public addresses) for `mirror` and `provider` modes, stored in `${XDG_DATA_HOME:-~/.local/share}/hull-local/` on Linux or `shared/local/` under `~/.config/hull/` on Podman Machine hosts. Bind services to the host gateway address the backend reaches (`host.containers.internal`: `169.254.1.2` pasta, `10.0.2.2` slirp4netns, `192.168.127.254` gvproxy), trust private CAs only through `HULL_CORE_TRUST_HOST_CA`, and stream long responses (SSE or chunked; idle exchanges close after 300 seconds). Plain HTTP is unencrypted and inspected only at its request head; an endpoint is a two-way channel to everything that host and port serves. See [docs/mirrors.md](docs/mirrors.md#local-endpoints-mirror--provider-modes).
+Sessions are **offline by default** and never fall back to `unrestricted` automatically. `audited` can send data to any public HTTPS service on port 443; the proxy records only destination, port, timing, outcome and byte counts, never inspects tunnel contents, and `--hull-netlog --summary` reviews the traffic afterwards. `provider` mode is not offered because this reference shell declares no authentication method. Each agent wrapper lists its own approved provider hosts. Local endpoints: `hull-core --hull-local add <http|https>://<host>:<port>` (also `list`, `remove <id>`, `help`) declares exact services in the local class only (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `169.254.0.0/16`, `fc00::/7`; never cloud metadata, loopback or public addresses) for `mirror`, `audited` and `provider` modes, stored in `${XDG_DATA_HOME:-~/.local/share}/hull-local/` on Linux or `shared/local/` under `~/.config/hull/` on Podman Machine hosts. Bind services to the host gateway address the backend reaches (`host.containers.internal`: `169.254.1.2` pasta, `10.0.2.2` slirp4netns, `192.168.127.254` gvproxy), trust private CAs only through `HULL_CORE_TRUST_HOST_CA`, and stream long responses (SSE or chunked; idle exchanges close after 300 seconds). Plain HTTP is unencrypted and inspected only at its request head; an endpoint is a two-way channel to everything that host and port serves. See [docs/mirrors.md](docs/mirrors.md#local-endpoints-mirror-audited--provider-modes).
 
 ## Reference Role
 

@@ -197,14 +197,14 @@ core_settings() {
     network_mode=${cfg_NETWORK:-$(default_mode)}
     if ((${#AGENT_CREDENTIALS[@]})); then
         case "$network_mode" in
-            offline|mirror|provider|unrestricted) ;;
-            *) die "${P}_NETWORK must be offline, mirror, provider, or unrestricted" ;;
+            offline|mirror|audited|provider|unrestricted) ;;
+            *) die "${P}_NETWORK must be offline, mirror, audited, provider, or unrestricted" ;;
         esac
     else
         case "$network_mode" in
-            offline|mirror|unrestricted) ;;
-            provider) die "${P}_NETWORK=provider is unavailable: the profile declares no authentication method; use offline, mirror or unrestricted" ;;
-            *) die "${P}_NETWORK must be offline, mirror or unrestricted" ;;
+            offline|mirror|audited|unrestricted) ;;
+            provider) die "${P}_NETWORK=provider is unavailable: the profile declares no authentication method; use offline, mirror, audited or unrestricted" ;;
+            *) die "${P}_NETWORK must be offline, mirror, audited or unrestricted" ;;
         esac
     fi
     restricted=0
@@ -239,11 +239,11 @@ core_settings() {
     # without them is a missing setup, an explicit one a configuration error.
     network_profile=''
     egress_enabled=0
-    if [[ "$network_mode" == mirror || "$network_mode" == provider ]]; then
-        egress_enabled=1
-    fi
-    if [[ "$network_mode" == mirror ]] && [[ -z "${cfg_NETWORK_RUNTIME_DIR:-}" || -z "${cfg_EGRESS_IMAGE:-}" ]]; then
-        die "setup required: mirror sessions need a private egress runtime and immutable image; $setup_step"
+    case "$network_mode" in
+        mirror|audited|provider) egress_enabled=1 ;;
+    esac
+    if [[ "$network_mode" == mirror || "$network_mode" == audited ]] && [[ -z "${cfg_NETWORK_RUNTIME_DIR:-}" || -z "${cfg_EGRESS_IMAGE:-}" ]]; then
+        die "setup required: $network_mode sessions need a private egress runtime and immutable image; $setup_step"
     fi
     if [[ "$network_mode" == provider ]]; then
         if [[ -z "${cfg_NETWORK:-}" ]] && [[ -z "${cfg_NETWORK_PROFILE:-}" || -z "${cfg_NETWORK_POLICY:-}" \
@@ -2553,7 +2553,7 @@ engine_opt_out() {
 # network namespace (design D1). Shutdown removes it with its storage.
 core_engine_start() {
     local seccomp="$script_dir/launcher/engine/seccomp.json" default_profile index ready='' attempt owner started
-    local engine_limit engine_soft engine_hard engine_cgroup network_args=() engine_args=() engine_command=()
+    local engine_limit engine_soft engine_hard engine_cgroup network_args=() engine_args=() engine_command=() engine_egress=()
     local derived_memory=$((memory_bytes - (2 << 30)))
     local derived_pids=$((pids_limit * 9 / 10)) engine_budget_args=()
     local engine_cpu=$cpu_nano engine_memory=$derived_memory engine_pids=$derived_pids
@@ -2576,9 +2576,10 @@ core_engine_start() {
     container_args=("${container_args[@]}")
     owner=$(launcher_identity "$$") || engine_die 'cannot identify this launcher for its container engine'
     engine_name=$prefix-engine-$session_token
+    ((egress_enabled == 0)) || engine_egress=(--egress 1)
     python3 -I "$script_dir/setup/engine.py" options --name "$engine_name" --seccomp "$seccomp" \
         "${engine_mounts[@]}" --label "$ownership_label=$session_token" \
-        --label "hull-engine.owner=$owner" >"$session_dir/engine.args" || engine_die 'invalid container engine options'
+        --label "hull-engine.owner=$owner" "${engine_egress[@]}" >"$session_dir/engine.args" || engine_die 'invalid container engine options'
     mapfile -d '' -t engine_args <"$session_dir/engine.args"
     ((${#engine_args[@]})) || engine_die 'invalid container engine options'
     if ((engine_memory < (512 << 20))); then
@@ -2664,7 +2665,7 @@ core_inactive_local_notice() {
     [[ "$local_count" =~ ^[0-9]+$ ]] || return 0
     ((local_count == 0)) && return 0
     local_verb=$( ((local_count == 1)) && printf 'is' || printf 'are')
-    printf '%s: notice: %s local endpoint%s %s inactive in offline mode; set %s_NETWORK=mirror or provider to enable them\n' \
+    printf '%s: notice: %s local endpoint%s %s inactive in offline mode; set %s_NETWORK=mirror, audited or provider to enable them\n' \
         "$AGENT_NAME" "$local_count" "$( ((local_count == 1)) && printf '' || printf 's')" "$local_verb" "$P" >&2
 }
 

@@ -20,8 +20,8 @@ profile with methods. Such a profile has no provider mode: `session.py`
 (`prepare --mode provider`, any provider input, `start`), qualification and
 setup refuse it before any image, proxy or container operation with
 `provider mode is unavailable: the agent profile declares no authentication
-method`. Setup then offers only offline and unrestricted networking, defaults to
-offline, and asks no authentication or permission-bypass question.
+method`. Setup then offers offline, mirror, audited and unrestricted networking,
+defaults to offline, and asks no authentication or permission-bypass question.
 
 Shared tests run the shared modules against the agent-neutral fixture profiles
 in `tests/fixtures/` (`agent/` with two synthetic `.test` methods, `shell-agent/`
@@ -34,10 +34,13 @@ The guard accepts only:
 hull-egress-guard --version
 hull-egress-guard --probe
 hull-egress-guard --offline -- /absolute/program [args...]
+hull-egress-guard --mirror -- /absolute/program [args...]
 hull-egress-guard --provider -- /absolute/program [args...]
 ```
 
-`--probe` queries Landlock ABI >= 3 only; it does not attest enforcement.
+The guard's `--mirror` and `--provider` paths are identical, so `audited` mode
+uses `--mirror` and needs no new guard build. `--probe` queries Landlock ABI >= 3
+only; it does not attest enforcement.
 Like every guard mode, it exits 78 without writing when stdout or stderr is not a
 terminal, regular file, pipe or `/dev/null` (for example a journald socket).
 `session.py prepare` and qualification therefore run it through pipes and relay
@@ -69,7 +72,7 @@ operations, in this order:
 | --- | --- | --- |
 | `prepare --mode M --installation I --writable … --mount-target … [provider inputs] --server-version … --backend … --endpoint … --engine …` (platform JSON on stdin) | control preflight, platform check, guard `--probe`; with `--probe --qualification-input F --workspace W`, validates the fixed qualification input | one line: `guard_digest` or `guard_digest token tls` |
 | `start [network inputs] [probe inputs] --session S --guard-digest D` | snapshot, proxy create and start, readiness identity, bounded inspect/exec hardening checks; runs in its own process group. A proxy that exits before readiness stops it at once with the proxy's exit status and the last 20 lines of its output, without control characters | `policy_identity` |
-| `agent-args --installation I --mode M --session S --stage T --guard-digest D [probe inputs] -- command…` | restricted options; staged copies of the guard, resolver configuration and relay modules, mounted `ro,Z`; provider proxy variables; guard entrypoint | NUL-terminated records: option count, options, entrypoint arguments |
+| `agent-args --installation I --mode M --session S --stage T --guard-digest D [probe inputs] -- command…` | restricted options; staged copies of the guard, resolver configuration and relay modules, mounted `ro,Z`; egress proxy variables; guard entrypoint | NUL-terminated records: option count, options, entrypoint arguments |
 | `stop --session S --deadline SECONDS [--container ID]` | ownership-confirmed proxy recovery (`proxy.id`, or `proxy.pending` with cid, stdout or label) and removal within the remaining shutdown budget; sanitized diagnostics tail | none; warnings on stderr |
 
 The wrapper keeps everything agent-specific and adds it itself:
@@ -227,6 +230,14 @@ fixture entrypoint exists only in the dedicated internal probe operation; it
 does not add a production DNS/address/SNI bypass or change the selected policy.
 The agent always enters through the production guard/relay and N18 hardening.
 The probe exception accepts no application command or writable program input.
+`audited` has its own mode-bound checks and fixture: the qualification proxy maps
+only `qualification.invalid:443` to the controlled peer through a fixture-only
+address exception stored in `connect.json`, exercises matching and zero-byte
+mismatched SNI, denies port 8443, a special-address name, an IP literal and
+plain HTTP with zero peer bytes, checks the exact traffic records with
+`policy.unique_object`, and requires the engine's six fixed proxy variables and
+the nested container's empty proxy environment. Production proxy entrypoints
+pass no address fixture, and the gate rejects a report from another mode.
 
 `qualification/<fingerprint>.json` is a private strict report published atomically
 only after all controls pass, cleanup succeeds and before/after identities match.
@@ -417,7 +428,20 @@ never enable a reconnect or unconfined broker.
 
 The session readiness line carries the policy identity, the guard digest,
 `mux=3`, `tls=`, `filter=` and, when local endpoints are in the protected
-manifest, `local=<sha256 of the canonical snapshot>`.
+manifest, `local=<sha256 of the canonical snapshot>`. For `audited` the policy
+identity starts `audited mirror=<sha256> mode=audited ca=<sha256>`, followed by
+`acl=<sha256>` when the project has ACLs and `local=<sha256>` when local
+endpoints are bound. The proxy accepts modes `mirror`, `audited` and `provider`
+and requires the manifest mode to match `EGRESS_MODE`.
+
+In `audited` mode the CONNECT frontend admits, after provider destinations,
+tunnel grants and declared local endpoints, a valid ASCII DNS name on port 443
+only when every resolved answer is public; IP literals are `invalid-request`,
+other ports are `policy-denied` before resolution, special or mixed answers are
+`unsafe-address`, and plain HTTP is denied unless a declared `http://` local
+endpoint admits it. Admitted public tunnels use the same ClientHello SNI and
+ECH/non-TLS checks as provider tunnels, keep TLS end to end, and record an empty
+ID.
 
 The relay exposes HTTP CONNECT and plain-HTTP forward requests on agent loopback.
 The proxy's Unix frontend accepts only multiplex data frames. Neither exposes policy-changing operations,

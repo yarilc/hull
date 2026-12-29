@@ -1,9 +1,9 @@
-Usage: <wrapper> --hull-netlog [--follow | --denied] [--session <n>] [--json]
+Usage: <wrapper> --hull-netlog [--follow | --denied | --summary] [--session <n>] [--json]
 
-Show the traffic log of the current project. In mirror and provider sessions the
-trusted egress service records every mirror, ACL and provider request or tunnel
-in a log the session cannot write. Offline and unrestricted sessions record
-nothing. Must be the first argument; run it from the project directory.
+Show the traffic log of the current project. Mirror, audited and provider
+sessions record every mirror, ACL, local endpoint, plain-HTTP and CONNECT tunnel
+request in a log the session cannot write. Offline and unrestricted sessions
+record nothing. Must be the first argument; run it from the project directory.
 
 Each record has the time, kind (mirror, acl, http or connect), profile, ACL,
 local endpoint or tunnel grant ID, method, host, port, outcome, status, bytes in
@@ -33,16 +33,32 @@ explain the endpoint address class and scheme rules. No complete --hull-local
 command is printed. A grant is full access to its host: see --hull-acl help
 before adding one.
 
+--summary groups every complete record of the selected log by kind, host and
+port and prints one line per group, then a totals line. A tunnel's opening and
+closing connect records count as one allowed tunnel: the opening record with
+status open counts it, the closing record never adds another, and bytes are
+summed from closing records only; a denial after admission counts once in
+denied, and tunnels still open are reported separately. Each group shows
+allowed, denied and failed counts, open tunnels, bytes in each direction, first
+and last time, reason codes and sorted IDs. With --json it prints one JSON
+object per group and no totals line. A log that reached its size limit prints a
+truncation notice, and unreadable complete rows are skipped with a count; both
+notices go to stderr so JSON output stays parsable. --summary cannot be
+combined with --follow or --denied. A selected log without records prints that
+it has no records and exits with status 0.
+
 Options:
   --follow            stream new records until the session ends or Ctrl-C
   --denied            summarize the denials and print the grants that would admit them
+  --summary           summarize all records grouped by kind, host and port
   --session <n>       show the n-th most recent retained log (1 is the latest)
-  --json              print the raw JSON records (with --denied, one object per group)
+  --json              print raw records (with --denied or --summary, one object per group)
   help                show this help (as the only argument)
 
 Examples:
   <wrapper> --hull-netlog
   <wrapper> --hull-netlog --follow
+  <wrapper> --hull-netlog --summary
   <wrapper> --hull-netlog --session 2 --json
   <wrapper> --hull-netlog --denied
 

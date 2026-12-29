@@ -751,7 +751,7 @@ class LauncherArgumentTests(LauncherCase):
                 if mode == 'provider':
                     self.assertIn('declares no authentication method', result.stderr)
                 else:
-                    self.assertIn('must be offline, mirror or unrestricted', result.stderr)
+                    self.assertIn('must be offline, mirror, audited or unrestricted', result.stderr)
                 self.assertNotIn('setup required:', result.stderr)
                 self.assertFalse(self.calls())
 
@@ -2644,6 +2644,63 @@ save(root / 'setup.json', value)
                       'NO_PROXY=localhost,127.0.0.1,::1', 'no_proxy=localhost,127.0.0.1,::1'):
             self.assertIn(value, agent)
 
+    def test_explicit_audited_mode_uses_mirror_entry_snapshots_and_netlog(self):
+        values = self.mirror_values() | {'FIXTURE_SHELL_NETWORK': 'audited'}
+        self.assertEqual(self.run_wrapper('--hull-acl', 'add', 'github.com/octo-org/docs-site').returncode, 0)
+        self.assertEqual(self.run_wrapper('--hull-local', 'add', 'http://192.168.1.50:11434').returncode, 0)
+        pointer_file = self.base / 'audited-pointers'
+        hook = self.base / 'audited-hook.py'
+        hook.write_text(f'''import pathlib
+runtime = pathlib.Path({values['FIXTURE_SHELL_NETWORK_RUNTIME_DIR']!r})
+pathlib.Path({str(pointer_file)!r}).write_text('\\n'.join(str(path) for path in runtime.glob('netlog/*/active/*')))
+''')
+        self.log.unlink(missing_ok=True)
+        Path(str(self.log) + '.control').unlink(missing_ok=True)
+        result = self.run_wrapper('-c', 'true', FAKE_START_HOOK=str(hook), **values)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('network mode=audited', result.stderr)
+        self.assertIn('fixture-shell: project ACLs (1):', result.stderr)
+        self.assertIn('fixture-shell: local endpoints (1):', result.stderr)
+        self.assertNotIn('provider', result.stderr)
+        agent = self.agent_create()
+        command = self.created_command(agent)
+        self.assertIn('--mirror', command)
+        self.assertIn('--mirror-with-provider', command)
+        self.assertNotIn('--provider', command)
+        self.assertNotIn('--audited', command)
+        for value in ('HTTP_PROXY=http://127.0.0.1:18080', 'HTTPS_PROXY=http://127.0.0.1:18080',
+                      'http_proxy=http://127.0.0.1:18080', 'https_proxy=http://127.0.0.1:18080',
+                      'NO_PROXY=localhost,127.0.0.1,::1', 'no_proxy=localhost,127.0.0.1,::1'):
+            self.assertIn(value, agent)
+        controls = [json.loads(line) for line in Path(str(self.log) + '.control').read_text().splitlines()]
+        snapshot = next(call for call in controls if call[0] == 'snapshot')
+        self.assertEqual(snapshot[snapshot.index('--mode') + 1], 'audited')
+        for flag in ('--mirror-config', '--acl-config', '--local-config'):
+            self.assertIn(flag, snapshot)
+        self.assertNotIn('--policy', snapshot)
+        self.assertNotIn('--profile', snapshot)
+        pointers = pointer_file.read_text().splitlines()
+        self.assertTrue(pointers)
+        self.assertTrue(all('/netlog/' in path and '/active/session.' in path for path in pointers), pointers)
+
+    def test_audited_requires_runtime_and_image_before_engine_queries(self):
+        values = self.restricted_fixture() | {'FIXTURE_SHELL_NETWORK': 'audited'}
+        runtime = self.base / 'audited-egress'
+        runtime.mkdir(mode=0o700)
+        cases = (
+            {},
+            {'FIXTURE_SHELL_NETWORK_RUNTIME_DIR': str(runtime)},
+            {'FIXTURE_SHELL_EGRESS_IMAGE': 'sha256:' + 'e' * 64},
+        )
+        for extra in cases:
+            with self.subTest(extra=extra):
+                self.log.unlink(missing_ok=True)
+                result = self.run_wrapper('-c', 'true', **(values | extra))
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn('setup required: audited sessions need a private egress runtime and immutable image',
+                              result.stderr)
+                self.assertEqual(self.calls(), [])
+
     def test_project_acls_are_announced_and_snapshotted_at_launch(self):
         values = self.mirror_values()
         result = self.run_wrapper('-c', 'true', **values)
@@ -2753,7 +2810,7 @@ shutil.copyfile(control[control.index('--local-config') + 1], {str(during)!r})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr.count('local endpoint'), 1)
         self.assertIn('fixture-shell: notice: 2 local endpoints are inactive in offline mode; '
-                      'set FIXTURE_SHELL_NETWORK=mirror or provider to enable them', result.stderr)
+                      'set FIXTURE_SHELL_NETWORK=mirror, audited or provider to enable them', result.stderr)
         self.assertNotIn('local endpoints (', result.stderr)
 
     def test_unrestricted_launch_reads_no_local_endpoints(self):
@@ -4071,14 +4128,15 @@ pathlib.Path({str(self.base / 'pointers')!r}).write_text(json.dumps([str(session
         values = self.mirror_values()
         result = self.run_wrapper('--hull-netlog', **values)
         self.assertEqual(result.returncode, 1)
-        self.assertIn('fixture-shell: no traffic log exists for this project; only mirror and provider sessions '
+        self.assertIn('fixture-shell: no traffic log exists for this project; only mirror, audited and provider sessions '
                       'record traffic, offline and unrestricted sessions produce none', result.stderr)
         self.assertEqual(self.calls(), [])
         self.assertIn('usage: --hull-netlog', self.run_wrapper('--hull-netlog', '--bogus', **values).stderr)
         help_text = self.run_wrapper('--hull-help').stdout
         self.assertIn('--hull-netlog     show the traffic log of the current project', help_text)
         self.assertIn('details: --hull-netlog help', help_text)
-        self.assertIn('[--follow | --denied] [--session <n>] [--json]', self.run_wrapper('--hull-netlog', 'help').stdout)
+        self.assertIn('[--follow | --denied | --summary] [--session <n>] [--json]',
+                      self.run_wrapper('--hull-netlog', 'help').stdout)
         first = json.dumps({'time': 1, 'kind': 'mirror', 'id': 'rocky/os', 'method': 'GET', 'host': 'packages.test',
                             'port': 443, 'path': '/first', 'outcome': 'allowed', 'status': 200, 'bytes_out': 1,
                             'bytes_in': 2, 'duration_ms': 3, 'reason': ''}) + '\n'
@@ -4467,7 +4525,7 @@ class AgentProfileSettingsTests(unittest.TestCase):
 
     def test_mode_values_follow_the_profile(self):
         result = self.run_agent(FIXTURE_AGENT_NETWORK='direct')
-        self.assertIn('must be offline, mirror, provider, or unrestricted', result.stderr)
+        self.assertIn('must be offline, mirror, audited, provider, or unrestricted', result.stderr)
         result = self.run_agent(wrapper=WRAPPER, FIXTURE_SHELL_NETWORK='provider')
         self.assertIn('the profile declares no authentication method', result.stderr)
 
@@ -4671,6 +4729,71 @@ class AgentProfileSettingsTests(unittest.TestCase):
                           '/opt/hull-egress/proxy.py'])
         image = next(i for i, a in enumerate(agent) if a.startswith('CONTAINER_NAME=')) + 1
         self.assertEqual(agent[image + 1:image + 5], [*step, '/opt/hull-egress/guard', '--provider'])
+
+    def test_audited_agent_mode_uses_restricted_settings_without_provider_credentials(self):
+        wrapper = synthetic_install(self.base, AGENT_ROOT, AGENT_PROFILE.wrapper)
+        runtime = self.base / 'audited-runtime'
+        runtime.mkdir(mode=0o700)
+        result = self.run_agent(
+            '--first', wrapper=wrapper, FIXTURE_AGENT_NETWORK='audited',
+            FIXTURE_AGENT_NETWORK_RUNTIME_DIR=str(runtime), FIXTURE_AGENT_EGRESS_IMAGE='sha256:' + 'e' * 64,
+            FAKE_NETWORK='1', FAKE_INFO='true linux true', CONTAINER_HOST='unix:///run/service.sock',
+            FIXTURE_API_KEY='key', FIXTURE_TELEMETRY='1', HTTPS_PROXY='http://proxy.test:3128',
+            FIXTURE_AGENT_ENV_VARS='FIXTURE_API_KEY FIXTURE_TELEMETRY HTTPS_PROXY')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('network mode=audited', result.stderr)
+        self.assertIn('FIXTURE_AGENT_ENV_VARS: skipping FIXTURE_TELEMETRY', result.stderr)
+        self.assertIn('FIXTURE_AGENT_ENV_VARS: skipping HTTPS_PROXY', result.stderr)
+        self.assertNotIn('skipping FIXTURE_API_KEY', result.stderr)
+        calls = [json.loads(line) for line in self.engine_calls()]
+        agent = next(c for c in calls if c[0] == 'create' and not any('.egress=' in a for a in c))
+        environment = self.environment_of(agent)
+        self.assertIn('FIXTURE_API_KEY', environment)
+        self.assertIn('FIXTURE_TELEMETRY=0', environment)
+        self.assertNotIn('FIXTURE_PROVIDER_ONLY=1', environment)
+        self.assertIn('HTTPS_PROXY=http://127.0.0.1:18080', environment)
+        self.assertIn('--mirror', agent)
+        self.assertIn('--mirror-with-provider', agent)
+        self.assertNotIn('--provider', agent)
+        self.assertNotIn('--audited', agent)
+        controls = Path(str(self.log) + '.control').read_text().splitlines()
+        self.assertTrue(any('--mode' in line and 'audited' in line for line in controls))
+
+    def test_engine_proxy_environment_follows_the_runtime_mode(self):
+        wrapper = synthetic_install(self.base, AGENT_ROOT, AGENT_PROFILE.wrapper)
+        policy = wrapper.parent / 'agent/policies/default.json'
+        policy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(AGENT_ROOT / 'agent/policies/default.json', policy)
+        seccomp = self.base / 'default-seccomp.json'
+        seccomp.write_text(json.dumps({'syscalls': [{'names': ['read'], 'action': 'SCMP_ACT_ALLOW'}]}))
+        runtime = self.base / 'engine-runtime'
+        runtime.mkdir(mode=0o700)
+        restricted = {'FAKE_NETWORK': '1', 'FAKE_INFO': 'true linux true',
+                      'CONTAINER_HOST': 'unix:///run/service.sock'}
+        egress = {'FIXTURE_AGENT_NETWORK_RUNTIME_DIR': str(runtime),
+                  'FIXTURE_AGENT_EGRESS_IMAGE': 'sha256:' + 'e' * 64}
+        cases = (
+            ('offline', restricted),
+            ('unrestricted', {}),
+            ('mirror', restricted | egress),
+            ('audited', restricted | egress),
+            ('provider', restricted | egress | {
+                'FIXTURE_AGENT_NETWORK_PROFILE': 'fixture-api', 'FIXTURE_AGENT_NETWORK_POLICY': str(policy)}),
+        )
+        expected = ['HTTP_PROXY=http://127.0.0.1:18080', 'HTTPS_PROXY=http://127.0.0.1:18080',
+                    'http_proxy=http://127.0.0.1:18080', 'https_proxy=http://127.0.0.1:18080',
+                    'NO_PROXY=localhost,127.0.0.1,::1', 'no_proxy=localhost,127.0.0.1,::1']
+        for mode, extra in cases:
+            with self.subTest(mode=mode):
+                self.log.unlink(missing_ok=True)
+                result = self.run_agent('--first', wrapper=wrapper, FIXTURE_AGENT_NETWORK=mode,
+                                        FIXTURE_AGENT_ENGINE='1', FAKE_SECCOMP=str(seccomp), **extra)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                calls = [json.loads(line) for line in self.engine_calls()]
+                run = next(call for call in calls if call[:2] == ['run', '--detach'])
+                self.assertIn('--http-proxy=false', run)
+                environment = [run[i + 1] for i, value in enumerate(run) if value == '--env']
+                self.assertEqual(environment, expected if mode in ('mirror', 'audited', 'provider') else [])
 
     def test_agent_environment_cannot_set_core_names(self):
         for entries in ('HOME=/elsewhere', 'CONTAINER_NAME=x', 'HULL_CACHE_DIR=/elsewhere',

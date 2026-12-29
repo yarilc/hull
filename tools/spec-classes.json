@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "product": [
+    "audited-network-mode",
     "container-isolation",
     "container-launcher",
     "container-setup",

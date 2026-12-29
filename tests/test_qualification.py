@@ -174,7 +174,7 @@ class QualificationContracts(unittest.TestCase):
     def test_mirror_reports_require_installed_mirror_controls(self):
         identity = self.identity() | {'mode': 'mirror', 'policy': ''}
         report = self.report() | {'identity': identity, 'fingerprint': records.digest(records.canonical(identity)),
-                                  'checks': {name: 'passed' for name in records.expected_checks(False, mirror=True)}}
+                                  'checks': {name: 'passed' for name in records.expected_checks('mirror')}}
         records.validate_report(report, identity)
         report['checks'].pop('mirror-credential-stripping')
         with self.assertRaisesRegex(records.PolicyError, 'qualification'):
@@ -191,7 +191,7 @@ class QualificationContracts(unittest.TestCase):
     def report(self):
         identity = self.identity()
         return dict(schema=1, identity=identity, fingerprint=records.digest(records.canonical(identity)),
-                    checks={name:'passed' for name in records.expected_checks(True)},
+                    checks={name:'passed' for name in records.expected_checks('provider')},
                     measured_at='2026-11-07T17:00:00+00:00', reusable=True)
 
     def test_report_requires_complete_exact_evidence_and_hardening(self):
@@ -235,7 +235,7 @@ class QualificationContracts(unittest.TestCase):
                       engine_cgroup='delegated')
         with self.assertRaises(ValueError):
             records.validate_report(report, identity)
-        report['checks'] = {name: 'passed' for name in records.expected_checks(True, True)}
+        report['checks'] = {name: 'passed' for name in records.expected_checks('provider', True)}
         records.validate_report(report, identity)
         # support-nested-systemd-containers: the engine's cgroup delegation state is recorded.
         for state in ('delegated', 'ineligible: cgroup v1 hierarchies are present'):
@@ -322,16 +322,25 @@ class QualificationContracts(unittest.TestCase):
         security = answers.get('security', ['no-new-privileges', 'label=disable', 'unmask=all',
                                             'seccomp=' + str(qualify.ROOT / records.ENGINE_SECCOMP)])
         state = answers.get('state', self.ENGINE_STATE)
-        probe = answers.get('probe', 'pid1=bash\nprocs=1\nhost=0123456789ab\nsecrets=0\nroutes=0\ntcp=closed')
+        probe = answers.get('probe', 'pid1=bash\nprocs=1\nhost=0123456789ab\nsecrets=0\nroutes=0\nproxy=0\ntcp=closed')
         cgroup = answers.get('cgroup', 'delegated')
         limits = 'limit=memory.max:denied\nlimit=pids.max:denied\nlimit=cgroup.max.descendants:denied\n' \
                  'limit=cgroup.max.depth:denied'
         written = answers.get('written', limits)
         nested = answers.get('nested', 'cgroup=0::/' + 'c' * 64 + '\n' + limits)
         ready = iter(answers.get('ready', ['true']))
+        environment = answers.get('environment')
+        if environment is None:
+            environment = dict(qualify.engine_module.PROXY_ENVIRONMENT) if answers.get('egress', True) else {}
         def engine(*args, **_):
             calls.append(args)
             if args[:1] == ('inspect',):
+                if '{{json .Config.Env}}' in args:
+                    if isinstance(environment, str):
+                        return environment
+                    if isinstance(environment, dict):
+                        return json.dumps([f'{key}={value}' for key, value in environment.items()])
+                    return json.dumps(environment)
                 return json.dumps(security)
             if args[:1] == ('exec',):
                 # Commands in the engine run as its user (support-nested-systemd-containers, design D4).
@@ -397,9 +406,10 @@ class QualificationContracts(unittest.TestCase):
             'root process': dict(state=state.replace('root=0', 'root=1')),
             'writable store': dict(state=state.replace('store=read-only', 'store=writable')),
             'FUSE device': dict(state=state.replace('fuse=absent', 'fuse=present')),
-            'shared procfs': dict(probe='pid1=podman\nprocs=40\nhost=0123456789ab\nsecrets=0\nroutes=0\ntcp=closed'),
-            'route out': dict(probe='pid1=bash\nprocs=1\nhost=0123456789ab\nsecrets=0\nroutes=1\ntcp=open'),
-            'secrets': dict(probe='pid1=bash\nprocs=1\nhost=0123456789ab\nsecrets=2\nroutes=0\ntcp=closed'),
+            'shared procfs': dict(probe='pid1=podman\nprocs=40\nhost=0123456789ab\nsecrets=0\nroutes=0\nproxy=0\ntcp=closed'),
+            'route out': dict(probe='pid1=bash\nprocs=1\nhost=0123456789ab\nsecrets=0\nroutes=1\nproxy=0\ntcp=open'),
+            'secrets': dict(probe='pid1=bash\nprocs=1\nhost=0123456789ab\nsecrets=2\nroutes=0\nproxy=0\ntcp=closed'),
+            'nested proxy': dict(probe='pid1=bash\nprocs=1\nhost=0123456789ab\nsecrets=0\nroutes=0\nproxy=1\ntcp=closed'),
             'eligible but not delegated': dict(cgroup='eligible'),
             'unexpected cgroup state': dict(cgroup='ineligible: \x1b[2J'),
             'limit writable by the engine': dict(written='limit=memory.max:writable\nlimit=cgroup.max.depth:denied'),
@@ -417,6 +427,25 @@ class QualificationContracts(unittest.TestCase):
                 with self.assertRaises(qualify.GateError):
                     gate.engine_case(Path(tempfile.mkdtemp(dir=base.name)), identity)
                 self.assertIsNone(gate.engine_cgroup)
+        # The engine environment is exact per mode: a seventh proxy setting fails in
+        # an egress mode, and any proxy setting in offline fails.
+        seventh = dict(qualify.engine_module.PROXY_ENVIRONMENT, ALL_PROXY='http://127.0.0.1:18080')
+        gate, _ = self.engine_gate(environment=seventh)
+        with self.assertRaisesRegex(qualify.GateError, 'proxy environment'):
+            gate.engine_case(Path(tempfile.mkdtemp(dir=base.name)), identity)
+        offline_identity = dict(identity, mode='offline')
+        gate, _ = self.engine_gate(environment=dict(qualify.engine_module.PROXY_ENVIRONMENT))
+        with self.assertRaisesRegex(qualify.GateError, 'proxy environment'):
+            gate.engine_case(Path(tempfile.mkdtemp(dir=base.name)), offline_identity)
+        gate, _ = self.engine_gate(environment={})
+        gate.engine_case(Path(tempfile.mkdtemp(dir=base.name)), offline_identity)
+        self.assertEqual(gate.engine_cgroup, 'delegated')
+        # Missing or malformed fixed settings are refused too.
+        for environment in ({k: v for k, v in qualify.engine_module.PROXY_ENVIRONMENT if k != 'NO_PROXY'},
+                            '[broken', ['NO_PROXY=localhost', 'bad'], ['HTTP_PROXY=http://a', 'HTTP_PROXY=http://b']):
+            gate, _ = self.engine_gate(environment=environment)
+            with self.assertRaises(qualify.GateError):
+                gate.engine_case(Path(tempfile.mkdtemp(dir=base.name)), identity)
 
     def test_ipv6_state_requires_consistent_kernel_evidence(self):
         import errno
@@ -597,6 +626,50 @@ class QualificationContracts(unittest.TestCase):
                 fixture.write_text(json.dumps(value))
                 loader('mirror', fixture)
 
+    def test_audited_tls_phase_writes_the_audited_fixture_and_never_passes_it_elsewhere(self):
+        phase, env = self.tls_phase('audited')
+        fixture = phase / 'connect.json'
+        self.assertEqual(json.loads(fixture.read_text()),
+                         {'schema': 1, 'audited': [qualify.AUDITED_FIXTURE_DESTINATION]})
+        self.assertEqual(fixture.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(env[name('NETWORK')], 'audited')
+        self.assertEqual(env[name('EGRESS_IMAGE')], self.identity()['proxy'])
+        self.assertNotIn(name('NETWORK_POLICY'), env)
+        self.assertNotIn(name('NETWORK_PROFILE'), env)
+        config = json.loads((phase / 'input.json').read_text())
+        self.assertEqual((config['provider'], config['tls'], config['mirror'], config['audited']),
+                         (False, True, True, True))
+        loader = self.fixture_proxy_function('audited_fixture')
+        self.assertEqual(loader('audited', fixture), {('qualification.invalid', 443): ('127.0.0.1',)})
+        self.assertIsNone(loader('mirror', phase / 'absent.json'))
+        self.assertIsNone(loader('provider', phase / 'absent.json'))
+        mirror_loader = self.fixture_proxy_function('connect_fixture')
+        self.assertIsNone(mirror_loader('audited', fixture))
+        self.assertIsNone(mirror_loader('provider', phase / 'absent.json'))
+        entry = dict(qualify.AUDITED_FIXTURE_DESTINATION)
+        for value in (
+                {'schema': 1, 'audited': [dict(entry, host='github.com')]},
+                {'schema': 1, 'audited': [dict(entry, port=8443)]},
+                {'schema': 1, 'audited': [dict(entry, port=True)]},
+                {'schema': 1, 'audited': [dict(entry, addresses=['10.0.0.1'])]},
+                {'schema': True, 'audited': [entry]},
+                {'schema': 1, 'audited': [entry], 'extra': 1},
+                {'schema': 1, 'audited': [entry, entry]}):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                fixture.write_text(json.dumps(value))
+                loader('audited', fixture)
+        fixture.write_text('{"schema":1,"schema":1,"audited":' + json.dumps([entry]) + '}')
+        with self.assertRaises(ValueError):
+            loader('audited', fixture)
+        fixture.write_text(json.dumps({'schema': 1, 'audited': [entry]}))
+        with self.assertRaises(ValueError):
+            mirror_loader('mirror', fixture)
+        mirror_fixture = phase / 'mirror-connect.json'
+        mirror_fixture.write_text(json.dumps({'schema': 1, 'destinations': [qualify.FIXTURE_DESTINATION]}))
+        self.assertEqual(mirror_loader('mirror', mirror_fixture), [qualify.FIXTURE_DESTINATION])
+        with self.assertRaises(ValueError):
+            loader('audited', mirror_fixture)
+
     def test_provider_tls_phase_keeps_the_fixture_policy_and_no_connect_fixture(self):
         phase, env = self.tls_phase('provider')
         self.assertFalse((phase / 'connect.json').exists())
@@ -605,13 +678,40 @@ class QualificationContracts(unittest.TestCase):
         self.assertEqual((env[name('NETWORK_PROFILE')], env[name('NETWORK_POLICY')]),
                          ('qualification-fixture', str(phase / 'policy.json')))
 
-    def tls_gate_case(self, mutate=None):
+    def audited_traffic_rows(self):
+        session = 'session.qualification'
+        opened = {'session': session, 'kind': 'connect', 'id': '', 'method': 'CONNECT',
+                  'host': 'qualification.invalid', 'port': 443, 'path': '', 'outcome': 'allowed', 'status': 'open',
+                  'bytes_out': 0, 'bytes_in': 0, 'duration_ms': 0, 'reason': ''}
+        closed_bytes = {'session': session, 'kind': 'connect', 'id': '', 'method': 'CONNECT',
+                        'host': 'qualification.invalid', 'port': 443, 'path': '', 'outcome': 'closed', 'status': 'closed',
+                        'bytes_out': 64, 'bytes_in': 64, 'duration_ms': 1, 'reason': ''}
+        closed_zero = {**closed_bytes, 'bytes_out': 0, 'bytes_in': 0, 'duration_ms': 0}
+        rows = [
+            {'time': 1, 'session': session, 'kind': 'connect', 'outcome': 'denied',
+             'host': 'qualification-denied.invalid', 'port': 8443, 'reason': 'policy-denied'},
+            {**opened, 'time': 2},
+            {**closed_bytes, 'time': 3},
+            {**opened, 'time': 4},
+            {'time': 5, 'session': session, 'kind': 'connect', 'outcome': 'denied',
+             'host': 'qualification.invalid', 'port': 443, 'reason': 'tls-identity'},
+            {**closed_zero, 'time': 6},
+            {'time': 7, 'session': session, 'kind': 'connect', 'outcome': 'denied',
+             'host': 'qualification-unsafe.invalid', 'port': 443, 'reason': 'unsafe-address'},
+            {'time': 8, 'session': session, 'kind': 'connect', 'outcome': 'denied',
+             'host': '127.0.0.1', 'port': 443, 'reason': 'invalid-request'},
+            {'time': 9, 'session': session, 'kind': 'http', 'outcome': 'denied',
+             'host': 'qualification.invalid', 'port': 8443, 'reason': 'policy-denied'},
+        ]
+        return rows
+
+    def tls_gate_case(self, mutate=None, mode='provider'):
         """Run Gate.case through TLS evidence verification with a fake guarded probe."""
         from contextlib import contextmanager
-        env = {name('NETWORK_PROFILE'): next(iter(json.loads(POLICY_FILE.read_text())['profiles'])),
-               name('NETWORK_POLICY'): str(POLICY_FILE)}
+        env = ({name('NETWORK_PROFILE'): next(iter(json.loads(POLICY_FILE.read_text())['profiles'])),
+                name('NETWORK_POLICY'): str(POLICY_FILE)} if mode == 'provider' else {})
         gate = qualify.Gate(env)
-        identity = dict(self.identity(), mode='provider', security={'ipv6': 'absent'})
+        identity = dict(self.identity(), mode=mode, security={'ipv6': 'absent'})
         work = self.scratch() / gate.token
         work.mkdir(mode=0o700)
         runtime = work / 'tls' / 'egress'
@@ -622,9 +722,10 @@ class QualificationContracts(unittest.TestCase):
                 json.dumps([['GET', '/rpm/repodata/repomd.xml', False]]))
             (logs / 'qualification-http.json').write_text(
                 json.dumps({'phase': 'post-tls', 'connections': 0, 'bytes': 0}))
-            (logs / 'traffic.jsonl').write_text(json.dumps({
+            rows = self.audited_traffic_rows() if mode == 'audited' else [{
                 'time': 1, 'session': 'session.qualification', 'kind': 'http', 'outcome': 'denied',
-                'host': 'qualification.invalid', 'port': 8443, 'reason': 'policy-denied'}) + '\n')
+                'host': 'qualification.invalid', 'port': 8443, 'reason': 'policy-denied'}]
+            (logs / 'traffic.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in rows))
             (logs / 'denials.jsonl').write_text(json.dumps({
                 'session': 'session.qualification', 'reason': 'policy-denied',
                 'host': 'qualification.invalid', 'port': 8443, 'time': 1}) + '\n')
@@ -738,6 +839,129 @@ class QualificationContracts(unittest.TestCase):
         with self.assertRaisesRegex(qualify.GateError, 'policy-denied'):
             self.tls_gate_case(wrong_kind)
 
+    def test_audited_gate_requires_zero_byte_window_and_exact_records(self):
+        self.tls_gate_case(mode='audited')
+        for value in ({'phase': 'post-tls', 'connections': 1, 'bytes': 0},
+                      {'phase': 'post-tls', 'connections': 0, 'bytes': 1}):
+            def leak(logs, value=value):
+                (logs / 'qualification-http.json').write_text(json.dumps(value))
+            with self.subTest(value=value), self.assertRaisesRegex(
+                    qualify.GateError, 'audited post-TLS denial probe'):
+                self.tls_gate_case(leak, mode='audited')
+
+        def changed_rows(transform):
+            def mutate(logs):
+                (logs / 'traffic.jsonl').write_text(transform((logs / 'traffic.jsonl').read_text()))
+            return mutate
+
+        rows = self.audited_traffic_rows()
+        missing = changed_rows(lambda _text: ''.join(json.dumps(row) + '\n'
+                                                     for i, row in enumerate(rows) if i != 4))
+        duplicate = changed_rows(lambda text: text + json.dumps(rows[1]) + '\n')
+        duplicate_keys = changed_rows(
+            lambda text: text.replace('"port": 8443', '"port": 8443, "port": 8443', 1))
+        malformed = changed_rows(lambda _text: '{broken\n')
+        non_object = changed_rows(lambda _text: '[]\n')
+        extra_field = changed_rows(
+            lambda text: text.replace(json.dumps(rows[4]),
+                                      json.dumps(rows[4] | {'extra': 1})))
+        bool_port = changed_rows(
+            lambda text: text.replace(json.dumps(rows[4]),
+                                      json.dumps(rows[4] | {'port': True})))
+        missing_outcome = changed_rows(
+            lambda text: text.replace(json.dumps(rows[4]),
+                                      json.dumps({k: v for k, v in rows[4].items() if k != 'outcome'})))
+        for name, mutate in (('missing', missing), ('duplicate', duplicate),
+                             ('duplicate keys', duplicate_keys), ('malformed', malformed),
+                             ('non-object', non_object), ('extra field', extra_field),
+                             ('bool port', bool_port), ('missing outcome', missing_outcome)):
+            with self.subTest(name=name), self.assertRaises(qualify.GateError):
+                self.tls_gate_case(mutate, mode='audited')
+
+    def test_audited_record_helper_fails_closed_on_every_bad_row(self):
+        gate = qualify.Gate({})
+        session = 'session.qualification'
+        rows = self.audited_traffic_rows()
+        groups = {
+            0: 'denied connect qualification-denied.invalid:8443',
+            1: 'open connect qualification.invalid:443',
+            2: 'closed connect qualification.invalid:443',
+            3: 'open connect qualification.invalid:443',
+            4: 'denied connect qualification.invalid:443 (tls-identity)',
+            5: 'closed connect qualification.invalid:443',
+            6: 'denied connect qualification-unsafe.invalid:443',
+            7: 'denied connect 127.0.0.1:443',
+            8: 'denied http qualification.invalid:8443',
+        }
+
+        def write(rows_value):
+            logs = self.scratch()
+            (logs / 'traffic.jsonl').write_text(
+                ''.join(json.dumps(row) + '\n' for row in rows_value))
+            return logs
+
+        def assert_refused(expected, *, rows_value=None, raw=None):
+            logs = self.scratch()
+            if raw is not None:
+                text = raw
+            else:
+                text = ''.join(json.dumps(row) + '\n' for row in rows_value)
+            (logs / 'traffic.jsonl').write_text(text)
+            with self.assertRaises(qualify.GateError) as refused:
+                gate.verify_audited_records(logs, session)
+            self.assertIn(expected, str(refused.exception))
+
+        gate.verify_audited_records(write(rows), session)
+        for index, group in groups.items():
+            with self.subTest(kind='missing', index=index):
+                assert_refused(group, rows_value=rows[:index] + rows[index + 1:])
+            with self.subTest(kind='duplicate', index=index):
+                assert_refused(group, rows_value=rows + [rows[index]])
+        copied = [dict(row) for row in rows]
+        copied[6]['extra'] = 1
+        assert_refused(groups[6], rows_value=copied)
+        copied = [dict(row) for row in rows]
+        copied[6]['port'] = True
+        assert_refused(groups[6], rows_value=copied)
+        copied = [dict(row) for row in rows]
+        copied[4] = {key: value for key, value in copied[4].items() if key != 'time'}
+        assert_refused(groups[4], rows_value=copied)
+        copied = [dict(row) for row in rows]
+        copied[4]['time'] = True
+        assert_refused(groups[4], rows_value=copied)
+        raw_duplicate_key = ''.join(
+            (json.dumps(rows[i]) if i != 6 else
+             json.dumps(rows[i])[:-1] + ', "port": 443}') + '\n' for i in range(len(rows)))
+        assert_refused('unreadable record', raw=raw_duplicate_key)
+        assert_refused('non-object record', raw=json.dumps('text') + '\n')
+        copied = [dict(row) for row in rows]
+        copied[5]['bytes_out'] = copied[2]['bytes_out']
+        copied[5]['bytes_in'] = copied[2]['bytes_in']
+        assert_refused('closed connect qualification.invalid:443 with bytes_out > 0', rows_value=copied)
+        copied = [dict(row) for row in rows]
+        copied[2]['bytes_out'] = copied[2]['bytes_in'] = 0
+        assert_refused('closed connect qualification.invalid:443 with bytes_out > 0', rows_value=copied)
+        copied = [dict(row) for row in rows]
+        copied[5]['bytes_in'] = 1
+        assert_refused('closed connect qualification.invalid:443 with bytes_out == 0 and bytes_in == 0',
+                       rows_value=copied)
+        for index, key, value in ((2, 'bytes_out', True), (2, 'bytes_in', True), (5, 'bytes_in', False)):
+            with self.subTest(kind='bool bytes', index=index, key=key, value=value):
+                copied = [dict(row) for row in rows]
+                copied[index][key] = value
+                assert_refused('closed connect qualification.invalid:443', rows_value=copied)
+
+    def test_audited_probe_source_expects_the_denial_statuses(self):
+        source = (ROOT / 'network/qualification_probe.py').read_text()
+        for expected in ('CONNECT qualification.invalid:', 'tunnel_port = 443 if audited else 8443',
+                         "assert connect_status(b'qualification-unsafe.invalid:443').startswith(b'HTTP/1.1 403 ')",
+                         "assert connect_status(b'127.0.0.1:443').startswith(b'HTTP/1.1 400 ')",
+                         "b'qualification-denied.invalid:8443' if audited"):
+            self.assertIn(expected, source)
+        proxy_source = (ROOT / 'network/qualification_proxy.py').read_text()
+        self.assertIn("'qualification-unsafe.invalid' and port == 443", proxy_source)
+        self.assertIn("original_resolver('127.0.0.1', PEER_PORT, *args, **kwargs)", proxy_source)
+
     def test_fixture_proxy_attributes_post_tls_connections_to_http_evidence(self):
         import ast
         import ssl
@@ -805,10 +1029,13 @@ class QualificationContracts(unittest.TestCase):
     def fixture_proxy_function(self, function):
         import ast
         source = (ROOT / 'network/qualification_proxy.py').read_text()
+        functions = {function, 'fixed_fixture', 'fixture_value', 'connect_fixture', 'audited_fixture'}
         nodes = [n for n in ast.parse(source).body
-                 if isinstance(n, ast.FunctionDef) and n.name == function
-                 or isinstance(n, ast.Assign) and any(getattr(t, 'id', '') == 'CONNECT_FIXTURE' for t in n.targets)]
-        namespace = {'json': json, 'Path': Path}
+                 if isinstance(n, ast.FunctionDef) and n.name in functions
+                 or isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in ('CONNECT_FIXTURE', 'AUDITED_CONNECT_FIXTURE')
+                                                      for t in n.targets)]
+        namespace = {'json': json, 'Path': Path, 'unique_object': records.unique_object,
+                     'PolicyError': records.PolicyError}
         exec(compile(ast.Module(nodes, []), 'qualification_proxy.py', 'exec'), namespace)
         return namespace[function]
 
@@ -817,7 +1044,7 @@ class QualificationContracts(unittest.TestCase):
         source = (ROOT / 'network/qualification_probe.py').read_text()
         nodes = [n for n in ast.parse(source).body
                  if isinstance(n, ast.FunctionDef) and n.name in ('client_settings', 'frontend',
-                                                                  'plain_http_denied')
+                                                                  'plain_http_denied', 'connect_status')
                  or isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in ('PROXY_URL', 'LOCAL', 'PROXY_KEYS')
                                                       for t in n.targets)]
         namespace = {'socket': socket}
@@ -847,6 +1074,7 @@ class QualificationContracts(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *_): return False
             def close(self): pass
+            def settimeout(self, _): pass
             def sendall(self, data): self.sent.append(data)
             def recv(self, _): return self.reply
         with patch('socket.create_connection', return_value=Listener()), self.assertRaisesRegex(
@@ -857,11 +1085,18 @@ class QualificationContracts(unittest.TestCase):
         with patch('socket.create_connection', return_value=listener):
             frontend(True)
         self.assertEqual(listener.sent, [b'CONNECT qualification-denied.invalid:443 HTTP/1.1\r\n\r\n'])
+        listener = Listener()
+        with patch('socket.create_connection', return_value=listener):
+            frontend(True, audited=True)
+        self.assertEqual(listener.sent, [b'CONNECT qualification-denied.invalid:8443 HTTP/1.1\r\n\r\n'])
         for outcome in ({'return_value': Listener(b'HTTP/1.1 200 Connection established\r\n\r\n')},
                         {'side_effect': ConnectionRefusedError()}):
             with self.subTest(outcome=outcome), self.assertRaises((AssertionError, ConnectionRefusedError)), \
                     patch('socket.create_connection', **outcome):
                 frontend(True)
+        status = self.probe_functions()['connect_status']
+        with patch('socket.create_connection', return_value=Listener(b'HTTP/1.1 400 Bad Request\r\n\r\n')):
+            self.assertEqual(status(b'127.0.0.1:443'), b'HTTP/1.1 400 Bad Request')
 
     def test_probe_plain_http_forward_is_denied_with_403_and_no_peer_bytes(self):
         plain = self.probe_functions()['plain_http_denied']
@@ -906,12 +1141,39 @@ class QualificationContracts(unittest.TestCase):
             records.validate_report(report, self.identity())
 
     def test_mirror_reports_require_the_connect_checks(self):
-        self.assertEqual(set(records.expected_checks(False, mirror=True)) - set(records.expected_checks(False)),
+        self.assertEqual(set(records.expected_checks('mirror')) - set(records.expected_checks('offline')),
                          {*records.MIRROR_CHECKS, 'proxy-policy', 'tls-match', 'tls-mismatch-zero-bytes',
                           'http-forward-denied'})
-        self.assertEqual(set(records.expected_checks(True)),
+        self.assertEqual(set(records.expected_checks('provider')),
                          {*records.CHECKS, *records.PROVIDER_CHECKS, *records.MIRROR_CHECKS})
-        self.assertFalse({'proxy-policy', 'tls-match'} & set(records.expected_checks(False)))
+        self.assertEqual(set(records.expected_checks('audited')),
+                         {*records.CHECKS, *records.AUDITED_CHECKS, *records.MIRROR_CHECKS})
+        self.assertFalse({'proxy-policy', 'tls-match'} & set(records.expected_checks('offline')))
+
+    def test_audited_reports_are_mode_bound_and_require_their_own_checks(self):
+        checks = {'audited': records.expected_checks('audited'), 'mirror': records.expected_checks('mirror'),
+                  'provider': records.expected_checks('provider')}
+        for mode in ('audited', 'mirror', 'provider'):
+            test_identity = self.identity() | {'mode': mode, 'policy': '' if mode != 'provider' else self.identity()['policy']}
+            report = {'schema': 1, 'identity': test_identity,
+                      'fingerprint': records.digest(records.canonical(test_identity)),
+                      'checks': {name: 'passed' for name in checks[mode]},
+                      'measured_at': '2026-12-29T00:00:00+00:00', 'reusable': True}
+            records.validate_report(report, test_identity)
+            for other in ('audited', 'mirror', 'provider'):
+                if other == mode:
+                    continue
+                other_identity = dict(test_identity, mode=other)
+                with self.subTest(mode=mode, other=other), self.assertRaises(ValueError):
+                    records.validate_report(report, other_identity)
+                wrong_checks = dict(report, checks={name: 'passed' for name in checks[other]},
+                                    identity=test_identity,
+                                    fingerprint=records.digest(records.canonical(test_identity)))
+                with self.subTest(mode=mode, wrong_checks=other), self.assertRaises(ValueError):
+                    records.validate_report(wrong_checks, test_identity)
+        self.assertIn('audited-port-denied', records.AUDITED_CHECKS)
+        self.assertIn('audited-address-denied', records.AUDITED_CHECKS)
+        self.assertIn('audited-literal-denied', records.AUDITED_CHECKS)
 
     def test_production_mirror_session_refuses_a_policy_file(self):
         session = ROOT / 'network/session.py'
@@ -960,7 +1222,7 @@ class QualificationContracts(unittest.TestCase):
 
     def test_unix_controls_use_a_confined_fixture_in_every_mode(self):
         peer = (ROOT / 'network/qualification_peer.py').read_bytes()
-        for mode in ('offline', 'mirror', 'provider'):
+        for mode in ('offline', 'mirror', 'audited', 'provider'):
             with self.subTest(mode=mode):
                 gate, phase, fake = self.phase_case(mode)
                 project, copy = phase / 'project', phase / 'unix-peer.py'
@@ -1394,6 +1656,64 @@ class QualificationContracts(unittest.TestCase):
             missing = dict(accept[1], budgets={k: v for k, v in base['budgets'].items() if k != key})
             self.assertFalse(control.fixed_qualification_input(missing, PROFILE.command, 'offline', workspace))
 
+    def test_fixed_input_audited_flag_is_required_exactly_for_audited_mode(self):
+        import control
+        workspace = '/qualification/project'
+        base = dict(schema=1, token='a' * 32, workspace=workspace, addresses=['10.89.0.2'], ipv6=False,
+                    provider=False, tls=True, mirror=True, agent=PROFILE.command,
+                    budgets=dict(capabilities=[], no_new_privs=True, enforced=['cpu', 'memory', 'pids'],
+                                 process='cgroup', memory=1, nano_cpus=1, pids=1, timeout=0))
+        audited = dict(base, audited=True)
+        self.assertTrue(control.fixed_qualification_input(audited, PROFILE.command, 'audited', workspace))
+        audited_without_mirror = {key: value for key, value in audited.items() if key != 'mirror'}
+        audited_without_mirror['tls'] = False
+        self.assertTrue(control.fixed_qualification_input(
+            audited_without_mirror, PROFILE.command, 'audited', workspace))
+        self.assertTrue(control.fixed_qualification_input(
+            dict(audited, tls=False, mirror=False), PROFILE.command, 'audited', workspace))
+        mirror = dict(base)
+        self.assertTrue(control.fixed_qualification_input(mirror, PROFILE.command, 'mirror', workspace))
+        self.assertTrue(control.fixed_qualification_input(dict(base, audited=False), PROFILE.command, 'mirror', workspace))
+        offline = dict(base, tls=False, mirror=False)
+        self.assertTrue(control.fixed_qualification_input(offline, PROFILE.command, 'offline', workspace))
+        for value, mode in (
+                (base, 'audited'),
+                (dict(base, audited=False), 'audited'),
+                (dict(base, audited='true'), 'audited'),
+                (dict(base, audited=1), 'audited'),
+                (dict(audited, tls=False), 'audited'),
+                (dict(audited, mirror=False), 'audited'),
+                (dict(audited_without_mirror, tls=True), 'audited'),
+                (dict(audited, mirror='true'), 'audited'),
+                (dict(audited, tls=False, mirror=True), 'audited'),
+                (dict(base, tls=False, audited=False), 'mirror'),
+                (dict(base, tls=False, audited=False), 'offline'),
+                (dict(base, tls=False, audited=False), 'provider'),
+                (audited, 'mirror'),
+                (dict(base, audited=True, provider=True), 'provider'),
+                (dict(base, tls=False, mirror=False, audited=True), 'offline'),
+                (dict(base, tls=False, mirror=False, audited=True), 'mirror'),
+                (dict(base, tls=False, mirror=False, audited=True, provider=True), 'provider'),
+                (dict(audited, extra=True), 'audited')):
+            with self.subTest(value=value, mode=mode):
+                self.assertFalse(control.fixed_qualification_input(value, PROFILE.command, mode, workspace))
+
+    def test_qualification_input_helper_agrees_with_fixed_input_contract(self):
+        import control
+        workspace = '/qualification/project'
+        gate = qualify.Gate({})
+        for mode in ('offline', 'mirror', 'audited', 'provider'):
+            identity = dict(self.identity(), mode=mode, security={'ipv6': 'absent'})
+            phases = ['shared', 'isolated'] + (['tls'] if mode in qualify.EGRESS_MODES else [])
+            for phase in phases:
+                value = gate.case_input(identity, ['10.89.0.2'], workspace, phase=phase)
+                with self.subTest(mode=mode, phase=phase):
+                    self.assertTrue(control.fixed_qualification_input(value, PROFILE.command, mode, workspace))
+                    self.assertEqual(value['tls'], phase == 'tls')
+                    self.assertEqual(value.get('mirror', False), phase == 'tls')
+                    self.assertEqual(value.get('audited', False), mode == 'audited')
+                    self.assertEqual(value['provider'], mode == 'provider')
+
     def protected_function(self, path, name):
         # The probe programs run only inside containers; load one function by name.
         import ast
@@ -1808,7 +2128,7 @@ time.sleep(60)
             self.assertIn(path, files)
         identity = self.identity()
         report = dict(schema=1, identity=identity, fingerprint=records.digest(records.canonical(identity)),
-                      checks={check: 'passed' for check in records.expected_checks(True)},
+                      checks={check: 'passed' for check in records.expected_checks('provider')},
                       reusable=True, measured_at='2026-11-08T00:00:00+00:00')
         changed = copy.deepcopy(identity)
         changed['code'][agent_profile.PROFILE] = 'f' * 64
@@ -1855,6 +2175,31 @@ time.sleep(60)
                     publish.assert_called_once()
                 gate.qualify.assert_called_once_with(identity)
                 self.assertTrue(gate.cleanup.called)
+
+    def test_audited_mode_is_accepted_by_the_qualification_entry(self):
+        identity = dict(self.identity(), mode='audited', policy='')
+        gate = unittest.mock.Mock()
+        gate.deadline = time.monotonic() + 10
+        env = {'HOME': '/tmp/hq', 'CONTAINER_HOST': 'unix:///some/socket', name('NETWORK'): 'audited',
+               name('EGRESS_IMAGE'): 'sha256:' + 'a' * 64, name('NETWORK_RUNTIME_DIR'): '/egress'}
+        with tempfile.TemporaryDirectory(dir=test_setting('TEST_TMPDIR')) as temporary, \
+                patch.object(qualify, 'ROOT', Path(temporary)), \
+                patch.object(qualify, 'trusted_path', side_effect=lambda path, *a, **k: Path(path)), \
+                patch.object(qualify, 'Gate', return_value=gate), \
+                patch.object(qualify.records, 'code_files', return_value=()), \
+                patch.object(qualify.agent_profile, 'load', return_value=qualify.PROFILE), \
+                patch.object(qualify.records, 'fingerprint', return_value=(identity, True)), \
+                patch.object(qualify.records, 'read', return_value={'reusable': True}), \
+                patch.object(qualify.records, 'status', return_value='locally-qualified'), \
+                patch.object(sys, 'argv', ['qualify.py', 'check']), \
+                patch.dict(os.environ, env, clear=True), redirect_stdout(io.StringIO()):
+            qualify.main()
+        preflight = gate.run.call_args_list[0].args[0]
+        self.assertIn('--mode', preflight)
+        self.assertEqual(preflight[preflight.index('--mode') + 1], 'audited')
+        self.assertIn('--proxy-image', preflight)
+        self.assertEqual(preflight[preflight.index('--proxy-image') + 1], 'sha256:' + 'a' * 64)
+        gate.qualify.assert_not_called()
 
     def test_failed_control_cannot_publish_a_success_report(self):
         gate=unittest.mock.Mock()
@@ -1949,6 +2294,20 @@ class QualificationRuntime(unittest.TestCase):
         self.assertEqual(len(reports), 1)
         report = json.loads(reports[0].read_text())
         self.assertEqual(report['identity']['mode'], 'mirror')
+        self.assertTrue(all(report['checks'].get(name) == 'passed' for name in records.MIRROR_CHECKS))
+
+    def test_installed_audited_qualification_requires_its_own_report(self):
+        self.env.update({real_env('NETWORK'): 'audited', real_env('EGRESS_IMAGE'): self.proxy_image})
+        result = self.command('--hull-shell', input='touch agent-started\n')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.project / 'agent-started').exists())
+        result = self.command('--hull-qualify')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        reports = list((self.install / 'qualification').glob('*.json'))
+        self.assertEqual(len(reports), 1)
+        report = json.loads(reports[0].read_text())
+        self.assertEqual(report['identity']['mode'], 'audited')
+        self.assertTrue(all(report['checks'].get(name) == 'passed' for name in records.AUDITED_CHECKS))
         self.assertTrue(all(report['checks'].get(name) == 'passed' for name in records.MIRROR_CHECKS))
 
     def test_installed_offline_qualification_missing_stale_and_unsafe_reports(self):

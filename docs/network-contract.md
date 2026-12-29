@@ -7,21 +7,25 @@ to the chosen provider. Hull limits provider connections to the hosts in the sel
 profile. The request content and the provider account used within the end-to-end TLS
 connection are outside that filter's scope.
 
-Offline and mirror modes cannot reach a hosted model. Keeping inference inputs on
-the machine requires a compatible harness and a locally available model. The reference
-shell has no provider profile.
+Offline and mirror modes cannot reach a hosted model. `audited` admits public
+HTTPS on port 443 through the recorded proxy (see below), and `unrestricted` is
+the emergency fallback with no guard, proxy or traffic log. Keeping inference
+inputs on the machine requires a compatible harness and a locally available
+model. The reference shell has no provider profile.
 
 ## Dependency mirror
 
-Explicit `mirror` mode serves operator-approved read-only dependencies through
-`http://127.0.0.1:18081/mirror/`. The trusted service opens verified HTTPS
-connections to the configured repositories. Approved upstreams can see the
-requested paths, allowed read headers and timing. Provider mode also offers
-this endpoint and keeps its end-to-end CONNECT tunnels. Every mirror-enabled
-session also runs the CONNECT frontend at `127.0.0.1:18080` and sets the
-uppercase and lowercase HTTP/HTTPS proxy variables with the loopback bypass
-`localhost,127.0.0.1,::1`; in `mirror` mode its allowlist holds only the
-project's tunnel grants, so without them every CONNECT is denied and recorded.
+Explicit `mirror`, `audited` and `provider` modes serve operator-approved
+read-only dependencies through `http://127.0.0.1:18081/mirror/`. The trusted
+service opens verified HTTPS connections to the configured repositories.
+Approved upstreams can see the requested paths, allowed read headers and
+timing. Provider mode also offers this endpoint and keeps its end-to-end
+CONNECT tunnels. Every mirror-enabled session also runs the CONNECT frontend at
+`127.0.0.1:18080` and sets the uppercase and lowercase HTTP/HTTPS proxy
+variables with the loopback bypass `localhost,127.0.0.1,::1`; in `mirror` mode
+its allowlist holds only the project's tunnel grants, so without them every
+CONNECT is denied and recorded. `audited` also admits public DNS names on port
+443 under the public rule below, while IP literals and other ports are refused.
 Offline mode starts without either channel. Metadata rewriting accepts npm
 metadata up to 64 MiB and PyPI, Cargo and verified indexes up to 8 MiB,
 decoding upstream `gzip` for rewritten metadata and refusing other codings.
@@ -76,8 +80,8 @@ literals, plain HTTP, credentials, query strings, fragments, dot segments and
 unsafe encoding are refused. A project holds at most 64 read ACLs, counted
 separately from its tunnel grants.
 
-ACLs are active only in mirror-enabled modes: `mirror`, and `provider` on agent
-wrappers, where read ACLs never extend the CONNECT destinations. The launcher writes
+ACLs are active in mirror-enabled modes: `mirror`, `audited`, and `provider` on
+agent wrappers, where read ACLs never extend the CONNECT destinations. The launcher writes
 a per-session snapshot next to the mirror snapshot; `control.py` validates it,
 copies it read-only into the proxy configuration and binds its SHA-256 into the
 manifest and the readiness identity (`acl=`). The trusted mirror accepts only
@@ -107,14 +111,36 @@ activation, IDs, `list`, `remove` and the inactive-ACL notice. `add`, `list` and
 the startup banner mark a tunnel grant as full access.
 
 In mirror-enabled sessions the CONNECT allowlist is the selected provider
-profile's destinations (none in `mirror` mode) plus `(<host>, 443)` for each
-grant, without an address exception; a grant for a host the profile already
-holds keeps the profile entry. A granted tunnel meets every provider tunnel
-requirement: exact destination match, initial and retried ClientHello
-server-name binding, ECH and non-TLS rejection, trusted resolution and
-connection-time address validation. No LAN exception applies, and a direct
+profile's destinations (none in `mirror` mode), declared local endpoints plus
+`(<host>, 443)` for each grant, without an address exception; a grant for a
+host the profile already holds keeps the profile entry. A granted tunnel meets
+every provider tunnel requirement: exact destination match, initial and retried
+ClientHello server-name binding, ECH and non-TLS rejection, trusted resolution
+and connection-time address validation. No LAN exception applies, and a direct
 socket to a granted host still fails. A tunnel admitted only by a grant records
 the grant's ID in its `connect` records; denial records are unchanged.
+
+### Audited public rule and precedence
+
+`audited` mode admits a `CONNECT` to a valid ASCII DNS hostname on port 443
+that no provider destination, tunnel grant or local endpoint covers. The
+trusted proxy resolves the name itself and connects only when every answer is
+a public address; a private, loopback, link-local, metadata or mixed answer is
+refused with `unsafe-address` without a connection. IP literals are refused
+with `invalid-request`, and any port other than 443 with `policy-denied`
+before resolution. Admitted tunnels use the provider TLS enforcement unchanged:
+initial and retried ClientHello server-name binding, ECH/GREASE/ESNI and
+non-TLS rejection, and no client byte upstream before checks pass. TLS stays
+end to end, and records carry an empty ID. Plain HTTP to an undeclared
+destination is refused with `policy-denied` and zero upstream bytes.
+
+Precedence is fixed: provider destinations and tunnel grants first, declared
+local endpoints second, the public rule third. A declared `https://` local
+endpoint keeps its local address class and server-name rule; a `CONNECT` to a
+declared `http://`-only endpoint is refused with `local-scheme` and never falls
+through to the public rule. A tunnel grant and a local endpoint on the same
+host and port follow the grant. The fixture-only address exception exists only
+in the qualification fixture entrypoint; production takes no exception.
 
 A tunnel grant is a destination boundary only. The session gets a two-way
 channel to everything the host serves; methods, paths and bodies inside the
@@ -133,13 +159,20 @@ private log directory: one record per mirror or ACL request, per plain-HTTP
 local endpoint exchange (`http` kind) and per CONNECT open and close, with fixed
 reason codes. Paths appear only for allowed mirror and ACL reads, taken from the
 normalized route; local endpoint records keep an empty path and carry the
-endpoint ID, as do tunnels admitted by an endpoint. Denial records keep the
-existing content (destination, port, session and reason), and no header,
-credential, query string, body or raw rejected input is recorded. The log stops at 5 MiB
-with a truncation marker; `denials.jsonl` remains as the denial-only view. At
-shutdown the launcher retains it per project under the egress runtime
-directory, keeping 10 sessions, and `--hull-netlog` prints the running or a
-retained log. `offline` and `unrestricted` sessions produce none.
+endpoint ID, as do tunnels admitted by an endpoint (an `audited` public tunnel
+carries an empty ID). Denial records keep the existing content (destination,
+port, session and reason), and no header, credential, query string, body or raw
+rejected input is recorded. The log stops at 5 MiB with a truncation marker;
+`denials.jsonl` remains as the denial-only view. At shutdown the launcher
+retains it per project under the egress runtime directory, keeping 10 sessions,
+and `--hull-netlog` prints the running or a retained log. `--hull-netlog
+--summary` groups all records by kind, host and port, counts each tunnel once
+from its opening and closing pair, sums bytes from closing records, reports
+open tunnels, first and last time, reasons and IDs, and prints a totals line
+(one JSON object per group without totals with `--json`); truncation and
+unreadable-row notices go to stderr and it cannot be combined with `--follow`
+or `--denied`. `offline` and `unrestricted` sessions produce none; `mirror`,
+`audited` and `provider` sessions do.
 
 ## Local endpoints
 
@@ -152,14 +185,18 @@ canonical `http://` or `https://` origin with an explicit port and a DNS name of
 at least two non-numeric-last-label labels or a canonical IPv4 or bracketed IPv6
 literal. The store holds at most 64 endpoints and one scheme per host and port.
 
-Endpoints are active in `mirror` and `provider` modes: each launch snapshots the
-store into the session directory, `control.py` revalidates it, copies it
-read-only into `config/local.json` and binds its SHA-256 into the manifest and
-the readiness identity as `local=<sha256>`. The proxy readiness line is
+Endpoints are active in `mirror`, `audited` and `provider` modes: each launch
+snapshots the store into the session directory, `control.py` revalidates it,
+copies it read-only into `config/local.json` and binds its SHA-256 into the
+manifest and the readiness identity as `local=<sha256>`. The proxy readiness
+line is
 `<policy identity> guard=<sha256> mux=3 tls=tls-clienthello-sni-v2 filter=<id>`,
 preceded by the mirror/ACL fields and ` local=<sha256>` when the snapshot is
-present. Probes take no local snapshot. An `offline` launch prints an inactive
-notice for stored endpoints; `unrestricted` reads none.
+present. An `audited` line starts `audited mirror=<sha256> mode=audited
+ca=<sha256>`, with ` acl=<sha256>` when the project has ACLs and ` local=<sha256>`
+when the snapshot is present; a mirror line has the same fields with `mirror`
+mode and prefix. Probes take no local snapshot. An `offline` launch prints an
+inactive notice for stored endpoints; `unrestricted` reads none.
 
 The local address class is a fixed allowlist (`10.0.0.0/8`, `172.16.0.0/12`,
 `192.168.0.0/16`, `100.64.0.0/10`, `169.254.0.0/16`, `fc00::/7`) with the cloud
@@ -208,9 +245,10 @@ and a plain-HTTP request to an `https://`-only endpoint also records
 | --- | --- | --- |
 | unset/empty effective mode | Agent wrappers: ordinary launch stops with setup guidance. Reference shell: `offline` | As the selected mode |
 | `offline` | Own loopback, pipes and fixed-peer socket pairs only; stored local endpoints are inactive | No external path; library images only |
-| `mirror` (explicit) | Loopback/pipes/pairs, read-only mirror and ACL routes, CONNECT to project tunnel grants and declared `https://` local endpoints, plain HTTP only to declared `http://` local endpoints | The session's mirror routes, tunnel grants and local endpoints; library images only |
-| `provider` (profiles with authentication methods) | Loopback/pipes/pairs and preconnected exact-destination proxy, including declared local endpoints next to provider destinations and tunnel grants | The session's proxy policy and local endpoints; library images only |
-| `unrestricted` (explicit only) | Ordinary runtime networking; reads no local endpoint | The session's network; may also pull |
+| `mirror` (explicit) | Loopback/pipes/pairs, read-only mirror and ACL routes, CONNECT to project tunnel grants and declared `https://` local endpoints, plain HTTP only to declared `http://` local endpoints | The session's mirror routes, tunnel grants and local endpoints through the proxy; library images only; pulls use the proxy |
+| `audited` (explicit) | Loopback/pipes/pairs, read-only mirror and ACL routes, CONNECT to project tunnel grants, declared local endpoints and any valid public DNS name on port 443 (recorded, contents not inspected); plain HTTP only to declared `http://` local endpoints | The session's mirror routes, tunnel grants, local endpoints and public-443 tunnels through the proxy; library images only; pulls use the proxy |
+| `provider` (profiles with authentication methods) | Loopback/pipes/pairs and preconnected exact-destination proxy, including declared local endpoints next to provider destinations and tunnel grants | The session's proxy policy, destinations and local endpoints through the proxy; library images only; pulls use the proxy |
+| `unrestricted` (explicit only) | Emergency fallback: ordinary runtime networking with no guard, proxy or traffic log; reads no local endpoint | The session's network; may also pull |
 
 Host Podman delegation was removed in every mode: an exact `<P>_PODMAN=1`
 stops the launch with migration guidance. The engine shares the session's
@@ -396,10 +434,24 @@ Every session gets a private container engine unless the operator starts it with
 boundary:
 
 - **Network:** the engine owns the session's network namespace, created with the
-  session's own network options (`--network=none` in offline, mirror and provider mode),
-  and the session joins it. Nested containers, with their own namespace or with
-  `--network=host`, have no route, DNS or connection that the session lacks; the
-  engine pulls nothing in restricted modes.
+  session's own network options (`--network=none` in offline, mirror, audited and
+  provider mode), and the session joins it. Nested containers, with their own
+  namespace or with `--network=host`, have no route, DNS or connection that the
+  session lacks. In `mirror`, `audited` and `provider` the engine receives
+  exactly the six fixed loopback settings (`HTTP_PROXY`, `HTTPS_PROXY`,
+  `http_proxy`, `https_proxy` set to `http://127.0.0.1:18080`; `NO_PROXY` and
+  `no_proxy` set to `localhost,127.0.0.1,::1`) and keeps `--http-proxy=false`,
+  so `podman pull` uses the trusted proxy under the active mode's policy and
+  each registry or redirect tunnel is recorded. Offline and unrestricted engines
+  receive no proxy variable. Nested containers do not inherit the engine's proxy
+  variables by default (`http_proxy = false` in the engine `containers.conf`).
+  A `--network=host` build `RUN` step joins the engine's network namespace and
+  can reach `127.0.0.1:18080` and the mirror at `127.0.0.1:18081`; pass
+  `--build-arg HTTPS_PROXY=http://127.0.0.1:18080` (or `--http-proxy=true`)
+  explicitly, since the engine's proxy variables are not guaranteed to propagate
+  into `RUN` steps, and private registry CAs use `TRUST_HOST_CA`. A `RUN` step
+  without host networking cannot reach the loopback relay. Offline pulls still
+  fail; library and session-storage images remain available.
 - **Guard:** nested containers do not run under the in-process guard. Their reach
   is bounded by construction: the session's network namespace, and engine mounts
   limited to the workspace, the library's read-only image store and the CA
@@ -420,7 +472,9 @@ boundary:
   bounding set with `cap_chown` as well, no root process, no-new-privileges, the
   derived seccomp profile, the keep-id mapping, the TUN device and no FUSE
   device) and a read-only store; a nested container started with `--network=host` must see its
-  own procfs and host name, no secrets, no route and no TCP path out. Every limit
+  own procfs and host name, no secrets, no route and no TCP path out. In egress
+  modes its environment holds exactly the six fixed proxy settings with no caller
+  proxy variable, and a nested container holds no proxy variable. Every limit
   file of the engine's cgroup root must refuse a write, both from the engine user
   without capabilities and from a nested root that mounts the engine's cgroup
   namespace read-write; on a delegated engine that nested container must run in a

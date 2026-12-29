@@ -105,7 +105,8 @@ def fixed_qualification_input(value, command, mode, workspace):
     try:
         budgets = value.get('budgets') if isinstance(value, dict) else None
         return not (not isinstance(value, dict) or
-                set(value) - {'mirror'} != {'schema', 'token', 'addresses', 'ipv6', 'workspace', 'provider', 'tls', 'agent', 'budgets'} or
+                set(value) - {'mirror', 'audited'} != {'schema', 'token', 'addresses', 'ipv6', 'workspace', 'provider', 'tls', 'agent', 'budgets'} or
+                mode not in ('offline', 'mirror', 'audited', 'provider') or
                 value['agent'] != command or not isinstance(budgets, dict) or
                 set(budgets) != {'capabilities', 'no_new_privs', 'enforced', 'process', 'memory', 'nano_cpus', 'pids',
                                  'timeout'} or
@@ -121,8 +122,10 @@ def fixed_qualification_input(value, command, mode, workspace):
                 type(value['schema']) is not int or value['schema'] != 1 or
                 not isinstance(value['token'], str) or not re.fullmatch(r'[a-f0-9]{32}', value['token']) or
                 type(value['provider']) is not bool or type(value['tls']) is not bool or type(value['ipv6']) is not bool or
-                value['provider'] != (mode == 'provider') or (value['tls'] and mode not in ('mirror', 'provider')) or
+                value['provider'] != (mode == 'provider') or (value['tls'] and mode not in ('mirror', 'audited', 'provider')) or
                 type(value.get('mirror', False)) is not bool or (value.get('mirror', False) and not value['tls']) or
+                type(value.get('audited', False)) is not bool or value.get('audited', False) != (mode == 'audited') or
+                (mode == 'audited' and value['tls'] and value.get('mirror') is not True) or
                 value['workspace'] != workspace or not Path(workspace).is_absolute() or
                 # One IPv4 fixture address, plus one IPv6 address only when the host has IPv6.
                 not isinstance(value['addresses'], list) or len(value['addresses']) != (2 if value['ipv6'] else 1) or
@@ -209,16 +212,16 @@ def main():
         print(value['token'], int(value['tls']))
         return
     mode = args.mode or ('provider' if args.policy else 'offline')
-    if mode not in ('provider', 'mirror'):
+    if mode not in ('provider', 'mirror', 'audited'):
         if args.mirror_cache or args.mirror_cache_readonly:
-            raise PolicyError('trusted mirror cache is only permitted in mirror or provider mode')
+            raise PolicyError('trusted mirror cache is only permitted in mirror, audited or provider mode')
         return
     if args.mirror_cache_readonly and not args.mirror_cache:
         raise PolicyError('read-only mirror cache requires a mirror cache directory')
     trusted_path(installation / 'network/proxy_hardening.py', args.writable)
     value = None
     policy_path = None
-    policy_identity = 'mirror'
+    policy_identity = 'audited' if mode == 'audited' else 'mirror'
     if mode == 'provider':
         policy_path = trusted_path(args.policy or '', args.writable)
         value = load(policy_path, profile.policy_rules())
@@ -297,7 +300,7 @@ def main():
             raise PolicyError('project ACLs require the mirror snapshot')
         elif mirror_cache is not None:
             raise PolicyError('trusted mirror cache requires the mirror snapshot')
-        elif mode == 'mirror':
+        elif mode in ('mirror', 'audited'):
             raise PolicyError('missing mirror snapshot')
         if args.local_config:
             # Local endpoints are global and independent of the mirror snapshot.

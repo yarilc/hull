@@ -484,6 +484,98 @@ class SetupTests(unittest.TestCase):
         with patch.object(setup, 'yes', side_effect=AssertionError('unexpected prompt')):
             self.assertTrue(setup.acknowledge_network('provider', root))
 
+    def test_audited_acknowledgement_discloses_and_records_after_explicit_yes(self):
+        root = self.base / 'installed'
+        root.mkdir(mode=0o700)
+        record = root / 'network-acknowledgements.json'
+        with patch.dict(os.environ, self.env, clear=True), \
+                patch.object(Path, 'cwd', return_value=self.workspace), patch('builtins.print') as printed:
+            with patch.object(setup, 'yes', return_value=False) as confirm:
+                self.assertFalse(setup.acknowledge_network('audited', root))
+            confirm.assert_called_once()
+            self.assertFalse(record.exists())
+            output = '\n'.join(' '.join(map(str, call.args)) for call in printed.call_args_list)
+            for disclosure in ('any public HTTPS service on port 443',
+                               'destination, port, timing, outcome and byte counts',
+                               'never inspects tunnel contents', '--hull-netlog --summary'):
+                self.assertIn(disclosure, output)
+            with patch.object(setup, 'yes', return_value=True) as confirm:
+                self.assertTrue(setup.acknowledge_network('audited', root))
+            self.assertIn('audited', setup.read_acknowledgements(root))
+            with patch.object(setup, 'yes', side_effect=AssertionError('asked audited again')):
+                self.assertTrue(setup.acknowledge_network('audited', root))
+            # The record is shared with mirror, which still asks once for itself.
+            with patch.object(setup, 'yes', return_value=True) as confirm:
+                self.assertTrue(setup.acknowledge_network('mirror', root))
+            confirm.assert_called_once()
+            self.assertEqual(setup.read_acknowledgements(root), {'audited', 'mirror'})
+
+    def test_declining_audited_acknowledgement_returns_to_network_selection(self):
+        root = self.base / 'installed'
+        root.mkdir(mode=0o700)
+        with patch.dict(os.environ, self.env, clear=True), \
+                patch.object(Path, 'cwd', return_value=self.workspace), patch('builtins.print'), \
+                patch.object(setup, 'ask', side_effect=['audited', 'offline']) as ask, \
+                patch.object(setup, 'yes', return_value=False) as confirm:
+            self.assertEqual(setup.choose_network('offline', root), 'offline')
+        self.assertEqual(ask.call_count, 2)
+        confirm.assert_called_once()
+        self.assertFalse((root / 'network-acknowledgements.json').exists())
+
+    def test_audited_first_setup_choice_discloses_and_asks_authentication_method(self):
+        root = self.base / 'installed'
+        root.mkdir(mode=0o700)
+        value, output = self.questionnaire_output([
+            str(root), 'audited', 'yes', '', 'shared', '', 'no', 'no', '', '', '', '', 'no',
+            str(self.bin / COMMAND), '', str(self.base / 'egress')])
+        self.assertEqual(value['network'], 'audited')
+        self.assertEqual(value['auth'], PROVIDER_METHOD)
+        self.assertEqual(value['runtime_dir'], str(self.base / 'egress'))
+        self.assertEqual(setup.read_acknowledgements(root), {'audited'})
+        self.assertIn('audited: public HTTPS on port 443, recorded but not inspected', output)
+        self.assertIn('unrestricted: emergency fallback', output)
+        self.assertIn('Authentication method [', output)
+        self.assertNotIn('API key', output)
+        self.assertNotIn('provider policy profile', output)
+
+    def test_previously_saved_audited_mode_is_proposed_by_advanced_setup(self):
+        root, release = self.release()
+        saved = self.value | {'network': 'audited', 'runtime_dir': str(self.base / 'egress'),
+                              'proxy_image': 'a' * 64, 'endpoint': 'default'}
+        (release / 'setup.json').write_text(json.dumps(saved))
+        (release / 'setup.json').chmod(0o600)
+        (root / 'current').symlink_to(release.relative_to(root))
+        ack = root / 'network-acknowledgements.json'
+        ack.write_text(json.dumps(['audited']))
+        ack.chmod(0o600)
+        value, output = self.questionnaire_output([
+            str(root), '', '', 'shared', '', 'no', 'no', '', '', '', '', 'no',
+            str(self.bin / COMMAND), '', str(self.base / 'egress')])
+        self.assertEqual(value['network'], 'audited')
+        self.assertEqual(value['runtime_dir'], str(self.base / 'egress'))
+        self.assertEqual(value['endpoint'], 'default')
+        self.assertIn('Network mode [audited]', output)
+        self.assertIn('audited: public HTTPS on port 443', output)
+        self.assertNotIn('Acknowledge that audited mode', output)
+
+    def test_audited_runtime_environment_and_basic_setup_choice(self):
+        _, release = self.release()
+        value = self.value | {'network': 'audited', 'runtime_dir': str(self.base / 'egress'),
+                              'proxy_image': 'a' * 64}
+        with patch.dict(os.environ, self.env, clear=True):
+            env = common.runtime_environment(value, release, overrides=False)
+        self.assertEqual(env[name('NETWORK')], 'audited')
+        self.assertEqual(env[name('NETWORK_RUNTIME_DIR')], str(self.base / 'egress'))
+        self.assertEqual(env[name('EGRESS_IMAGE')], 'a' * 64)
+        with patch.object(setup, 'verified_endpoint', return_value='default'), \
+                patch.object(setup, 'acknowledge_network', return_value=True), \
+                patch.object(setup, 'resource_and_ca_questions'):
+            chosen = setup.basic_questionnaire(self.value.copy(), self.base, '')
+        self.assertEqual(chosen['network'], 'provider')
+        self.assertEqual(common.EGRESS_MODES, ('mirror', 'audited', 'provider'))
+        import session
+        self.assertEqual(common.EGRESS_MODES, session.EGRESS_MODES)
+
     def questionnaire_output(self, inputs):
         answers, printed = iter(inputs), []
         with patch.dict(os.environ, self.env, clear=True), patch.object(setup, 'SOURCE', ROOT), \
@@ -1593,7 +1685,7 @@ exec python3 -c 'import json,os; print(json.dumps(sorted(k for k in os.environ i
         # container-setup: Release tags on reused images / Reused proxy image.
         self.release()
         images = {'runtime': 'a' * 64, 'toolchain': 'b' * 64, 'proxy': 'c' * 64, 'engine': 'e' * 64}
-        for mode in ('mirror', 'provider'):
+        for mode in ('mirror', 'audited', 'provider'):
             with self.subTest(mode=mode), patch.object(setup, 'run') as run, \
                     patch.object(setup, 'require_native_image') as native, \
                     patch.object(setup, 'build_image') as build:
@@ -2781,6 +2873,83 @@ printf 'APP_TTY=%s ARGS=%s\\n' "$terminal" "$*"
                 setup.smoke(value,release)
             self.assertEqual(run.call_count,1)
 
+    def test_audited_smoke_runs_qualification_and_passes_audited_mode(self):
+        enforced = patch.object(setup, 'engine_enforced', return_value=['cpu', 'memory', 'pids'])
+        enforced.start()
+        self.addCleanup(enforced.stop)
+        process = patch.object(setup, 'engine_process', return_value=('cgroup', 'systemd'))
+        process.start()
+        self.addCleanup(process.stop)
+        _, release = self.release()
+        value = self.value | {'network': 'audited', 'runtime_dir': str(self.base / 'egress'),
+                              'proxy_image': 'a' * 64, 'endpoint': 'default'}
+        passing = 'HULL_QUALIFICATION_STATUS=locally-qualified\nHULL_QUALIFICATION_OK\n'
+        with patch.dict(os.environ, self.env, clear=True), \
+                patch.object(setup, 'run', side_effect=[passing, 'HULL_SETUP_SMOKE_OK\n']) as run, \
+                patch('builtins.print'):
+            setup.smoke(value, release)
+        self.assertEqual(run.call_args_list[0].args[0][-1], '--hull-qualify')
+        self.assertIn('python3 - audited 0 ', run.call_args_list[1].kwargs['input'])
+        self.assertIn('HULL_SETUP_SMOKE_OK', run.call_args_list[1].kwargs['input'])
+
+    def test_smoke_audited_mode_probes_denies_on_both_frontends(self):
+        import smoke
+        real_socket = socket.socket
+        def guarded_socket(family=socket.AF_INET, kind=socket.SOCK_STREAM, proto=0, fileno=None):
+            if family == socket.AF_UNIX and fileno is None:
+                raise PermissionError('Unix socket creation denied')
+            return real_socket(family, kind, proto, fileno)
+        class FakeConnection:
+            def __init__(self, reply):
+                self.reply, self.sent = reply, []
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def settimeout(self, _timeout):
+                pass
+            def sendall(self, data):
+                self.sent.append(data)
+            def recv(self, _size):
+                return self.reply
+        cases = (
+            ('provider', ['HTTP_PROXY=http://127.0.0.1:18080'], [('127.0.0.1', 18080)],
+             [b'CONNECT setup-denied.invalid:443']),
+            ('mirror', [], [('127.0.0.1', 18081)], [b'POST /mirror/setup-denied/upstream/unused']),
+            ('audited', ['HTTP_PROXY=http://127.0.0.1:18080'], [('127.0.0.1', 18080), ('127.0.0.1', 18081)],
+             [b'CONNECT setup-denied.invalid:8443', b'POST /mirror/setup-denied/upstream/unused']),
+        )
+        for mode, proxy_env, expected_addresses, expected_prefixes in cases:
+            with self.subTest(mode=mode):
+                calls, sent = [], []
+                def connect(address, timeout=None):
+                    calls.append(('address', address))
+                    if address == ('1.1.1.1', 443):
+                        raise OSError('blocked')
+                    self.assertIn(timeout, (1, 5))
+                    connection = FakeConnection(b'HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n')
+                    sent.append(connection)
+                    return connection
+                environment = {'HOME': str(self.home), CONFIG_ENV: str(self.home),
+                               'HTTPS_PROXY': 'http://127.0.0.1:18080' if mode in ('provider', 'audited') else ''}
+                environment.update(dict(item.split('=', 1) for item in proxy_env))
+                with patch.dict(os.environ, environment, clear=True), \
+                        patch.object(smoke, 'hardening'), \
+                        patch.object(smoke, 'namespace_interfaces', return_value=['lo']), \
+                        patch.object(smoke.subprocess, 'run'), \
+                        patch.object(smoke.socket, 'socket', side_effect=guarded_socket), \
+                        patch.object(smoke.socket, 'create_connection', side_effect=connect), \
+                        contextlib.redirect_stdout(io.StringIO()) as output:
+                    smoke.main(mode, False, str(self.home), CONFIG_ENV, 'fixture', 1, 1, 1,
+                               ('cpu',), 'cgroup', 'systemd')
+                self.assertIn('HULL_SETUP_SMOKE_OK', output.getvalue())
+                self.assertEqual([address for _tag, address in calls], [('1.1.1.1', 443), *expected_addresses])
+                payloads = [b''.join(item.sent) for item in sent]
+                for payload, prefix in zip(payloads, expected_prefixes):
+                    self.assertTrue(payload.startswith(prefix), (mode, payload))
+                if mode == 'audited':
+                    self.assertIn(b'Host: setup-denied.invalid:8443', payloads[0])
+
     def test_basic_authentication_prints_follow_up_without_a_prompt(self):
         with patch.dict(os.environ, self.env, clear=True), patch('builtins.print') as printed, \
                 patch.object(setup, 'yes', side_effect=AssertionError('unexpected prompt')), \
@@ -3405,14 +3574,14 @@ class ProfileWithoutMethodsSetupTests(unittest.TestCase):
         answers = [str(self.root / 'installed'), 'provider', '', 'shared', '', 'no', '', '', '', '', 'no',
                    str(self.root / 'bin/command'), 'default']
         result = self.run_harness(answers)
-        self.assertEqual(result['modes'], ['offline', 'mirror', 'unrestricted'])
+        self.assertEqual(result['modes'], ['offline', 'mirror', 'audited', 'unrestricted'])
         self.assertEqual((result['defaults']['network'], result['defaults']['auth']), ('offline', 'none'))
         self.assertEqual(result['chosen']['network'], 'offline')
         self.assertEqual(result['chosen']['auth'], 'none')
         self.assertIs(result['chosen']['yolo'], False)
         prompts = '\n'.join(result['prompts'])
         self.assertEqual(prompts.count('Network mode [offline]'), 2)
-        self.assertIn('Choose one of: offline, mirror, unrestricted', result['printed'])
+        self.assertIn('Choose one of: offline, mirror, audited, unrestricted', result['printed'])
         for absent in ('Authentication method', 'permission bypass', 'Acknowledge', 'provider/'):
             self.assertNotIn(absent, prompts)
         self.assertTrue(any('provider mode is unavailable' in line for line in result['printed']))
@@ -3518,6 +3687,48 @@ class ProfileWithoutMethodsSetupTests(unittest.TestCase):
                 )
                 self.assertEqual(res.returncode, 0, res.stderr)
                 self.assertEqual(res.stdout.strip(), expected)
+
+
+    def test_saved_audited_preference_launches_through_the_managed_launcher(self):
+        inst = self.root / 'audited-inst'
+        release = inst / 'releases' / 'r1'
+        (inst / 'releases').mkdir(mode=0o700, parents=True)
+        shutil.copytree(self.root / 'setup', release / 'setup')
+        shutil.copytree(self.root / 'network', release / 'network')
+        shutil.copytree(self.root / 'launcher', release / 'launcher')
+        shutil.copytree(self.root / 'agent', release / 'agent')
+        wrapper_path = release / 'fixture-shell.sh'
+        wrapper_path.write_text(
+            '#!/bin/bash\n'
+            'printf "ARGS=%s NETWORK=%s RT=%s IMG=%s\\n" "$*" "${FIXTURE_SHELL_NETWORK:-}" '
+            '"${FIXTURE_SHELL_NETWORK_RUNTIME_DIR:-}" "${FIXTURE_SHELL_EGRESS_IMAGE:-}"\n')
+        wrapper_path.chmod(0o700)
+        saved_rt = str(self.root / 'saved-audited-rt')
+        prefs = {
+            'schema_version': common.SCHEMA_VERSION, 'installation': str(inst),
+            'command': str(self.root / 'bin' / 'fixture-shell'), 'network': 'audited', 'auth': 'none',
+            'state_dir': '', 'config_dir': '', 'runtime_dir': saved_rt,
+            'endpoint': 'unix:///run/user/1000/podman/podman.sock', 'yolo': False, 'worktree': False,
+            'trust_ca': False, 'ca_bundle': '', 'image': 'localhost/fixture-shell:latest', 'image_id': '',
+            'proxy_image': 'a' * 64, 'toolchain_image': '', 'guard_sources_sha256': '',
+            'engine_image': '', 'engine_sources_sha256': '', 'engine_seccomp_sha256': '',
+            'memory_limit': '6g', 'cpu_limit': '4', 'pids_limit': '1024', 'run_timeout': '0',
+        }
+        (release / 'setup.json').write_text(json.dumps(prefs))
+        (release / 'setup.json').chmod(0o600)
+        (inst / 'current').symlink_to(release.relative_to(inst))
+        cmd = self.root / 'bin' / 'fixture-shell'
+        cmd.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        cmd.write_text('#!/bin/sh\nexit 0\n')
+        cmd.chmod(0o700)
+        project = self.root / 'projects' / 'audited'
+        project.mkdir(parents=True)
+        result = subprocess.run(
+            [sys.executable, '-I', str(release / 'setup/launch.py'), '--managed-launcher', str(cmd), '--hull-shell'],
+            cwd=project, env={'PATH': os.environ['PATH'], 'HOME': str(self.home)},
+            capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f'ARGS=--hull-shell NETWORK=audited RT={saved_rt} IMG=' + 'a' * 64, result.stdout)
 
 
 if __name__ == '__main__':

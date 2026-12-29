@@ -127,10 +127,10 @@ if ($null -ne $forwardedEnvProp -and $null -ne $forwardedEnvProp.Value) {
 $entryName = $name + '.ps1'
 # Provider networking exists only for a profile with authentication methods.
 $authProperty = $wrapperProfile.PSObject.Properties['auth']
-$modeList = 'unrestricted, offline or mirror'
+$modeList = 'unrestricted, offline, mirror or audited'
 if ($null -ne $authProperty -and $null -ne $authProperty.Value -and
     @($authProperty.Value.PSObject.Properties).Count -gt 0) {
-    $modeList = 'unrestricted, offline, mirror or provider'
+    $modeList = 'unrestricted, offline, mirror, audited or provider'
 }
 # The key variables of the authentication methods. On Linux they are in the
 # launcher's environment; the core passes only the selected method's key.

@@ -20,6 +20,8 @@ CHECKS = ('ip4', 'ip6', 'dns-udp', 'unix-existing-late', 'pairs-files-descendant
           'alternate-syscalls', 'both-state-modes', 'container-hardening')
 PROVIDER_CHECKS = ('proxy-policy', 'proxy-budgets', 'tls-match', 'tls-mismatch-zero-bytes', 'proxy-loss',
                    'http-forward-denied')
+AUDITED_CHECKS = ('tls-match', 'tls-mismatch-zero-bytes', 'audited-port-denied', 'audited-address-denied',
+                  'audited-literal-denied', 'http-forward-denied')
 MIRROR_CHECKS = ('mirror-positive-read', 'mirror-write-and-route-denial', 'mirror-credential-stripping', 'mirror-peer-loss')
 # Mirror qualification also exercises the CONNECT frontend (design D5 of add-acl-tunnel-grants):
 # a denied authority, then a fixture tunnel with matching and mismatched server names.
@@ -77,9 +79,19 @@ class MissingReport(PolicyError):
     """No report exists for this identity in the protected store."""
 
 
-def expected_checks(provider, engine=False, *, mirror=False):
-    return list(CHECKS + (PROVIDER_CHECKS if provider else MIRROR_CONNECT_CHECKS if mirror else ())
-                + (MIRROR_CHECKS if provider or mirror else ())
+def expected_checks(mode, engine=False):
+    if mode == 'provider':
+        specific = PROVIDER_CHECKS
+    elif mode == 'mirror':
+        specific = MIRROR_CONNECT_CHECKS
+    elif mode == 'audited':
+        specific = AUDITED_CHECKS
+    elif mode == 'offline':
+        specific = ()
+    else:
+        raise PolicyError('invalid qualification mode')
+    return list(CHECKS + specific
+                + (MIRROR_CHECKS if mode in ('provider', 'mirror', 'audited') else ())
                 + (ENGINE_CHECKS if engine else ()))
 
 
@@ -212,8 +224,8 @@ def fingerprint(root, env, run, platform, token):
             break
     selected_profile = env.get(profile.env('NETWORK_PROFILE'), '')
     mode = selected_mode(profile, env)
-    if mode not in ('offline', 'mirror', 'provider'):
-        raise PolicyError('qualification requires offline, mirror or provider mode')
+    if mode not in ('offline', 'mirror', 'audited', 'provider'):
+        raise PolicyError('qualification requires offline, mirror, audited or provider mode')
     if mode == 'provider' and not profile.auth:
         raise PolicyError(agent_profile.NO_METHODS)
     policy_id, proxy = '', ''
@@ -221,7 +233,7 @@ def fingerprint(root, env, run, platform, token):
         policy = load(trusted_path(env.get(profile.env('NETWORK_POLICY'), ''), []), profile.policy_rules())
         selected(policy, selected_profile)
         policy_id = digest(canonical(policy))
-    if mode in ('mirror', 'provider'):
+    if mode in ('mirror', 'audited', 'provider'):
         proxy = run(['podman', 'image', 'inspect', '--format', '{{.Id}}', env.get(profile.env('EGRESS_IMAGE'), '')])
         if not re.fullmatch(r'(?:sha256:)?[a-f0-9]{64}', proxy):
             raise PolicyError('unverifiable proxy image identity')
@@ -297,9 +309,8 @@ def validate_report(value, identity):
             canonical(value['identity']) != canonical(identity) or value['fingerprint'] != digest(canonical(identity)) or
             type(value['reusable']) is not bool or not isinstance(value['measured_at'], str) or
             not re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00', value['measured_at']) or
-            value['checks'] != {name: 'passed' for name in expected_checks(identity['mode'] == 'provider',
-                                                                           bool(identity['engine']),
-                                                                           mirror=identity['mode'] == 'mirror')}):
+            value['checks'] != {name: 'passed' for name in expected_checks(identity['mode'],
+                                                                           bool(identity['engine']))}):
         raise PolicyError(STALE)
     try:
         datetime.fromisoformat(value['measured_at'])
@@ -340,9 +351,8 @@ def publish(root, identity, reusable, writable, engine_cgroup=None):
     directory = report_directory(root, writable, create=True)
     value = dict(schema=1, identity=identity, fingerprint=digest(canonical(identity)),
                  measured_at=datetime.now(timezone.utc).isoformat(timespec='seconds'),
-                 checks={name: 'passed' for name in expected_checks(identity['mode'] == 'provider',
-                                                                    bool(identity['engine']),
-                                                                    mirror=identity['mode'] == 'mirror')}, reusable=reusable)
+                 checks={name: 'passed' for name in expected_checks(identity['mode'],
+                                                                    bool(identity['engine']))}, reusable=reusable)
     if identity['engine']:
         value['engine_cgroup'] = engine_cgroup
     validate_report(value, identity)

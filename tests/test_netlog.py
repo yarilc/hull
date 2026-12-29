@@ -383,6 +383,136 @@ class NetlogTests(unittest.TestCase):
                          {'host': 'example.org', 'port': 8443, 'count': 1, 'command': None})
         self.assertEqual(groups[1]['explanation'], netlog.NOT_PORT)
 
+    def summary_rows(self):
+        rows = []
+        for index in range(40):
+            rows.append({'time': 1796738700 + index, 'session': 's', 'kind': 'mirror', 'id': 'npm/upstream',
+                         'method': 'GET', 'host': 'registry.npmjs.org', 'port': 443, 'path': '/pkg',
+                         'outcome': 'allowed', 'status': 200, 'bytes_out': 10, 'bytes_in': 20,
+                         'duration_ms': 1, 'reason': ''})
+        for index in range(2):
+            rows.append({'time': 1796738800 + index, 'session': 's', 'kind': 'acl', 'outcome': 'denied',
+                         'host': 'denied.test', 'port': 443, 'reason': 'acl-path-denied'})
+        for index in range(12):
+            base = {'time': 1796738900 + index, 'session': 's', 'kind': 'connect', 'id': '',
+                    'method': 'CONNECT', 'host': 'docs.example.org', 'port': 443, 'path': ''}
+            rows.append({**base, 'outcome': 'allowed', 'status': 'open', 'bytes_out': 0, 'bytes_in': 0,
+                         'duration_ms': 0, 'reason': ''})
+            rows.append({**base, 'time': 1796738950 + index, 'outcome': 'closed', 'status': 'closed',
+                         'bytes_out': 10, 'bytes_in': 20, 'duration_ms': 2, 'reason': ''})
+        return rows
+
+    def test_summary_groups_all_records_counts_each_tunnel_once_and_reports_totals(self):
+        self.retained_log(self.summary_rows())
+        output, error = self.show('--summary')
+        self.assertIn('retained log ', error)
+        self.assertNotIn('truncated', error)
+        self.assertNotIn('skipped', error)
+        lines = output.splitlines()
+        self.assertEqual(len(lines), 4)
+        self.assertRegex(lines[0], r'^mirror registry\.npmjs\.org:443 allowed=40 denied=0 failed=0 open=0 '
+                                  r'bytes_out=400 bytes_in=800 first=.* last=.* reasons= ids=npm/upstream$')
+        self.assertRegex(lines[1], r'^connect docs\.example\.org:443 allowed=12 denied=0 failed=0 open=0 '
+                                  r'bytes_out=120 bytes_in=240 first=.* last=.* reasons= ids=$')
+        self.assertRegex(lines[2], r'^acl denied\.test:443 allowed=0 denied=2 failed=0 open=0 '
+                                  r'bytes_out=0 bytes_in=0 first=.* last=.* reasons=acl-path-denied ids=$')
+        self.assertEqual(lines[3], 'total allowed=52 denied=2 failed=0 open=0 bytes_out=520 bytes_in=1040')
+        output, error = self.show('--summary', '--json')
+        self.assertIn('retained log ', error)
+        groups = [json.loads(line) for line in output.splitlines()]
+        self.assertEqual(len(groups), 3)
+        for group in groups:
+            self.assertEqual(tuple(group), netlog.SUMMARY_KEYS)
+        self.assertEqual((groups[0]['kind'], groups[0]['host'], groups[0]['allowed']), ('mirror', 'registry.npmjs.org', 40))
+        self.assertEqual((groups[1]['kind'], groups[1]['allowed'], groups[1]['bytes_out'], groups[1]['bytes_in']),
+                         ('connect', 12, 120, 240))
+        self.assertEqual(groups[2]['reasons'], ['acl-path-denied'])
+        self.assertFalse(output.endswith('total'))
+
+    def test_summary_tunnel_rows_count_open_closed_and_tls_rejection_once(self):
+        base = {'session': 's', 'kind': 'connect', 'id': '', 'method': 'CONNECT', 'host': 'tunnel.test',
+                'port': 443, 'path': '', 'reason': '', 'duration_ms': 1}
+        rows = [
+            {**base, 'time': 1, 'outcome': 'allowed', 'status': 'open', 'bytes_out': 0, 'bytes_in': 0},
+            {**base, 'time': 2, 'outcome': 'allowed', 'status': 'open', 'bytes_out': 0, 'bytes_in': 0},
+            {**base, 'time': 3, 'outcome': 'allowed', 'status': 'open', 'bytes_out': 0, 'bytes_in': 0},
+            {**base, 'time': 4, 'outcome': 'denied', 'reason': 'tls-identity'},
+            {**base, 'time': 5, 'outcome': 'closed', 'status': 'closed', 'bytes_out': 10, 'bytes_in': 5},
+            {**base, 'time': 6, 'outcome': 'closed', 'status': 'closed', 'bytes_out': 20, 'bytes_in': 15},
+        ]
+        self.retained_log(rows)
+        output, _ = self.show('--summary', '--json')
+        group, = [json.loads(line) for line in output.splitlines()]
+        self.assertEqual((group['allowed'], group['denied'], group['failed'], group['open']),
+                         (3, 1, 0, 1))
+        self.assertEqual((group['bytes_out'], group['bytes_in']), (30, 20))
+        self.assertEqual((group['first'], group['last']), (1, 6))
+        self.assertEqual(group['reasons'], ['tls-identity'])
+
+    def test_summary_incomplete_last_line_and_complete_only(self):
+        session = self.session(records=())
+        log = session / 'logs' / 'traffic.jsonl'
+        log.write_text(json.dumps(ALLOWED) + '\n' + json.dumps(DENIED)[:20])
+        self.launch('activate', session)
+        output, error = self.show('--summary', '--json')
+        self.assertIn('running session ' + session.name, error)
+        groups = [json.loads(line) for line in output.splitlines()]
+        self.assertEqual([(group['kind'], group['host'], group['allowed']) for group in groups],
+                         [('acl', 'docs.test', 1)])
+
+    def test_summary_truncation_and_unreadable_rows_use_stderr(self):
+        marker = {'time': 1796738999, 'session': 's', 'kind': 'log', 'outcome': 'truncated',
+                  'reason': 'traffic-log-limit'}
+        bad_rows = [
+            ['not', 'an', 'object'],
+            'not json',
+            {**self.connect_denial('bool.test'), 'port': True},
+            {key: value for key, value in self.connect_denial('missing-time.test').items() if key != 'time'},
+            {**self.connect_denial('bad-time.test'), 'time': True},
+            {**self.connect_denial('range.test'), 'port': 70000},
+        ]
+        self.retained_log([ALLOWED, marker, *bad_rows])
+        output, error = self.show('--summary', '--json')
+        groups = [json.loads(line) for line in output.splitlines()]
+        self.assertEqual([(group['kind'], group['host']) for group in groups], [('acl', 'docs.test')])
+        self.assertIn('truncated; later traffic is missing', error)
+        self.assertIn('skipped 6 unreadable traffic records', error)
+        self.assertNotIn('truncated', output)
+
+    def test_summary_skips_a_recursion_error_line_and_keeps_valid_records(self):
+        self.logs.mkdir(parents=True, mode=0o700)
+        path = self.logs / '20261220T100000Z-session.Nested0001.jsonl'
+        path.write_text(json.dumps(ALLOWED) + '\n' + '[' * 100000 + '\n' + json.dumps(DENIED) + '\n')
+        output, error = self.show('--summary', '--json')
+        groups = [json.loads(line) for line in output.splitlines()]
+        self.assertEqual([(group['kind'], group['host'], group['allowed'], group['denied']) for group in groups],
+                         [('acl', 'docs.test', 1, 1)])
+        self.assertIn('skipped 1 unreadable traffic record', error)
+
+    def test_summary_only_marker_has_no_records_and_exits_successfully(self):
+        marker = {'time': 1796738999, 'session': 's', 'kind': 'log', 'outcome': 'truncated',
+                  'reason': 'traffic-log-limit'}
+        self.retained_log([marker])
+        output, error = self.show('--summary')
+        self.assertEqual(output, '')
+        self.assertIn('truncated', error)
+        self.assertIn('the log has no records', error)
+
+    def test_summary_session_selection_and_refusals(self):
+        self.logs.mkdir(parents=True, mode=0o700)
+        (self.logs / '20261220T100000Z-session.one.jsonl').write_text(json.dumps(ALLOWED) + '\n')
+        (self.logs / '20261221T100000Z-session.two.jsonl').write_text(json.dumps(DENIED) + '\n')
+        output, _ = self.show('--summary', '--session', '1', '--json')
+        self.assertEqual(json.loads(output)['host'], 'docs.test')
+        self.assertEqual(json.loads(output)['denied'], 1)
+        output, _ = self.show('--summary', '--session', '2', '--json')
+        self.assertEqual(json.loads(output)['allowed'], 1)
+        with patch.object(netlog, 'regular', side_effect=AssertionError('read a log')):
+            for args in (('--summary', '--follow'), ('--summary', '--denied'),
+                         ('--summary', '--follow', '--denied', '--json')):
+                with self.subTest(args=args), self.assertRaisesRegex(SetupError, 'usage: --hull-netlog'):
+                    self.show(*args)
+
     def test_follow_is_refused_without_reading_a_log(self):
         self.retained_log([self.connect_denial('github.com')])
         with patch.object(netlog, 'regular', side_effect=AssertionError('read a log')):
