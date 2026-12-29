@@ -14,6 +14,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import shutil
 import stat
@@ -176,9 +177,18 @@ def _validate_definition(name, root):
     for rel in files:
         if rel not in allowed:
             raise AssembleError(f'product {name!r}: unlisted file: {rel}')
+    collision_directories = ('launcher', 'network', 'setup', 'agent', 'docs', 'help')
+    reserved_paths = frozenset((
+        'VERSION', 'LICENSE', 'CHANGELOG.md', f'{name}.sh', f'{name}.ps1',
+        'Containerfile', '.containerignore', 'README.md'))
     for rel in profile.install_files:
         if rel not in file_set:
             raise AssembleError(f'product {name!r}: install file missing: {rel}')
+        normalized = posixpath.normpath(rel)
+        if normalized in reserved_paths or any(
+                normalized == directory or normalized.startswith(directory + '/')
+                for directory in collision_directories):
+            raise AssembleError(f'product {name!r}: install file collides with an assembled path: {rel}')
     return {
         'directory': directory,
         'files': file_set,
@@ -220,6 +230,50 @@ def _array_line(name, entries):
     return '\n'.join(lines)
 
 
+BASH_DYNAMIC_VARIABLES = frozenset((
+    '_', 'BASHPID', 'BASH_ARGC', 'BASH_ARGV', 'BASH_COMMAND', 'BASH_LINENO', 'BASH_SOURCE',
+    'BASH_SUBSHELL', 'EPOCHREALTIME', 'EPOCHSECONDS', 'FUNCNAME', 'LINENO', 'PIPESTATUS',
+    'RANDOM', 'SECONDS', 'SRANDOM'))
+HOOK_CHECK_SCRIPT = r"""
+snapshot() {
+    declare -F
+    printf '%s\n' --VARS--
+    while IFS= read -r n; do
+        case "$n" in
+            _|BASHPID|BASH_ARGC|BASH_ARGV|BASH_COMMAND|BASH_LINENO|BASH_SOURCE|BASH_SUBSHELL|EPOCHREALTIME|EPOCHSECONDS|FUNCNAME|LINENO|PIPESTATUS|RANDOM|SECONDS|SRANDOM) continue ;;
+        esac
+        case "$n" in
+            *[A-Z]*) ;;
+            *) continue ;;
+        esac
+        declare -p "$n" 2>/dev/null || true
+    done < <(compgen -v)
+}
+readonly -f snapshot
+snapshot > "$1"
+source "$3" > "$4" 2> "$5" || exit 42
+snapshot > "$2"
+"""
+
+
+def _hook_snapshot(text, product):
+    lines = text.splitlines()
+    try:
+        marker = lines.index('--VARS--')
+    except ValueError:
+        raise AssembleError(f'product {product!r}: cannot parse the Bash hook check output') from None
+    functions = {line.split()[-1] for line in lines[:marker] if line.startswith('declare -f ')}
+    variables = {}
+    for line in lines[marker + 1:]:
+        if not line:
+            continue
+        match = re.match(r'^declare -\S+ ([A-Za-z_][A-Za-z0-9_]*)=', line)
+        if not match:
+            raise AssembleError(f'product {product!r}: cannot parse the Bash hook check output')
+        variables[match.group(1)] = line
+    return functions, variables
+
+
 def _check_hooks(path, data, product):
     try:
         text = data.decode('utf-8')
@@ -231,47 +285,38 @@ def _check_hooks(path, data, product):
     bash = shutil.which('bash') or '/bin/bash'
     with tempfile.TemporaryDirectory(prefix='assemble-hooks-') as temporary:
         base = Path(temporary)
+        before_path = base / 'before'
+        after_path = base / 'after'
         out_path = base / 'stdout'
         err_path = base / 'stderr'
         hook_path = Path(path)
-        baseline_cmd = [bash, '--noprofile', '--norc', '-c', 'declare -F; printf "\\0"; compgen -v']
-        after_script = ('source "$1" >"$2" 2>"$3" || exit 42; '
-                        'declare -F; printf "\\0"; compgen -v')
-        env = {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C'}
-        baseline = subprocess.run(['env', '-i', *[f'{k}={v}' for k, v in env.items()], *baseline_cmd],
-                                  capture_output=True, text=True)
-        if baseline.returncode != 0:
-            raise AssembleError(f'product {product!r}: cannot check agent/hooks.sh with Bash')
-        after = subprocess.run(['env', '-i', *[f'{k}={v}' for k, v in env.items()],
-                                bash, '--noprofile', '--norc', '-c', after_script, '_',
-                                str(hook_path), str(out_path), str(err_path)],
-                               capture_output=True, text=True)
-        if after.returncode != 0:
+        result = subprocess.run(
+            ['env', '-i', bash, '--noprofile', '--norc', '-c', HOOK_CHECK_SCRIPT, '_',
+             str(before_path), str(after_path), str(hook_path), str(out_path), str(err_path)],
+            capture_output=True)
+        if result.returncode != 0:
             raise AssembleError(f'product {product!r}: agent/hooks.sh failed to source in Bash')
         printed = b''
         for output in (out_path, err_path):
             if output.is_file():
                 printed += output.read_bytes()
-        if printed.strip():
-            sample = printed.decode('utf-8', errors='replace').strip().splitlines()[0][:HOOK_PRINT_LIMIT]
-            raise AssembleError(f'product {product!r}: agent/hooks.sh prints output: {sample}')
-
-        def snapshot(stdout):
-            funcs_part, _, vars_part = stdout.partition('\0')
-            functions = {line.split()[-1] for line in funcs_part.splitlines() if line.strip()}
-            variables = {line for line in vars_part.splitlines() if line}
-            return functions, variables
-
-        base_funcs, base_vars = snapshot(baseline.stdout)
-        after_funcs, after_vars = snapshot(after.stdout)
+        if printed:
+            sample = printed.decode('utf-8', errors='replace').strip().splitlines()
+            detail = sample[0][:HOOK_PRINT_LIMIT] if sample else 'whitespace'
+            raise AssembleError(f'product {product!r}: agent/hooks.sh prints output: {detail}')
+        base_funcs, base_vars = _hook_snapshot(before_path.read_text(errors='replace'), product)
+        after_funcs, after_vars = _hook_snapshot(after_path.read_text(errors='replace'), product)
+        for function in sorted(base_funcs - after_funcs):
+            raise AssembleError(f'product {product!r}: agent/hooks.sh removes function: {function}')
         for function in sorted(after_funcs - base_funcs):
             if function == 'agent_help':
                 raise AssembleError(f'product {product!r}: agent/hooks.sh defines the removed hook agent_help')
             if function.startswith('agent_') and function not in DOCUMENTED_HOOKS:
                 raise AssembleError(f'product {product!r}: agent/hooks.sh defines undocumented hook: {function}')
-        for variable in sorted(after_vars - base_vars):
-            if not re.fullmatch(r'[a-z][a-z0-9_]*', variable):
-                raise AssembleError(f'product {product!r}: agent/hooks.sh sets an upper-case variable: {variable}')
+        changed = sorted(set(base_vars) ^ set(after_vars)
+                         | {name for name in set(base_vars) & set(after_vars) if base_vars[name] != after_vars[name]})
+        if changed:
+            raise AssembleError(f"product {product!r}: agent/hooks.sh changes variable: {', '.join(changed)}")
     return text
 
 
@@ -357,6 +402,14 @@ def product_tree(name, root=ROOT):
     directory = definition['directory']
     files = definition['files']
     sources = {}
+    origins = {}
+
+    def add(rel, mode, data, origin):
+        if rel in sources:
+            raise AssembleError(
+                f'product {name!r}: duplicate tree path {rel}: {origins[rel]} and {origin}')
+        sources[rel] = (mode, data)
+        origins[rel] = origin
 
     for base in SHARED_DIRECTORIES:
         base_dir = root / base
@@ -369,13 +422,13 @@ def product_tree(name, root=ROOT):
             parts = path.relative_to(root).parts
             if any(part in SKIPPED_PARTS for part in parts):
                 continue
-            sources[rel] = (_normal_mode(path), path.read_bytes())
+            add(rel, _normal_mode(path), path.read_bytes(), f'shared directory {base}/')
 
     for rel in FAMILY_FILES:
         path = root / rel
         if not path.is_file():
             raise AssembleError(f'product {name!r}: missing family file: {rel}')
-        sources[rel] = (_normal_mode(path), path.read_bytes())
+        add(rel, _normal_mode(path), path.read_bytes(), f'family file {rel}')
 
     root_name = _root_profile_name(root)
     for suffix in ('.sh', '.ps1'):
@@ -383,14 +436,17 @@ def product_tree(name, root=ROOT):
         if not source.is_file():
             raise AssembleError(f'product {name!r}: missing root entry: {root_name}{suffix}')
         mode = 0o755 if suffix == '.sh' else _normal_mode(source)
-        sources[name + suffix] = (mode, source.read_bytes())
+        add(name + suffix, mode, source.read_bytes(), f'root entry {root_name}{suffix}')
 
     for required in ('agent/profile.json', 'agent/policies/default.json', 'agent/help.txt'):
-        sources[required] = (_normal_mode(directory / required), (directory / required).read_bytes())
+        add(required, _normal_mode(directory / required), (directory / required).read_bytes(),
+            f'definition {required}')
     for guide in definition['guides']:
-        sources[guide] = (_normal_mode(directory / guide), (directory / guide).read_bytes())
+        add(guide, _normal_mode(directory / guide), (directory / guide).read_bytes(),
+            f'product guide {guide}')
     for rel in profile.install_files:
-        sources[rel] = (_normal_mode(directory / rel), (directory / rel).read_bytes())
+        add(rel, _normal_mode(directory / rel), (directory / rel).read_bytes(),
+            f'install file {rel}')
 
     render = _render_docs_module(root)
     try:
@@ -422,21 +478,22 @@ def product_tree(name, root=ROOT):
         raise AssembleError(f'product {name!r}: {error}') from None
     _check_guide_links(name, rendered['README.md'], definition['guides'])
     for rel, text in rendered.items():
-        sources[rel] = (0o644, text.encode('utf-8'))
+        add(rel, 0o644, text.encode('utf-8'), f'rendered document {rel}')
 
     base_path = root / CONTAINERFILE_BASE
     if not base_path.is_file():
         raise AssembleError(f'product {name!r}: missing {CONTAINERFILE_BASE}')
     fragment = (directory / 'Containerfile.agent').read_bytes()
     containerfile = _compose_containerfile(name, fragment, base_path.read_bytes())
-    sources['Containerfile'] = (0o644, containerfile.encode('utf-8'))
-    sources['.containerignore'] = (0o644, _containerignore_text(profile).encode('utf-8'))
+    add('Containerfile', 0o644, containerfile.encode('utf-8'), 'generated Containerfile')
+    add('.containerignore', 0o644, _containerignore_text(profile).encode('utf-8'),
+        'generated .containerignore')
 
     hooks_text = ''
     if 'agent/hooks.sh' in files:
         hooks_text = _check_hooks(directory / 'agent/hooks.sh', (directory / 'agent/hooks.sh').read_bytes(), name)
     launcher = _launcher_text(root, profile, hooks_text, definition['policy'])
-    sources['agent/launcher.sh'] = (0o644, launcher.encode('utf-8'))
+    add('agent/launcher.sh', 0o644, launcher.encode('utf-8'), 'generated agent/launcher.sh')
     return sources
 
 

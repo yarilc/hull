@@ -172,6 +172,20 @@ class AssembleTests(unittest.TestCase):
         self.assert_failed_build(checkout, 'fixture-agent',
                                  ['fixture-agent', 'Containerfile.agent', 'carriage return'], 'layout-cr')
 
+        for index, rel in enumerate(('launcher/core.sh', 'fixture-shell.ps1',
+                                     'launcher/windows/core.ps1', 'help/main.txt')):
+            with self.subTest(collision=rel):
+                name = f'layout-collision-{index}'
+                case, checkout = self.fresh_case(name)
+                profile_path = checkout / 'products/fixture-shell/agent/profile.json'
+                profile = json.loads(profile_path.read_text(encoding='utf-8'))
+                profile['install']['files'] = [rel]
+                profile_path.write_text(json.dumps(profile, indent=2) + '\n', encoding='utf-8')
+                target = checkout / 'products/fixture-shell' / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text('collision\n', encoding='utf-8')
+                self.assert_failed_build(checkout, 'fixture-shell', ['fixture-shell', rel], name)
+
     def test_unsafe_destinations_are_refused_before_writing(self):
         result = run_cli(self.checkout, 'build', 'fixture-shell', '--output', str(self.checkout))
         self.assertEqual(result.returncode, 1)
@@ -337,6 +351,12 @@ class AssembleTests(unittest.TestCase):
             ('directive', b'# no directive\n', ['directive']),
             ('agent-variable', original + b'AGENT_BAD=1\n', ['AGENT_BAD']),
             ('upper-variable', original + b'BAD_UPPER=1\n', ['BAD_UPPER']),
+            ('path', original + b'PATH=/nonexistent\n', ['PATH']),
+            ('ifs', original + b'IFS=:\n', ['IFS']),
+            ('export', original + b'export LC_ALL=POSIX\n', ['LC_ALL']),
+            ('optind', original + b'OPTIND=5\n', ['OPTIND']),
+            ('declare-export', original + b'declare -x UPPERX=1\n', ['UPPERX']),
+            ('unset-path', original + b'unset PATH\n', ['PATH']),
             ('prints', original + b"printf 'noise\\n'\n", ['prints output']),
             ('agent-help', original + b'agent_help() { :; }\n', ['agent_help']),
             ('unknown-hook', original + b'agent_unknown() { :; }\n', ['agent_unknown']),
@@ -374,6 +394,10 @@ class AssembleTests(unittest.TestCase):
             for identifier in (b'fixture-shell', b'fixture_shell'):
                 self.assertNotIn(identifier, data.lower(), rel)
         # Change one definition; the other product's tree stays byte-identical.
+        profile_path = checkout / 'products/fixture-agent/agent/profile.json'
+        profile = json.loads(profile_path.read_text(encoding='utf-8'))
+        profile['display_name'] = 'Fixture Agent Edited'
+        profile_path.write_text(json.dumps(profile, indent=2) + '\n', encoding='utf-8')
         notes = checkout / 'products/fixture-agent/agent/readme-notes.md'
         notes.write_text(notes.read_text(encoding='utf-8') + '\nChanged note.\n', encoding='utf-8')
         setup_notes = checkout / 'products/fixture-agent/agent/setup-notes.md'
@@ -390,8 +414,19 @@ class AssembleTests(unittest.TestCase):
         result = run_cli(checkout, 'build', 'all', '--output', str(output2))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(read_tree(output2 / 'fixture-shell'), shell_files)
-        self.assertNotEqual(read_tree(output2 / 'fixture-agent'), agent_files)
-        self.assertIn(b'Changed setup note.', read_tree(output2 / 'fixture-agent')['docs/setup.md'][1])
+        agent_after = read_tree(output2 / 'fixture-agent')
+        self.assertNotEqual(agent_after, agent_files)
+        self.assertIn(b'Changed setup note.', agent_after['docs/setup.md'][1])
+        # Change the other product's profile; the first product's tree stays byte-identical.
+        profile_path = checkout / 'products/fixture-shell/agent/profile.json'
+        profile = json.loads(profile_path.read_text(encoding='utf-8'))
+        profile['display_name'] = 'Fixture Shell Edited'
+        profile_path.write_text(json.dumps(profile, indent=2) + '\n', encoding='utf-8')
+        output3 = self.tmp / 'isolated-dist3'
+        result = run_cli(checkout, 'build', 'all', '--output', str(output3))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(read_tree(output3 / 'fixture-agent'), agent_after)
+        self.assertNotEqual(read_tree(output3 / 'fixture-shell'), shell_files)
 
 
 class RootConsistencyTests(unittest.TestCase):
