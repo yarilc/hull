@@ -122,10 +122,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the shared components, tests and documentation live in the monorepo.
 - **Build input hash covers the relay modules.** `build-inputs-hash` now also
   covers `network/revisions.py`, after the agent's own build inputs, with each
-  path counted once. An agent part that already declares the module keeps its
-  label. Every product image reads stale once; rebuild each through setup or
-  `--hull-build` under maintenance. Wrapper image labels do not change when a
-  wrapper adopts this change.
+  path counted once. Every product image reads stale once; rebuild each through
+  setup or `--hull-build` under maintenance.
 - **Local endpoints require maintenance.** Rerun `--hull-setup` and rebuild
   the egress proxy image so its protected code includes
   `network/local_endpoints.py`, then requalify installations: the
@@ -248,34 +246,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a TLS-intercepting network, as it reaches apt. The variable lives only in
   that build step, and no bundle stays in the image.
 - **hull-amber**: **Guides.**
-  - `docs/network-contract.md` states that every session starts its engine
-    unless `HULL_AMBER_ENGINE=0`. It names the six wrappers, drops the removed
-    `install.runtime_build` field, and lists `launcher/` among the copied files.
+  - `docs/network-contract.md` states that every session gets a private
+    container engine unless the operator starts it with `<P>_ENGINE=0`, names
+    the six agent products, and states that Host Podman delegation was removed
+    in every mode: an exact `<P>_PODMAN=1` stops the launch.
   - `docs/claude.md` gains "Updating pinned image inputs", which the
     `Containerfile` now cites.
 - **hull-cobalt**: **Telemetry and restricted-session disclosure.** Help and README state the
   account-mode telemetry, and README and `docs/antigravity.md` name the
   workflows that fail in restricted sessions. Help names every mode that
   forwards a listed `GEMINI_API_KEY`.
-- **hull-cobalt**: **Guide corrections.** `docs/network-contract.md` and the
-  `Containerfile` comment describe the build input, the session engine
-  setting, forwarding, the budget defaults `6g`, `4` and `1024`, the shared
-  copy and the update procedure. `docs/antigravity.md` separates Google CLI
-  requirements from project tools and records telemetry and restricted-session
-  limits.
+- **hull-cobalt**: **Guide corrections.** `docs/network-contract.md` states
+  that every session gets a private container engine unless the operator starts
+  it with `<P>_ENGINE=0`, and that Host Podman delegation was removed in every
+  mode: an exact `<P>_PODMAN=1` stops the launch. `docs/setup.md` gives the
+  budget defaults `6g`, `4` and `1024`. `docs/antigravity.md` separates Google
+  CLI requirements from project tools and records telemetry and
+  restricted-session limits.
 - **hull-cobalt**: **`agy` 1.6.1 TLS GREASE ECH in restricted sessions.** Restricted sessions
   set `GODEBUG=tlsechgrease=0` so `agy` (Go 1.28) no longer sends GREASE ECH
   (`0xfe0d`) that the trusted proxy rejects with `tls-ech`. Unrestricted
   sessions keep Go's default, and proxy ECH and server-name enforcement is
   unchanged. Existing installations must refresh their protected installation
   and requalify; no runtime image rebuild is needed.
-- **hull-jade**: **Guide corrections and image rebuild.** `docs/network-contract.md` no longer
-  offers host Podman socket delegation in unrestricted mode, and states the
-  refused `HULL_JADE_PODMAN=1`, the private session engine and the forwarding
-  of a listed `OPENAI_API_KEY`. `docs/setup.md` names no reference tag that
-  does not exist and adds the Apple Silicon Podman Machine section. Installed
-  images need `HULL_JADE_MAINTENANCE=1 ./hull-jade.sh --hull-build` or a setup
-  rerun after the `Containerfile` comment change.
+- **hull-jade**: **Guide corrections and image rebuild.** `docs/network-contract.md`
+  states that Host Podman delegation was removed in every mode: an exact
+  `<P>_PODMAN=1` stops the launch, and that every session gets a private
+  container engine unless the operator starts it with `<P>_ENGINE=0`.
+  `docs/codex.md` describes the provider profiles and the forwarding of
+  `OPENAI_API_KEY`. `docs/setup.md` adds the Apple Silicon Podman Machine
+  section. Installed images need `HULL_JADE_MAINTENANCE=1 ./hull-jade.sh
+  --hull-build` or a setup rerun after the `Containerfile` comment change.
 - **hull-jade**: **Terminal editor.** The Codex runtime image now installs `nano`, the editor
   named by `EDITOR` and `VISUAL` in every session. Git commits without `-m`
   and other editor-aware commands therefore work, and nano keeps no history.
@@ -291,24 +292,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     as it reaches apt. The SHA-256 check stays, and no host CA stays in the
     image.
 - **hull-opal**: **Guides.**
-  - `docs/setup.md` gives the process rlimit example with the default budget
-    of 1024.
-  - `docs/network-contract.md` states that every session starts its engine
-    unless `HULL_OPAL_ENGINE=0`. It describes the build hook and the download
-    trust, and points to the real-account checks of 2026-12-23.
-- **hull-opal**: **ARM64 nested systemd check removed from the setup guide.** The section
-  ran `test_systemd_runs_in_nested_containers`, which this wrapper's runtime
-  tests do not define. `docs/toolchains.md` shows how to run a systemd
-  container from a session.
+  - `docs/setup.md` lists the default process limit `1024` and the
+    process-rlimit fallback plan line for 1024 tasks.
+  - `docs/network-contract.md` states that every session gets a private
+    container engine unless the operator starts it with `<P>_ENGINE=0`.
+    `docs/rovo-dev.md` describes the ACLI download and `build-ca` trust, the
+    product hooks, and the real-account checks of 2026-12-23.
 - **hull-quartz**: **Nano history in the image.** The image now appends `unset historylog` to
   `/etc/nanorc`, as the reference image does, so nano keeps no search or
   replace history. Installed images need
   `HULL_QUARTZ_MAINTENANCE=1 ./hull-quartz.sh --hull-build` or a setup rerun.
 - **hull-quartz**: **Guide corrections.** `README.md` states that the container
-  is the only boundary around Pi's tools and names the workflows that fail in
-  restricted sessions. `docs/setup.md` and `docs/network-contract.md` describe
-  the single `pi` method, the budget defaults `6g`, `4` and `1024`, and the
-  adopted `hull-ref-23` tag. `docs/providers.md` names policy revision
+  is the only boundary around its tools and that restricted sessions deny named
+  Unix sockets, host services and hosts outside the approved routes.
+  `docs/setup.md` describes the single `pi` method and the budget defaults
+  `6g`, `4` and `1024`. `docs/providers.md` names policy revision
   `pi-2026-12-07-v3`.
 - **hull-quartz**: **`fd` in Pi restricted sessions.** The runtime image supplies `fd` from
   Debian `fd-find`, so restricted Pi sessions no longer warn that it is
@@ -320,11 +318,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **hull-slate**: **Nano history in the image.** The image now appends `unset historylog` to
   `/etc/nanorc`, as the reference image does. Installed images need
   `HULL_SLATE_MAINTENANCE=1 hull-slate --hull-build` or a setup rerun.
-- **hull-slate**: **Guide corrections.** `docs/setup.md` describes the single `opencode`
-  profile. `docs/opencode.md` and `docs/providers.md` describe Windows
-  forwarding and note that forwarded credentials remain visible to container
-  processes and engine inspection. `docs/network-contract.md` names the
-  adopted `hull-ref-23` tag.
+- **hull-slate**: **Guide corrections.** `docs/setup.md` describes the single
+  `opencode` authentication method and provider profile. `docs/opencode.md`
+  describes Windows forwarding and notes that container processes and engine
+  inspection (`podman inspect`) can still read forwarded credentials;
+  `docs/providers.md` also describes Windows forwarding.
 - **hull-slate**: `hull-slate -p <prompt>`, the short form of `--prompt` since OpenCode `2.4.5`,
   gets `--standalone` also when the prompt is a single word that names a
   subcommand, such as `serve`.

@@ -498,7 +498,7 @@ focused commits after `python3 -I -B .github/scripts/privacy.py staged`.
   - `test_product_tests` and `test_products` pass;
   - `git grep -n -E "copytree|copy2|copystat" -- tools/product-tests.py
     tests/sandbox_profile.py` finds no call.
-- [ ] 12.2 Make the `[Unreleased]` section of `CHANGELOG.md` accurate:
+- [x] 12.2 Make the `[Unreleased]` section of `CHANGELOG.md` accurate:
   - in "Build input hash covers the relay modules", remove the sentences
     "An agent part that already declares the module keeps its label." and
     "Wrapper image labels do not change when a wrapper adopts this change.";

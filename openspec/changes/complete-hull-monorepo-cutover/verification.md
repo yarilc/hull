@@ -395,3 +395,55 @@ map sha256 d0013c0e29b8014ec23685437671de3db8753cd6b3c888d3819bef8fc18b2556
 | v1.3 local links and anchors | `links=23 anchors=22 problems=0`, exit 0. |
 | `git grep -n -i -E 'parity\|sibling' docs/network-contract.md` | No match (exit 1), as required. |
 | `python3 -I -B .github/scripts/privacy.py check --ref HEAD` | Passed after the record commit; `git status` is clean and the session scratch is removed. |
+
+## Second remediation re-verification (tasks 12.1-12.2, 2026-12-29)
+
+The planner's revised `tasks.md` and fixes were committed as `7c81288`
+(task 12.1) and this record commit (task 12.2).
+
+### Task 12.1
+
+- Added a metadata-free `copy_tree` helper (directories by `os.makedirs`,
+  files by `shutil.copy`, symlinks by `os.symlink` with `symlinks=True`, and
+  the same ignore callbacks) and used it for every `shutil.copytree` call in
+  `tools/product-tests.py` (`prepare_tree`) and `tests/sandbox_profile.py`
+  (`_reference_root` and `fixture_root`). The remaining overlay copy in
+  `prepare_tree` uses `shutil.copy`. Neither file calls `copytree`, `copy2`,
+  `copystat` or an extended-attribute function.
+- From the `virtiofs` checkout into private `0700` directories under
+  `/hull-scratch/`:
+  - `python3 -I tools/product-tests.py --product hull-core --prepare <dir>`
+    and `--product hull-amber --prepare <dir>` exited 0; each prepared
+    tree's `<name>.sh --hull-version` printed `hull-core 1.2.0` and
+    `hull-amber 1.2.0`.
+  - `HULL_TEST_TMPDIR=<dir> python3 -B -c 'import sandbox_profile'` run
+    from `tests/` exited 0 and left no files or trees in `<dir>`.
+- `python3 -B tools/parallel_tests.py test_product_tests test_products`:
+  `Ran 40 tests in 24.205s with 4 workers`, `OK`, exit 0.
+- `git grep -n -E 'copytree|copy2|copystat' -- tools/product-tests.py
+  tests/sandbox_profile.py` found no match (exit 1).
+- Python 3.9 compile of `tools/product-tests.py` and
+  `tests/sandbox_profile.py`: `PY39_COMPILE_OK 2`, exit 0.
+
+### Task 12.2
+
+- Removed from "Build input hash covers the relay modules" the two obsolete
+  sentences "An agent part that already declares the module keeps its label."
+  and "Wrapper image labels do not change when a wrapper adopts this change."
+- Audited every kept merged product `Guides` and guide-correction bullet
+  against the assembled product trees (`python3 -I tools/assemble.py build all
+  --output <dir>`): 47 content checks across the files named in the kept
+  bullets, 0 failures. Removed or redirected wrapper-only misattributions
+  (`hull-ref-23`, "six wrappers", `HULL_<PRODUCT>_ENGINE=0`,
+  `HULL_JADE_PODMAN=1`, `install.runtime_build`, unshipped setup-guide claims)
+  and removed hull-opal's obsolete ARM64 nested-systemd removal bullet.
+  Released sections are unchanged.
+- `--check-version`: `hull-core 1.2.0`, exit 0.
+- `--extract-notes 1.3.0` on a scratch copy with `[Unreleased]` renamed
+  `[1.3.0]` and `VERSION` set to `1.3.0`: exit 0 (344 lines), with no
+  `hull-ref-`, `adopts`, `six wrappers` or removed misattributed
+  `docs/network-contract.md`/`docs/setup.md` claim.
+- `git diff --check main` exit 0; `openspec validate
+  complete-hull-monorepo-cutover --strict`: valid, exit 0.
+- `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passed after
+  the record commit; `git status` is clean and the session scratch is removed.
