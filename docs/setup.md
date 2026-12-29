@@ -42,7 +42,7 @@ Authentication methods are not applicable: this profile declares none, so
 setup does not ask for a method and never asks for an API key.
 
 On a fresh installation, basic setup uses shared state and the current
-workspace. On native Linux, shared state defaults to `~/..config/hull-core` and
+workspace. On native Linux, shared state defaults to `~/.config/hull-core` and
 the profile's shared directories; on macOS and Windows Podman Machine hosts, shared state
 defaults to `${HOME}/.config/hull/hull-core/config` (and isolated state
 defaults to `${HOME}/.config/hull/hull-core/state`) with shared

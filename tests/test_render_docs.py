@@ -421,12 +421,16 @@ class RenderDocsTests(unittest.TestCase):
         self.assertIn('not applicable', shell_guide)
         self.assertIn('Approval bypass is not applicable', shell_guide)
         self.assertNotIn('`provider`', shell_guide)
+        self.assertIn(f'`~/{shell.config_home}`', shell_guide)
+        self.assertNotIn('~/..', shell_guide)
         agent = self.ap.load(ROOT / 'tests/fixtures/agent/profile.json')
         agent_guide = self.tool.render_all(
             self.templates, agent, is_reference=False, setup_guide=True)['docs/setup.md']
         self.assertIsNone(self.tool.PLACEHOLDER_RE.search(agent_guide))
         self.assertIn('`provider`', agent_guide)
         self.assertIn(agent.approval_bypass_env, agent_guide)
+        self.assertIn(f'`~/{agent.config_home}`', agent_guide)
+        self.assertNotIn('~/..', agent_guide)
         for method in agent.auth:
             self.assertIn(f'`{method}`', agent_guide)
 
@@ -442,6 +446,8 @@ class RenderDocsTests(unittest.TestCase):
         self.assertIn('Approval bypass is not applicable', rendered)
         self.assertIn('It checks the `bash` shell;', rendered)
         self.assertIn('Login assistance is not applicable', rendered)
+        self.assertIn(f'`~/{profile.config_home}`', rendered)
+        self.assertNotIn('~/..', rendered)
         self.assertNotIn('agent wrappers', rendered)
         self.assertNotIn('hull-amber.ps1', rendered)
         self.assertNotIn('ANTHROPIC_API_KEY', rendered)
