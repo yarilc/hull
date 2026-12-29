@@ -12,7 +12,7 @@ import time
 from urllib.parse import urlsplit
 
 from mux import (Channel, CLOSE_TIMEOUT, IDLE_TIMEOUT as STREAM_IDLE, MAX_DATA, OPEN_OK, OPEN_ERR,
-                 StreamClosed, ProtocolError, bridge, bounded, _asyncio_timeout)
+                 StreamClosed, ProtocolError, bridge, bounded, bounded_at)
 import mirror
 from mirror_cache import (Cache, EPHEMERAL_CAPACITY, EPHEMERAL_ENTRIES, EPHEMERAL_OBJECT_LIMIT,
                           EPHEMERAL_TTL)
@@ -74,6 +74,7 @@ MAX_TRAILERS = 8 * 1024
 MAX_CONTENT_LENGTH_DIGITS = 20
 MAX_CHUNK_SIZE_DIGITS = 16
 SYNTHETIC_502 = b'HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'
+SYNTHETIC_400 = b'HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'
 
 
 def parse_content_length(value):
@@ -492,13 +493,16 @@ class Proxy:
     async def inspect(self, stream, writer, expected):
         """Forward only the validated initial ClientHello; later bytes stay held in the parser."""
         parser = ClientHello(expected)
+
+        async def collect():
+            while not parser.done:
+                data = await stream.read()
+                if not data:
+                    parser.finish()
+                parser.feed(data)
+
         try:
-            async with _asyncio_timeout(INSPECTION_TIMEOUT):
-                while not parser.done:
-                    data = await stream.read()
-                    if not data:
-                        parser.finish()
-                    parser.feed(data)
+            await bounded(collect(), INSPECTION_TIMEOUT)
         except asyncio.TimeoutError:
             raise TLSRejected('tls-timeout') from None
         writer.write(parser.original())
@@ -535,30 +539,34 @@ class Proxy:
         decision = asyncio.create_task(decided.wait())
         waiter = None
         succeeded = False
+        retrying = False
+
+        async def classify():
+            nonlocal waiter, retrying
+            while observer.decision != NO_RETRY and not (retrying and parser.done):
+                if observer.decision == RETRY and not retrying:
+                    # Everything held so far must form the retried ClientHello.
+                    retrying = True
+                    parser.next_hello()
+                    continue
+                if relay.done() and relay.exception():
+                    raise relay.exception()
+                waiter = waiter or asyncio.create_task(stream.readable())
+                pending = {waiter} | {task for task in (relay, decision) if not task.done()}
+                await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                if waiter.done():
+                    waiter.result()
+                    waiter = None
+                    data = await stream.read()
+                    if not data or (retrying and parser.done):
+                        raise TLSRejected('tls-malformed')
+                    if retrying:
+                        parser.feed(data)
+                    else:
+                        parser.hold(data)
+
         try:
-            async with _asyncio_timeout(INSPECTION_TIMEOUT):
-                retrying = False
-                while observer.decision != NO_RETRY and not (retrying and parser.done):
-                    if observer.decision == RETRY and not retrying:
-                        # Everything held so far must form the retried ClientHello.
-                        retrying = True
-                        parser.next_hello()
-                        continue
-                    if relay.done() and relay.exception():
-                        raise relay.exception()
-                    waiter = waiter or asyncio.create_task(stream.readable())
-                    pending = {waiter} | {task for task in (relay, decision) if not task.done()}
-                    await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
-                    if waiter.done():
-                        waiter.result()
-                        waiter = None
-                        data = await stream.read()
-                        if not data or (retrying and parser.done):
-                            raise TLSRejected('tls-malformed')
-                        if retrying:
-                            parser.feed(data)
-                        else:
-                            parser.hold(data)
+            await bounded(classify(), INSPECTION_TIMEOUT)
             succeeded = True
         except asyncio.TimeoutError:
             raise TLSRejected('tls-timeout') from None
@@ -578,7 +586,8 @@ class Proxy:
         writer.write(parser.held() if retrying else parser.surplus())
         await asyncio.wait_for(writer.drain(), 30)
 
-    async def connect(self, host, port):
+    async def resolve_route(self, host, port):
+        """Resolve and validate the destination before any upstream connection."""
         if (host, port) in self.rules:
             exception, local = self.rules[(host, port)], False
         elif (host, port) in self.local:
@@ -592,18 +601,21 @@ class Proxy:
                 raise Rejected('local-address', host, port)
             family = socket.AF_INET6 if address.version == 6 else socket.AF_INET
             sockaddr = (host, port, 0, 0) if address.version == 6 else (host, port)
-            addresses = [(family, socket.SOCK_STREAM, socket.IPPROTO_TCP, sockaddr)]
-        else:
-            # A timeout cannot cancel getaddrinfo in a worker thread. Keep its slot
-            # occupied until the worker actually returns, preventing queue growth.
-            if self.dns_pending >= 16:
-                raise Rejected('dns-unavailable', host, port)
-            self.dns_pending += 1
-            future = loop.run_in_executor(None, resolve, host, port, exception, local)
-            def released(_):
-                self.dns_pending -= 1
-            future.add_done_callback(released)
-            addresses = await asyncio.wait_for(asyncio.shield(future), 10)
+            return [(family, socket.SOCK_STREAM, socket.IPPROTO_TCP, sockaddr)]
+        # A timeout cannot cancel getaddrinfo in a worker thread. Keep its slot
+        # occupied until the worker actually returns, preventing queue growth.
+        if self.dns_pending >= 16:
+            raise Rejected('dns-unavailable', host, port)
+        self.dns_pending += 1
+        future = loop.run_in_executor(None, resolve, host, port, exception, local)
+        def released(_):
+            self.dns_pending -= 1
+        future.add_done_callback(released)
+        return await asyncio.wait_for(asyncio.shield(future), 10)
+
+    async def connect_addresses(self, addresses, host, port):
+        """Open the upstream TCP connection to already-resolved addresses."""
+        loop = asyncio.get_running_loop()
         for family, kind, proto, address in addresses:
             try:
                 # A kernel without the family (EAFNOSUPPORT, e.g. ipv6.disable=1)
@@ -622,6 +634,9 @@ class Proxy:
                 upstream.close()
                 raise
         raise Rejected('upstream-unavailable', host, port)
+
+    async def connect(self, host, port):
+        return await self.connect_addresses(await self.resolve_route(host, port), host, port)
 
     async def tunnel(self, stream, raw_authority):
         upstream_writer = None
@@ -724,6 +739,31 @@ class Proxy:
             await stream.send(data)
             sent += len(data)
 
+        async def stream_chunk(body, size):
+            """Stream one validated chunk; True once the terminal chunk completed."""
+            if size == 0:
+                total = 0
+                while True:
+                    trailer = await body.read_line(MAX_TRAILERS)
+                    total += len(trailer) + 2
+                    if total > MAX_TRAILERS or trailer[:1] in (b' ', b'\t'):
+                        raise InvalidRequest()
+                    if not trailer:
+                        break
+                    field_line(trailer)
+                await write_upstream(b'0\r\n\r\n')
+                return True
+            await write_upstream(f'{size:x}\r\n'.encode('ascii'))
+            remaining = size
+            while remaining:
+                part = await body.read_upto(remaining)
+                await write_upstream(part)
+                remaining -= len(part)
+            if await body.read_exactly(2) != b'\r\n':
+                raise InvalidRequest()
+            await write_upstream(b'\r\n')
+            return False
+
         try:
             try:
                 request = parse_forward_head(head)
@@ -739,8 +779,14 @@ class Proxy:
             if scheme != 'http':
                 await deny('local-scheme', b'denied')
                 return
+            # The destination is resolved and validated before admission, so
+            # head, policy, scheme and local-address refusals never open an
+            # upstream socket. A chunked body is frame-checked on its first
+            # chunk-size line before the upstream connection is opened too.
             try:
-                upstream_reader, upstream_writer = await self.connect(host, port)
+                addresses = await self.resolve_route(host, port)
+                if not request['chunked']:
+                    upstream_reader, upstream_writer = await self.connect_addresses(addresses, host, port)
             except Rejected as error:
                 payload = b'denied' if error.reason in (
                     'policy-denied', 'local-address', 'local-scheme', 'unsafe-address') else (
@@ -755,43 +801,47 @@ class Proxy:
                 return
             stream.opened = True
             await stream.channel.frame(OPEN_OK, stream.ident)
+            body = BodyBuffer(stream)
             try:
-                await write_upstream(request['head'])
-                if request['expect_continue']:
-                    await write_client(b'HTTP/1.1 100 Continue\r\n\r\n')
-                body = BodyBuffer(stream)
+                done = False
                 if request['chunked']:
-                    while True:
+                    if request['expect_continue']:
+                        await write_client(b'HTTP/1.1 100 Continue\r\n\r\n')
+                    try:
+                        first_line = await body.read_line(MAX_CHUNK_LINE)
+                        first_size = parse_chunk_size(first_line.split(b';', 1)[0])
+                    except InvalidRequest:
+                        # A malformed body framing is denied before any upstream
+                        # byte leaves the trusted path.
+                        self.audit.denied('http', 'invalid-request', host, port)
+                        if not stream.closed:
+                            await write_client(SYNTHETIC_400)
+                        return
+                    try:
+                        upstream_reader, upstream_writer = await self.connect_addresses(addresses, host, port)
+                    except Rejected:
+                        await write_client(SYNTHETIC_502)
+                        record('failed', 502, 'upstream-unavailable')
+                        return
+                    except (OSError, asyncio.TimeoutError):
+                        await write_client(SYNTHETIC_502)
+                        record('failed', 502, 'connection-failure')
+                        return
+                    await write_upstream(request['head'])
+                    done = await stream_chunk(body, first_size)
+                    while not done:
                         line = await body.read_line(MAX_CHUNK_LINE)
-                        token = line.split(b';', 1)[0]
-                        size = parse_chunk_size(token)
-                        if size == 0:
-                            total = 0
-                            while True:
-                                trailer = await body.read_line(MAX_TRAILERS)
-                                total += len(trailer) + 2
-                                if total > MAX_TRAILERS or trailer[:1] in (b' ', b'\t'):
-                                    raise InvalidRequest()
-                                if not trailer:
-                                    break
-                                field_line(trailer)
-                            await write_upstream(b'0\r\n\r\n')
-                            break
-                        await write_upstream(f'{size:x}\r\n'.encode('ascii'))
-                        remaining = size
+                        done = await stream_chunk(body, parse_chunk_size(line.split(b';', 1)[0]))
+                else:
+                    await write_upstream(request['head'])
+                    if request['expect_continue']:
+                        await write_client(b'HTTP/1.1 100 Continue\r\n\r\n')
+                    if request['content_length'] is not None:
+                        remaining = request['content_length']
                         while remaining:
                             part = await body.read_upto(remaining)
                             await write_upstream(part)
                             remaining -= len(part)
-                        if await body.read_exactly(2) != b'\r\n':
-                            raise InvalidRequest()
-                        await write_upstream(b'\r\n')
-                elif request['content_length'] is not None:
-                    remaining = request['content_length']
-                    while remaining:
-                        part = await body.read_upto(remaining)
-                        await write_upstream(part)
-                        remaining -= len(part)
                 response_buffer = bytearray()
 
                 async def bad_upstream():

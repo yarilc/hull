@@ -360,6 +360,33 @@ class MuxTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await following.read(), b'next')
         await following.close()
 
+    async def test_external_cancellation_racing_the_deadline_is_not_swallowed(self):
+        # A caller cancellation landing just after the deadline must surface as
+        # CancelledError, never be converted into TimeoutError, on every
+        # interpreter the multiplex module supports.
+        for _ in range(20):
+            began = asyncio.Event()
+
+            async def stubborn():
+                began.set()
+                try:
+                    await asyncio.sleep(1)
+                except asyncio.CancelledError:
+                    # A slow unwind keeps the cleanup window open so the racing
+                    # cancellation is exercised deterministically.
+                    await asyncio.sleep(.05)
+                    raise
+
+            async def caller():
+                await mux.bounded(stubborn(), .01)
+
+            task = asyncio.ensure_future(caller())
+            await began.wait()
+            await asyncio.sleep(.0101)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+
     async def test_quiet_receiver_eof_and_cancellation_release_resources(self):
         for server_side in (False, True):
             for cancel in (False, True):
@@ -520,9 +547,12 @@ class MuxTests(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(self.peers[0], 'frame', withhold), patch.object(mux, 'CLOSE_TIMEOUT', .02):
             await stream.send(b'queued')
-            async with asyncio.timeout(1):
+
+            async def until_buffered():
                 while not stream.buffer:
                     await asyncio.sleep(.001)
+
+            await mux.bounded(until_buffered(), 1)
             await stream.close()
         await original(mux.WINDOW_UPDATE, stream.ident, struct.pack('!I', len(b'queued')))
         await original(mux.DATA, stream.ident, b'crossing')
