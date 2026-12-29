@@ -812,10 +812,15 @@ class Proxy:
                         first_size = parse_chunk_size(first_line.split(b';', 1)[0])
                     except InvalidRequest:
                         # A malformed body framing is denied before any upstream
-                        # byte leaves the trusted path.
+                        # byte leaves the trusted path. The denial row is
+                        # already durable; a vanished client cannot add a
+                        # second failed row on top of it.
                         self.audit.denied('http', 'invalid-request', host, port)
-                        if not stream.closed:
-                            await write_client(SYNTHETIC_400)
+                        try:
+                            if not stream.closed:
+                                await write_client(SYNTHETIC_400)
+                        except (StreamClosed, OSError, asyncio.TimeoutError):
+                            pass
                         return
                     try:
                         upstream_reader, upstream_writer = await self.connect_addresses(addresses, host, port)

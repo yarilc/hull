@@ -22,17 +22,15 @@ CLOSE_TIMEOUT = 10
 async def _wait_bounded(awaitable, deadline):
     """Python 3.9 fallback: bound one awaitable without cancelling the caller.
 
-    The awaitable runs as its own task, so the deadline cancels only that
-    task. An external cancellation of the caller still surfaces unchanged:
-    ``gather(..., return_exceptions=True)`` consumes the task's own
-    ``CancelledError`` during cleanup while letting a caller cancellation
-    raised in that window propagate.
+    The awaitable runs as its own task beside a loop timer, so the deadline
+    cancels only that task. An external cancellation of the caller still
+    surfaces unchanged: ``gather(..., return_exceptions=True)`` consumes the
+    task's own ``CancelledError`` during cleanup while letting a caller
+    cancellation raised in that window propagate. A task that completes in
+    the same tick as the deadline — or while the cancel is being delivered —
+    keeps its result or exception, exactly as ``asyncio.timeout_at()`` does.
     """
     loop = asyncio.get_running_loop()
-    if deadline <= loop.time():
-        if asyncio.iscoroutine(awaitable):
-            awaitable.close()
-        raise asyncio.TimeoutError()
     task = asyncio.ensure_future(awaitable)
     timer = loop.create_future()
 
@@ -43,11 +41,15 @@ async def _wait_bounded(awaitable, deadline):
     handle = loop.call_at(deadline, expire)
     try:
         await asyncio.wait((task, timer), return_when=asyncio.FIRST_COMPLETED)
-        if timer.done():
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-            raise asyncio.TimeoutError()
-        return task.result()
+        if task.done():
+            return task.result()
+        task.cancel()
+        # gather consumes the task's own CancelledError but lets an external
+        # cancellation of this caller propagate unchanged.
+        await asyncio.gather(task, return_exceptions=True)
+        if not task.cancelled():
+            return task.result()
+        raise asyncio.TimeoutError()
     except asyncio.CancelledError:
         task.cancel()
         try:

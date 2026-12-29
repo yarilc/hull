@@ -432,6 +432,25 @@ class RequestBodyTests(ForwardHarness):
                 self.assertEqual(self.audit.requests, [])
                 self.assertEqual(self.connections, [])
 
+    async def test_first_chunk_denial_is_recorded_even_when_the_client_is_gone(self):
+        original = mux.Stream.send
+
+        async def refusing(self, data):
+            if data == proxy.SYNTHETIC_400:
+                raise mux.StreamClosed()
+            return await original(self, data)
+
+        self.scripts.append(self._silent_script)
+        request = (b'POST http://llm.lan:11434/upload HTTP/1.1\r\nHost: llm.lan:11434\r\n'
+                   b'Transfer-Encoding: chunked\r\n\r\nzz\r\nbody\r\n0\r\n\r\n')
+        with patch.object(mux.Stream, 'send', refusing):
+            response = await self.exchange(request)
+            self.assertEqual(response, b'')
+        await self.wait_for(lambda: self.audit.denials)
+        self.assertEqual(self.audit.denials, [('http', 'invalid-request', 'llm.lan', 11434)])
+        self.assertEqual(self.audit.requests, [])
+        self.assertEqual(self.connections, [])
+
     async def test_malformed_second_chunk_after_a_valid_first_still_aborts_midstream(self):
         async def script(reader, writer, data):
             while True:

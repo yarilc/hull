@@ -387,6 +387,58 @@ class MuxTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(asyncio.CancelledError):
                 await task
 
+    async def test_same_tick_deadline_and_completion_never_discard_finished_work(self):
+        # A result completing in the same tick as the deadline is never
+        # discarded: every trial yields either the value with its side effect
+        # or a timeout without it, never a timeout after the work finished.
+        for _ in range(20):
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + .01
+            release = loop.create_future()
+
+            def resolve():
+                if not release.done():
+                    release.set_result(None)
+
+            loop.call_at(deadline, resolve)
+            done = []
+
+            async def finisher():
+                await release
+                done.append('side-effect')
+                return 'value'
+
+            try:
+                result = await mux.bounded_at(finisher(), deadline)
+            except asyncio.TimeoutError:
+                self.assertEqual(done, [])
+            else:
+                self.assertEqual((result, done), ('value', ['side-effect']))
+
+    async def test_already_expired_deadline_keeps_immediate_results_and_cancels_suspending_work(self):
+        # A coroutine that completes without suspending keeps its result under
+        # an already-passed deadline, as asyncio.timeout_at does; one that
+        # suspends times out without completing any work.
+        loop = asyncio.get_running_loop()
+        marker = []
+
+        async def immediate():
+            marker.append('immediate')
+            return 42
+
+        self.assertEqual(await mux.bounded_at(immediate(), loop.time() - 1), 42)
+        self.assertEqual(marker, ['immediate'])
+
+        async def suspending():
+            await asyncio.sleep(1)
+            marker.append('completed')
+            return 'never'
+
+        marker.clear()
+        with self.assertRaises(asyncio.TimeoutError):
+            await mux.bounded_at(suspending(), loop.time() - 1)
+        self.assertEqual(marker, [])
+
     async def test_quiet_receiver_eof_and_cancellation_release_resources(self):
         for server_side in (False, True):
             for cancel in (False, True):
