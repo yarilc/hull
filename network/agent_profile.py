@@ -47,6 +47,19 @@ NAME = re.compile(r'[a-z][a-z0-9]*(?:-[a-z0-9]+)*')
 ENV = re.compile(r'[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*')
 # An agent variable, or a prefix when it ends in '_'.
 AGENT_ENV = re.compile(r'[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_?')
+ENVIRONMENT_LISTS = ('session', 'restricted', 'provider', 'unset', 'reserved')
+ENVIRONMENT_SETTINGS = ('session', 'restricted', 'provider')
+ENVIRONMENT_VALUE = re.compile(r'[A-Za-z0-9_./:=,+@%-]*')
+# Names the launcher core sets itself (launcher/core.sh core_set_names), plus
+# the profile's configuration variable and the proxy variables.
+CORE_ENV = frozenset((
+    'HOME', 'USER', 'TERM', 'COLORTERM', 'LANG', 'LC_ALL', 'EDITOR', 'VISUAL', 'PATH',
+    'CONTAINER_HOST', 'DOCKER_HOST', 'CONTAINER_NAME', 'CONTAINER_CONNECTION',
+    'HULL_CACHE_DIR', 'HULL_SCRATCH_DIR',
+    'SSL_CERT_FILE', 'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE', 'NODE_EXTRA_CA_CERTS'))
+PROXY_ENV = frozenset((
+    'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY',
+    'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy'))
 IMAGE = re.compile(r'localhost/[a-z0-9][a-z0-9.-]*[a-z0-9]')
 RELATIVE = re.compile(r'\.?[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*)*')
 HOME_RELATIVE = re.compile(r'[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*')
@@ -133,6 +146,11 @@ class Profile:
         self.protected_env = tuple(native.get('protected_env', ()))
         # Optional host variables (and '_'-terminated prefixes) forwarded by macOS/Windows entries.
         self.forwarded_env = tuple(native.get('forwarded_env', ()))
+        # Optional fixed agent environment settings and names (native.environment).
+        self.environment_declared = 'environment' in native
+        self.environment = {
+            key: tuple(native.get('environment', {}).get(key, ())) for key in ENVIRONMENT_LISTS
+        }
         self.auth = {key: dict(item) for key, item in value['auth'].items()}
         self.prompt_for_provider = value.get('prompt_for_provider', False)
         # The harness the wrapper runs, for documentation only (absent for the reference shell).
@@ -188,6 +206,43 @@ class Profile:
         }
 
 
+def agent_part_data(profile, policy):
+    """Return the AGENT_* values a generated launcher part declares for a profile and default policy."""
+    credentials = sorted(
+        name + '=' + profile.auth.get(item['authentication'], {}).get('credential_env', '')
+        for name, item in policy['profiles'].items()
+    )
+    return {
+        'AGENT_NAME': profile.name,
+        'AGENT_DISPLAY_NAME': profile.display_name,
+        'AGENT_WRAPPER': profile.wrapper,
+        'AGENT_ENV_PREFIX': profile.env_prefix,
+        'AGENT_LABEL_NAMESPACE': profile.label_namespace,
+        'AGENT_IMAGE': profile.images['agent'],
+        'AGENT_PROXY_IMAGE': profile.images['proxy'],
+        'AGENT_HOME': profile.home,
+        'AGENT_COMMAND': profile.command,
+        'AGENT_EXEC': profile.exec,
+        'AGENT_CONFIG_DIR_ENV': profile.config_dir_env,
+        'AGENT_CONFIG_HOME': profile.config_home,
+        'AGENT_PRIVATE_SHARED_DIRS': '1' if profile.private_shared_dirs else '0',
+        'AGENT_APPROVAL_BYPASS_ENV': profile.approval_bypass_env or '',
+        'AGENT_EXEC_TMP': '1' if profile.exec_tmp else '0',
+        'AGENT_SHARED_DIRS': list(profile.shared_dirs),
+        'AGENT_CACHE_DIRS': [item['path'] + (':exec' if item['exec'] else ':noexec') for item in profile.cache_dirs],
+        'AGENT_SCRATCH_DIRS': list(profile.scratch_dirs),
+        'AGENT_INSTALL_FILES': list(profile.install_files),
+        'AGENT_CREDENTIALS': credentials,
+        'AGENT_POLICY_HOSTS': sorted(item['policy_profile'] + '=' + ' '.join(item['hosts'])
+                                     for item in profile.auth.values()),
+        'AGENT_SESSION_ENV': list(profile.environment['session']),
+        'AGENT_RESTRICTED_ENV': list(profile.environment['restricted']),
+        'AGENT_PROVIDER_ENV': list(profile.environment['provider']),
+        'AGENT_UNSET_ENV': list(profile.environment['unset']),
+        'AGENT_RESERVED_ENV': list(profile.environment['reserved']),
+    }
+
+
 def validate(value):
     fields(value, ('schema', 'name', 'display_name', 'wrapper', 'env_prefix', 'label_namespace',
                    'identifiers', 'images', 'install', 'native', 'auth'), ('prompt_for_provider', 'harness'))
@@ -220,7 +275,7 @@ def validate(value):
     native = value['native']
     fields(native, ('home', 'command', 'config_dir_env', 'config_home', 'shared_dirs'),
            ('approval_bypass_env', 'private_shared_dirs', 'protected_env', 'forwarded_env', 'exec', 'exec_tmp',
-            'cache_dirs', 'scratch_dirs'),
+            'cache_dirs', 'scratch_dirs', 'environment'),
            where='native')
     for key in ('private_shared_dirs', 'exec_tmp'):
         if type(native.get(key, False)) is not bool:
@@ -248,6 +303,41 @@ def validate(value):
     for key in ('config_dir_env', 'approval_bypass_env'):
         if key in native:
             string(native[key], ENV, 'native.' + key)
+    if 'environment' in native:
+        environment = native['environment']
+        if type(environment) is not dict:
+            fail('native.environment must be an object')
+        unknown = set(environment) - set(ENVIRONMENT_LISTS)
+        if unknown:
+            fail('native.environment has unknown lists: ' + ', '.join(sorted(unknown)))
+        for list_name in ENVIRONMENT_LISTS:
+            entries = environment.get(list_name, [])
+            where = 'native.environment.' + list_name
+            if not isinstance(entries, list) or len(entries) > 16:
+                fail(where + ' must be a list of at most 16 entries')
+            if not all(isinstance(entry, str) for entry in entries):
+                fail(where + ' must hold strings')
+            if len(set(entries)) != len(entries):
+                fail(where + ' has repeated entries')
+            seen = set()
+            for entry in entries:
+                if list_name in ENVIRONMENT_SETTINGS:
+                    if '=' not in entry:
+                        fail(where + ' must hold NAME=VALUE settings: ' + entry)
+                    name, setting_value = entry.split('=', 1)
+                    if not ENV.fullmatch(name):
+                        fail(where + ' has an invalid variable name: ' + name)
+                    if not ENVIRONMENT_VALUE.fullmatch(setting_value):
+                        fail(where + ' has an invalid value for ' + name)
+                else:
+                    name = entry
+                    if not ENV.fullmatch(name):
+                        fail(where + ' has an invalid variable name: ' + name)
+                if name in CORE_ENV or name == native['config_dir_env'] or name in PROXY_ENV:
+                    fail(where + ' names a reserved variable: ' + name)
+                if name in seen:
+                    fail(where + ' repeats a variable: ' + name)
+                seen.add(name)
     for path in (native['config_home'], *strings(native['shared_dirs'], RELATIVE, 'native.shared_dirs', minimum=0)):
         string(path, RELATIVE, 'native paths')
         if '..' in path.split('/'):

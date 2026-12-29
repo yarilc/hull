@@ -106,9 +106,12 @@ def verify_repository(github, packager, owner, repo, tag, kit, directory):
     if downloaded != expected:
         raise VerifyError(f'download: got {", ".join(sorted(downloaded))}')
     try:
-        stem, tarball, zipball = packager.read_release_assets(directory)
+        pairs = packager.read_release_assets(directory)
     except packager.PackagingError as error:
         raise VerifyError(f'checksums: {error}') from None
+    if len(pairs) != 1:
+        raise VerifyError(f'checksums: SHA256SUMS names {len(pairs)} products, expected one')
+    stem, tarball, zipball = pairs[0]
     if stem != f'{repo}-{tag}':
         raise VerifyError(f'checksums: SHA256SUMS names {stem}, expected {repo}-{tag}')
     workflow = f'{slug}/.github/workflows/release.yml'
@@ -116,9 +119,12 @@ def verify_repository(github, packager, owner, repo, tag, kit, directory):
         github.run(f'attestation of {archive.name}', 'attestation', 'verify', str(archive),
                    '--repo', slug, '--signer-workflow', workflow)
     try:
-        result = packager.verify_archives(directory, product=not kit)
+        results = packager.verify_archives(directory, product=not kit)
     except packager.PackagingError as error:
         raise VerifyError(f'self-check: {error}') from None
+    if len(results) != 1:
+        raise VerifyError(f'self-check: expected one archive pair, found {len(results)}')
+    result = results[0]
     checked = 'formats identical, nothing run' if kit else 'self-check passed'
     return (f'{slug} {tag}: OK ({result["files"]} files, {checked}); tag commit {commit}; '
             f'release {release.get("url")}; assets in {directory}')

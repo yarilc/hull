@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "name": "fixture-agent",
+  "display_name": "Fixture",
+  "wrapper": "fixture-agent.sh",
+  "env_prefix": "FIXTURE_AGENT",
+  "label_namespace": "io.fixture-agent",
+  "identifiers": [
+    "fixture-agent"
+  ],
+  "harness": {
+    "name": "Fixture Agent CLI",
+    "vendor": "Example Fixture Vendor"
+  },
+  "images": {
+    "agent": "localhost/fixture-agent",
+    "proxy": "localhost/fixture-agent-egress",
+    "toolchain": "localhost/fixture-agent-guard-toolchain"
+  },
+  "install": {
+    "state_name": "fixture-agent-egress",
+    "files": [
+      "container-entrypoint.sh"
+    ]
+  },
+  "native": {
+    "home": "/fixture-home",
+    "command": "fixture",
+    "exec": "/usr/local/bin/fixture",
+    "exec_tmp": true,
+    "config_dir_env": "FIXTURE_CONFIG_DIR",
+    "approval_bypass_env": "FIXTURE_AGENT_YOLO",
+    "config_home": ".fixture",
+    "shared_dirs": [
+      ".config/fixture-shared"
+    ],
+    "protected_env": [
+      "FIXTURE_AGENT_",
+      "FIXTURE_TELEMETRY"
+    ],
+    "environment": {
+      "session": [
+        "FIXTURE_ALWAYS=1"
+      ],
+      "restricted": [
+        "FIXTURE_TELEMETRY=0"
+      ],
+      "provider": [
+        "FIXTURE_PROVIDER_ONLY=1"
+      ],
+      "unset": [
+        "DBUS_SESSION_BUS_ADDRESS"
+      ],
+      "reserved": [
+        "FIXTURE_FIXED"
+      ]
+    }
+  },
+  "auth": {
+    "account": {
+      "description": "reuses a synthetic account login",
+      "policy_profile": "fixture-account",
+      "hosts": [
+        "api.provider.test",
+        "login.provider.test"
+      ],
+      "login_args": [
+        "login"
+      ]
+    },
+    "api": {
+      "description": "uses a synthetic key supplied at launch",
+      "policy_profile": "fixture-api",
+      "hosts": [
+        "api.provider.test"
+      ],
+      "credential_env": "FIXTURE_API_KEY"
+    }
+  }
+}

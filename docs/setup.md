@@ -1,3 +1,4 @@
+<!-- Generated from docs/templates/setup.md.tmpl via tools/render_docs.py. Edit the template or agent/setup-notes.md, then rerun tools/render_docs.py. -->
 # Interactive sandbox setup
 
 The durable contract is [container-setup](../openspec/specs/container-setup/spec.md).

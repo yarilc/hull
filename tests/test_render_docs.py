@@ -416,6 +416,93 @@ class RenderDocsTests(unittest.TestCase):
             self.assertIn('NO_SUCH_KEY', err)
             self.assertFalse((base / 'README.md').exists())
 
+    def test_setup_guide_profile_facts_and_not_applicable(self):
+        shell = self.ap.load(ROOT / 'tests/fixtures/shell-agent/profile.json')
+        shell_guide = self.tool.render_all(
+            self.templates, shell, is_reference=False, setup_guide=True)['docs/setup.md']
+        self.assertIsNone(self.tool.PLACEHOLDER_RE.search(shell_guide))
+        self.assertIn('`offline`', shell_guide)
+        self.assertIn('not applicable', shell_guide)
+        self.assertIn('Approval bypass is not applicable', shell_guide)
+        self.assertNotIn('`provider`', shell_guide)
+        agent = self.ap.load(ROOT / 'tests/fixtures/agent/profile.json')
+        agent_guide = self.tool.render_all(
+            self.templates, agent, is_reference=False, setup_guide=True)['docs/setup.md']
+        self.assertIsNone(self.tool.PLACEHOLDER_RE.search(agent_guide))
+        self.assertIn('`provider`', agent_guide)
+        self.assertIn(agent.approval_bypass_env, agent_guide)
+        for method in agent.auth:
+            self.assertIn(f'`{method}`', agent_guide)
+
+    def test_setup_notes_slot_refusals(self):
+        profile = self.ap.load(ROOT / self.ap.PROFILE)
+        cases = (
+            ('text\n<!-- setup-notes: intro -->\n', 'text before the first setup-notes slot'),
+            ('<!-- setup-notes: intro -->\nText\n<!-- setup-notes: unknown -->\n', "unknown setup-notes slot 'unknown'"),
+            ('<!-- setup-notes: intro -->\nA\n<!-- setup-notes: intro -->\nB\n',
+             "repeated setup-notes slot 'intro'"),
+            ('<!-- setup-notes: preparation -->\r\nText\r\n', 'carriage return'),
+        )
+        for notes, message in cases:
+            with self.subTest(message=message):
+                with self.assertRaises(self.tool.RenderError) as raised:
+                    self.tool.render_all(self.templates, profile, is_reference=False,
+                                         setup_guide=True, setup_notes=notes)
+                self.assertIn('agent/setup-notes.md', str(raised.exception))
+                self.assertIn(message, str(raised.exception))
+        with tempfile.TemporaryDirectory(prefix='render-setup-notes-') as tmp:
+            copy = self.reference_copy(tmp)
+            (copy / 'agent/setup-notes.md').write_text('text\n<!-- setup-notes: intro -->\n', encoding='utf-8')
+            code, _, err = run_quiet(self.tool, ['--target', str(copy), '--templates', str(copy)])
+            self.assertEqual(1, code)
+            self.assertIn('agent/setup-notes.md', err)
+            self.assertIn('text before the first setup-notes slot', err)
+            self.assertFalse((copy / 'docs/setup.md').exists())
+            self.assertFalse((copy / 'README.md').exists())
+
+    def test_wrapper_target_skips_setup_guide(self):
+        with tempfile.TemporaryDirectory(prefix='render-wrapper-target-') as tmp:
+            target = self.reference_copy(tmp)
+            (target / 'docs/setup.md').write_text('# hand-written setup guide\n', encoding='utf-8')
+            code, _, err = run_quiet(self.tool, ['--target', str(target), '--templates', str(ROOT)])
+            self.assertEqual(0, code, err)
+            self.assertEqual('# hand-written setup guide\n', (target / 'docs/setup.md').read_text(encoding='utf-8'))
+            code, _, err = run_quiet(self.tool, ['--check', '--target', str(target), '--templates', str(ROOT)])
+            self.assertEqual(0, code, err)
+            self.assertNotIn('docs/setup.md', err)
+
+    def test_setup_guide_preview_against_sibling_wrappers(self):
+        siblings = [p.parent.parent for p in sorted(ROOT.parent.glob('*/' + self.ap.PROFILE))
+                    if p.parent.parent.resolve() != ROOT.resolve()]
+        if not siblings:
+            self.skipTest('no sibling wrapper checkout next to hull-core')
+        reference_headings = HEADING_RE.findall((ROOT / 'docs/setup.md').read_text(encoding='utf-8'))
+        identifiers = {}
+        profiles = [ROOT / self.ap.PROFILE, *sorted(ROOT.parent.glob('*/' + self.ap.PROFILE)),
+                    ROOT / 'tests/fixtures/agent/profile.json', ROOT / 'tests/fixtures/shell-agent/profile.json']
+        for path in profiles:
+            raw = json.loads(path.read_text(encoding='utf-8'))
+            identifiers[raw['name']] = set(raw['identifiers'])
+        all_identifiers = set().union(*identifiers.values())
+        for repo in siblings:
+            with self.subTest(wrapper=repo.name):
+                _, profile, notes = self.tool.load_target_inputs(repo)
+                rendered = self.tool.render_all(
+                    self.templates, profile, notes=notes, reference_tag='hull-ref-50',
+                    is_reference=False, setup_guide=True, setup_notes='')
+                text = rendered['docs/setup.md']
+                self.assertNotIn('\r', text)
+                self.assertIsNone(self.tool.PLACEHOLDER_RE.search(text))
+                self.assertEqual(reference_headings, HEADING_RE.findall(text))
+                body = '\n'.join(line for line in text.splitlines() if not line.lstrip().startswith('<!--'))
+                foreign = sorted(all_identifiers - identifiers[profile.name])
+                pattern = re.compile('|'.join(map(re.escape, foreign)), re.IGNORECASE)
+                self.assertIsNone(pattern.search(body), pattern.search(body))
+                self.assertIn(profile.default_mode, text)
+                self.assertIn(profile.approval_bypass_env, text)
+                for method in profile.auth:
+                    self.assertIn(f'`{method}`', text)
+
     def test_rendered_relative_links_and_anchors_resolve(self):
         rendered_files = [ROOT / 'README.md', *(ROOT / 'docs' / f'{name}.md'
                           for name in ('linux', 'macos', 'windows', 'toolchains', 'mirrors', 'security'))]

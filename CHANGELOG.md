@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Product definitions and packaging foundation.** `products/<name>/` defines
+  each product as data, `Containerfile.base` holds the shared runtime base and
+  `tools/assemble.py` assembles, checks and synchronizes the root product.
+  `docs/setup.md` is rendered from `docs/templates/setup.md.tmpl` and
+  `agent/setup-notes.md`. `package_release.py --product <name|all>` packages
+  assembled products with one `SHA256SUMS`, a functional payload digest and a
+  multi-pair archive self-check. The `hull-core` image reads stale once; rebuild
+  it under maintenance and rerun setup to requalify. Wrapper image labels and
+  hand-written setup guides do not change.
 - **Audited network mode (`<P>_NETWORK=audited`).** A restricted mode available
   in `hull-core` and every agent wrapper without a provider policy or profile.
   It is confined like `mirror` (unchanged static guard run with `--mirror`,
@@ -84,6 +93,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Build input hash covers the relay modules.** `build-inputs-hash` now also
+  covers `network/revisions.py`, after the agent's own build inputs, with each
+  path counted once. An agent part that already declares the module keeps its
+  label. The `hull-core` image reads stale once; rebuild it through setup or
+  `--hull-build` under maintenance. Wrapper image labels do not change when a
+  wrapper adopts this change.
 - **Local endpoints require maintenance.** Rerun `--hull-setup` and rebuild
   the egress proxy image so its protected code includes
   `network/local_endpoints.py`, then requalify installations: the

@@ -122,6 +122,33 @@ def archive_files(tarball):
                 for member in tar.getmembers() if member.isreg()}
 
 
+def second_product_files(name='second-product', version='1.0.0'):
+    """A minimal valid product tree for a second archive pair."""
+    paths = ['VERSION', f'{name}.sh', 'help/main.txt', 'setup/common.py', 'agent/profile.json',
+             'README.md', 'CHANGELOG.md', 'LICENSE']
+    manifest = ('import sys\nfor item in ' + repr(paths) + ':\n'
+                '    sys.stdout.buffer.write(item.encode() + b"\\0")\n').encode()
+    script = (f'#!/bin/bash\nif [ "$1" = --hull-version ]; then echo "{name} {version}"; '
+              'else cat help/main.txt; fi\n').encode()
+    return {
+        'VERSION': (0o644, f'{version}\n'.encode()),
+        f'{name}.ps1': (0o644, b'# thin entry\n'),
+        'agent/profile.json': (0o644, json.dumps({'name': name}).encode()),
+        f'{name}.sh': (0o755, script),
+        'help/main.txt': (0o644, b'Second product help\n'),
+        'setup/common.py': (0o644, manifest),
+        'README.md': (0o644, b'# Second product\n'),
+        'CHANGELOG.md': (0o644, b'# Changelog\n'),
+        'LICENSE': (0o644, b'MIT\n'),
+    }
+
+
+def write_combined_checksums(directory):
+    names = sorted(path.name for path in directory.iterdir() if path.name != 'SHA256SUMS')
+    lines = [f'{hashlib.sha256((directory / name).read_bytes()).hexdigest()}  {name}\n' for name in names]
+    (directory / 'SHA256SUMS').write_text(''.join(lines), encoding='utf-8')
+
+
 class ReleasePackagingTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix='hull-pkg-', dir=test_setting('TEST_TMPDIR'))
@@ -416,6 +443,55 @@ class ReleasePackagingTests(unittest.TestCase):
             packager.package_release(repo, self.base / 'out-crlf')
 
 
+class FunctionalDigestTests(unittest.TestCase):
+    """The functional payload digest (design D11)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix='hull-digest-', dir=test_setting('TEST_TMPDIR'))
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        self.repo = build_synthetic_repo(self.base)
+
+    def test_metadata_and_markdown_changes_keep_the_digest(self):
+        before = packager.functional_digest(self.repo)
+        for rel, text in (('VERSION', '1.0.1\n'), ('CHANGELOG.md', '# Changed\n'),
+                          ('README.md', '# Changed\n'), ('docs/linux.md', '# Changed\n')):
+            with self.subTest(rel=rel):
+                original = (self.repo / rel).read_bytes()
+                (self.repo / rel).write_text(text, encoding='utf-8')
+                self.assertEqual(packager.functional_digest(self.repo), before)
+                (self.repo / rel).write_bytes(original)
+
+    def test_functional_file_and_mode_changes_change_the_digest(self):
+        before = packager.functional_digest(self.repo)
+        for rel in ('launcher/core.sh', 'agent/launcher.sh', f'{PROFILE.name}.ps1',
+                    'launcher/windows/core.ps1'):
+            with self.subTest(rel=rel):
+                original = (self.repo / rel).read_bytes()
+                (self.repo / rel).write_bytes(original + b'\n# changed\n')
+                self.assertNotEqual(packager.functional_digest(self.repo), before)
+                (self.repo / rel).write_bytes(original)
+        mode_path = self.repo / 'setup/setup.py'
+        original_mode = mode_path.stat().st_mode & 0o777
+        try:
+            mode_path.chmod(0o755)
+            self.assertNotEqual(packager.functional_digest(self.repo), before)
+        finally:
+            mode_path.chmod(original_mode)
+
+    def test_checkout_digest_matches_archive_and_cli(self):
+        out = self.base / 'out'
+        packager.package_release(self.repo, out, tag='v1.0.0', source_date_epoch=1700000123)
+        digest = packager.functional_digest(self.repo)
+        verified = packager.verify_archives(out)
+        self.assertEqual(verified['functional_sha256'], digest)
+        run = subprocess.run(
+            [sys.executable, '-I', '-B', str(PACKAGER_PATH), '--root', str(self.repo), '--functional-hash'],
+            capture_output=True, text=True, check=False)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout.strip(), f'{PROFILE.name} {digest}')
+
+
 class ArchiveSelfCheckTests(unittest.TestCase):
     """The extracted-archive self-check (--verify-archives)."""
 
@@ -424,6 +500,7 @@ class ArchiveSelfCheckTests(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory(prefix='hull-verify-', dir=test_setting('TEST_TMPDIR'))
         base = Path(cls.tmp.name)
         repo = build_synthetic_repo(base)
+        cls.repo = repo
         result = packager.package_release(repo, base / 'valid', tag='v1.0.0', source_date_epoch=1700000123)
         cls.valid = base / 'valid'
         cls.stem = f'{PROFILE.name}-v1.0.0'
@@ -450,6 +527,7 @@ class ArchiveSelfCheckTests(unittest.TestCase):
                              capture_output=True, text=True, check=False)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn(f'Verified {self.stem}.tar.gz and {self.stem}.zip', run.stdout)
+        self.assertIn(f"Functional digest: {PROFILE.name} {packager.functional_digest(self.repo)}", run.stdout)
         self.assertEqual(sorted(p.name for p in self.valid.iterdir()),
                          ['SHA256SUMS', f'{self.stem}.tar.gz', f'{self.stem}.zip'])
 
@@ -564,6 +642,55 @@ class ArchiveSelfCheckTests(unittest.TestCase):
             result = packager.verify_archives(self.case, product=False)
         self.assertEqual(result['stem'], 'sample-toolchain-v1.0.0')
         runs.assert_not_called()
+
+
+    def test_several_pairs_pass_through_the_cli(self):
+        directory = self.case / 'two'
+        second_stem = 'second-product-v1.0.0'
+        write_archive_pair(directory, self.stem, self.files)
+        write_archive_pair(directory, second_stem, second_product_files())
+        write_combined_checksums(directory)
+        pairs = packager.read_release_assets(directory)
+        self.assertEqual([pair[0] for pair in pairs], sorted([self.stem, second_stem]))
+        results = packager.verify_archives(directory)
+        self.assertEqual([result['stem'] for result in results], sorted([self.stem, second_stem]))
+        self.assertEqual(results[0]['functional_sha256'], packager.functional_digest(self.repo))
+        run = subprocess.run(
+            [sys.executable, '-I', '-B', str(PACKAGER_PATH), '--verify-archives', str(directory)],
+            capture_output=True, text=True, check=False)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        for result in results:
+            self.assertIn(f"Verified {result['stem']}.tar.gz and {result['stem']}.zip", run.stdout)
+            self.assertIn(f"Functional digest: {result['name']} {result['functional_sha256']}", run.stdout)
+
+    def test_missing_zip_is_refused_before_extraction(self):
+        directory = self.case / 'missing-zip'
+        write_archive_pair(directory, self.stem, self.files)
+        lines = [line for line in (directory / 'SHA256SUMS').read_text(encoding='utf-8').splitlines()
+                 if not line.endswith('.zip')]
+        (directory / 'SHA256SUMS').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+        (directory / f'{self.stem}.zip').unlink()
+        writes, message = self.assert_refused(directory, f'{self.stem}.tar.gz', f'{self.stem}.zip')
+        self.assertEqual(writes.call_count, 0)
+
+    def test_mixed_versions_are_refused_before_extraction(self):
+        directory = self.case / 'mixed-versions'
+        second_stem = 'second-product-v1.0.1'
+        write_archive_pair(directory, self.stem, self.files)
+        write_archive_pair(directory, second_stem, second_product_files(version='1.0.1'))
+        write_combined_checksums(directory)
+        writes, message = self.assert_refused(directory, 'mixed versions', f'{self.stem}.tar.gz', second_stem)
+        self.assertEqual(writes.call_count, 0)
+
+    def test_repeated_product_is_refused_before_extraction(self):
+        directory = self.case / 'repeated-product'
+        other = f'{PROFILE.name}-v1.0.1'
+        write_archive_pair(directory, self.stem, self.files)
+        write_archive_pair(directory, other, self.files)
+        write_combined_checksums(directory)
+        writes, message = self.assert_refused(directory, f"product {PROFILE.name!r} is repeated",
+                                              f'{self.stem}.tar.gz', other)
+        self.assertEqual(writes.call_count, 0)
 
 
 class SmokeRecordTests(unittest.TestCase):

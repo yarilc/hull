@@ -1331,6 +1331,11 @@ that no location reads, and exits 1 on such a gap or on a location whose
 pattern no longer matches. `test_update_check` runs that scan on `hull-core`
 whenever a file that holds a pin changes.
 
+In `hull-core`, the node base pin lives in `Containerfile.base`, which the
+assembler composes into the generated root `Containerfile` and each product
+recipe. A node-base pin update edits `Containerfile.base` and then runs
+`python3 -I tools/assemble.py sync-root` before packaging and validation.
+
 A pin changes only to a release that the update admission policy admits at an
 update check (the `upstream-update-admission` spec). Stability and security
 come before novelty. Keeping the current pin is always allowed, except when

@@ -141,7 +141,8 @@ BUDGET_KERNELS = ('6.6.87.2-microsoft-standard-WSL2', '5.14', '5.14.0-427.13.1.e
 def build_inputs_hash(root, extra=()):
     """The launcher's build-inputs-hash rule (docs/launcher-contract.md, Build hash)."""
     lines, seen = '', set()
-    for relative in ('Containerfile', '.containerignore', 'network/relay.py', 'network/mux.py', *extra):
+    for relative in ('Containerfile', '.containerignore', 'network/relay.py', 'network/mux.py', *extra,
+                     'network/revisions.py'):
         if relative in seen:
             continue
         seen.add(relative)
@@ -5170,6 +5171,24 @@ class AgentProfileSettingsTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn('build input is not a file inside the installation', result.stderr)
 
+    def test_revisions_module_is_hashed_once_whichever_hook_declares_it(self):
+        def label(value=None):
+            self.log.unlink(missing_ok=True)
+            options = {'FIXTURE_AGENT_NETWORK': 'unrestricted', 'FIXTURE_AGENT_MAINTENANCE': '1'}
+            if value is not None:
+                options['FIXTURE_HOOK_BUILD_INPUTS'] = value
+            result = self.run_agent('--hull-build', **options)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return next(arg for arg in self.build_call() if arg.startswith('build-inputs-hash='))
+
+        expected = label()
+        self.assertEqual(expected, 'build-inputs-hash=' + build_inputs_hash(AGENT_ROOT))
+        self.assertEqual(label('network/revisions.py'), expected)
+        profile = 'build-inputs-hash=' + build_inputs_hash(AGENT_ROOT, ('agent/profile.json',))
+        self.assertEqual(label('agent/profile.json network/revisions.py'), profile)
+        self.assertEqual(label('network/revisions.py agent/profile.json'),
+                         'build-inputs-hash=' + build_inputs_hash(AGENT_ROOT, ('network/revisions.py',
+                                                                              'agent/profile.json')))
 
     def test_provider_session_starts_and_stops_the_proxy_with_the_selected_credential(self):
         # U10: the selected policy profile's credential only; the proxy helper's start and stop.

@@ -398,15 +398,18 @@ ShellCheck cannot see when it checks the file alone
 | `AGENT_EXEC_TMP` | `native.exec_tmp` (U7) |
 | `AGENT_CREDENTIALS` (array of `policy_profile=credential_env`, empty value for account methods) | every policy profile in `agent/policies/default.json`, through its `authentication` method's `credential_env` (X `openai-api-docs` included) |
 
-Agent data with no profile counterpart:
+Fixed agent settings come from the optional `native.environment` profile object;
+when the field is absent every list is empty. Each list holds at most 16 unique
+entries, and no entry may name a variable the core sets, the profile's
+`config_dir_env`, or a proxy variable.
 
-| Variable | Meaning |
+| Variable | Profile field and meaning |
 | --- | --- |
-| `AGENT_SESSION_ENV` (array `NAME=VALUE`) | fixed agent settings for every session |
-| `AGENT_RESTRICTED_ENV` (array `NAME=VALUE`) | fixed agent settings for offline and provider sessions |
-| `AGENT_PROVIDER_ENV` (array `NAME=VALUE`) | fixed agent settings for provider sessions only (C, M2) |
-| `AGENT_UNSET_ENV` (array) | variables removed from every session (A: `DBUS_SESSION_BUS_ADDRESS`) |
-| `AGENT_RESERVED_ENV` (array) | names the agent part sets; `<P>_ENV_VARS` skips them (U5) |
+| `AGENT_SESSION_ENV` (array `NAME=VALUE`) | `native.environment.session`: fixed agent settings for every session |
+| `AGENT_RESTRICTED_ENV` (array `NAME=VALUE`) | `native.environment.restricted`: fixed agent settings for offline and provider sessions |
+| `AGENT_PROVIDER_ENV` (array `NAME=VALUE`) | `native.environment.provider`: fixed agent settings for provider sessions only (C, M2) |
+| `AGENT_UNSET_ENV` (array) | `native.environment.unset`: variables removed from every session (A: `DBUS_SESSION_BUS_ADDRESS`) |
+| `AGENT_RESERVED_ENV` (array) | `native.environment.reserved`: names the agent part sets; `<P>_ENV_VARS` skips them (U5) |
 
 Derived by the core, never declared: the default network mode (`provider`
 when the profile declares authentication methods, that is when
@@ -478,8 +481,8 @@ size.
   Builds use `--format docker` and no build timeout.
 - **Build (H6, M11, U8).** `build-inputs-hash` covers `Containerfile`,
   `.containerignore`, `network/relay.py`, `network/mux.py`, the profile's
-  `install.files` and `agent_build_inputs`, in that order; the CA bundle is
-  excluded. A build first pulls any missing exact `FROM` base, then runs
+  `install.files`, `agent_build_inputs` and `network/revisions.py`, in that
+  order; the CA bundle is excluded. A build first pulls any missing exact `FROM` base, then runs
   `podman build --pull=never --format docker` with `</dev/null`, as setup's
   recipe build does today; `create` also runs with `</dev/null` (L9).
 - **Build-only path (U3, M11, U16, U17).** `--hull-build` with no
