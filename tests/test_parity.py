@@ -31,11 +31,11 @@ class ParityTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix='hull-parity-', dir=test_setting('TEST_TMPDIR'))
         self.addCleanup(self.tmp.cleanup)
         self.workspace = Path(self.tmp.name)
-        self.checkout = self.workspace / 'hull-core'
+        self.checkout = self.workspace / 'hull'
         (self.checkout / 'tools').mkdir(parents=True)
         shutil.copy2(TOOL, self.checkout / 'tools/parity.py')
-        self.write('hull-core/AGENTS.md', agents(before='Source rules.'))
-        self.write('hull-core/CLAUDE.md', '@AGENTS.md\n')
+        self.write('hull/AGENTS.md', agents(before='Source rules.'))
+        self.write('hull/CLAUDE.md', '@AGENTS.md\n')
         self.write('AGENTS.md', '# Workspace guidelines\n\nNot versioned.\n\n## Family workspace\n\n' + BLOCK + '\n')
         self.write('CLAUDE.md', '@AGENTS.md\n')
         for kit in KITS:
@@ -75,8 +75,8 @@ class ParityTests(unittest.TestCase):
         self.assertNotIn('table:', result.stdout)
         self.assertNotIn('section:', result.stdout)
 
-    def test_checkout_named_hull_gives_same_result(self):
-        checked_out = self.workspace / 'hull'
+    def test_checkout_named_other_gives_same_result(self):
+        checked_out = self.workspace / 'hull-core'
         shutil.copytree(self.checkout, checked_out)
         result = self.run_tool('check', tool=checked_out / 'tools/parity.py')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

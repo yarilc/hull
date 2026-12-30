@@ -490,7 +490,8 @@ root `AGENTS.md`, or an `AGENTS.md` without exactly one pair of block markers,
 exits 2 and writes nothing. Item names other than `block` exit 2.
 
 To change the block, edit it in the monorepo's `AGENTS.md`, run `sync`, and
-commit the same edit in every repository that it wrote, in the same change. A
+commit the same edit in every repository that it wrote, in the same change.
+After a block edit, `check block` reports every copy until `sync` runs. A
 new kit joins the list in [Toolchain kits](#toolchain-kits) and `KITS` in
 `tools/parity.py` in the same change; `tests/test_parity.py` checks that the
 two lists match.
