@@ -115,13 +115,6 @@ operator carries out this sequence when pushing and cutting over GitHub:
   `HULL_TEST_TMPDIR` on the workspace mount or from a native clone). Extend
   the metadata-free `copy_tree` helper from `tools/product-tests.py` and
   `tests/sandbox_profile.py` to the remaining fixture helpers.
-- **Low-priority non-blocking follow-up: Bash 5.1.8 multiline `declare -p
-  COMP_WORDBREAKS` in `_hook_snapshot` on Rocky 9.** In the Rocky Linux 9
-  image, Bash 5.1.8 prints `declare -p COMP_WORDBREAKS` with a literal
-  newline, causing `tools/assemble.py` `_hook_snapshot` (`tools/assemble.py:260`)
-  to fail with "cannot parse the Bash hook check output" (Bash 5.2 in AL2023
-  and on the host is unaffected). Teach the snapshot parser multiline values
-  or normalize its output.
 - **Low-priority qualification proxy hardening:** `network/qualification_proxy.py`
   flips its `post-tls` phase at `len(counts) == 2`; single faults are all
   caught, and destination-separated attribution is optional later hardening

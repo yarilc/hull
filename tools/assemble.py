@@ -222,43 +222,103 @@ BASH_DYNAMIC_VARIABLES = frozenset((
     '_', 'BASHPID', 'BASH_ARGC', 'BASH_ARGV', 'BASH_COMMAND', 'BASH_LINENO', 'BASH_SOURCE',
     'BASH_SUBSHELL', 'EPOCHREALTIME', 'EPOCHSECONDS', 'FUNCNAME', 'LINENO', 'PIPESTATUS',
     'RANDOM', 'SECONDS', 'SRANDOM'))
+_DYNAMIC_VARIABLE_CASE = '|'.join(sorted(BASH_DYNAMIC_VARIABLES))
 HOOK_CHECK_SCRIPT = r"""
 snapshot() {
     declare -F
-    printf '%s\n' --VARS--
+    printf '\0--VARS--\0'
+    seen='|'
     while IFS= read -r n; do
         case "$n" in
-            _|BASHPID|BASH_ARGC|BASH_ARGV|BASH_COMMAND|BASH_LINENO|BASH_SOURCE|BASH_SUBSHELL|EPOCHREALTIME|EPOCHSECONDS|FUNCNAME|LINENO|PIPESTATUS|RANDOM|SECONDS|SRANDOM) continue ;;
+            @DYNAMIC_VARIABLES@) continue ;;
         esac
         case "$n" in
             *[A-Z]*) ;;
             *) continue ;;
         esac
-        declare -p "$n" 2>/dev/null || true
+        if declare -p "$n" >/dev/null 2>&1; then
+            printf '%s\0' "$n"
+            declare -p "$n"
+            printf '\0'
+            seen="$seen$n|"
+        fi
     done < <(compgen -v)
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        case "$line" in
+            *=*) continue ;;
+            'declare -'*) ;;
+            *) continue ;;
+        esac
+        rest=${line#declare -}
+        flags=${rest%% *}
+        n=${rest#* }
+        case "$flags" in
+            *x*) ;;
+            *) continue ;;
+        esac
+        case "$n" in
+            ''|*[!A-Za-z0-9_]*) continue ;;
+        esac
+        case "$seen" in
+            *"|$n|"*) continue ;;
+        esac
+        case "$n" in
+            @DYNAMIC_VARIABLES@) continue ;;
+        esac
+        case "$n" in
+            *[A-Z]*) ;;
+            *) continue ;;
+        esac
+        if declare -p "$n" >/dev/null 2>&1; then
+            printf '%s\0' "$n"
+            declare -p "$n"
+            printf '\0'
+        else
+            printf '%s\0%s\n\0' "$n" "$line"
+        fi
+        seen="$seen$n|"
+    done < <(export -p)
 }
 readonly -f snapshot
 snapshot > "$1"
 source "$3" > "$4" 2> "$5" || exit 42
 snapshot > "$2"
-"""
+""".replace('@DYNAMIC_VARIABLES@', _DYNAMIC_VARIABLE_CASE)
+HOOK_FUNCTION_LINE = re.compile(r'declare -f\S* (\S+)\Z')
+HOOK_VARIABLE_NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_]*\Z')
 
 
-def _hook_snapshot(text, product):
-    lines = text.splitlines()
-    try:
-        marker = lines.index('--VARS--')
-    except ValueError:
-        raise AssembleError(f'product {product!r}: cannot parse the Bash hook check output') from None
-    functions = {line.split()[-1] for line in lines[:marker] if line.startswith('declare -f ')}
-    variables = {}
-    for line in lines[marker + 1:]:
-        if not line:
-            continue
-        match = re.match(r'^declare -\S+ ([A-Za-z_][A-Za-z0-9_]*)=', line)
+def _hook_snapshot(source, product):
+    if isinstance(source, Path):
+        text = source.read_bytes().decode('utf-8', errors='replace')
+    elif isinstance(source, (bytes, bytearray)):
+        text = bytes(source).decode('utf-8', errors='replace')
+    else:
+        text = source
+    parts = text.split('\0--VARS--\0')
+    if len(parts) != 2:
+        raise AssembleError(f'product {product!r}: cannot parse the Bash hook check output')
+    before, after = parts
+    functions = set()
+    for line in before.splitlines():
+        match = HOOK_FUNCTION_LINE.fullmatch(line)
         if not match:
             raise AssembleError(f'product {product!r}: cannot parse the Bash hook check output')
-        variables[match.group(1)] = line
+        functions.add(match.group(1))
+    variables = {}
+    if after:
+        if not after.endswith('\0'):
+            raise AssembleError(f'product {product!r}: cannot parse the Bash hook check output')
+        fields = after[:-1].split('\0')
+        if len(fields) % 2:
+            raise AssembleError(f'product {product!r}: cannot parse the Bash hook check output')
+        for index in range(0, len(fields), 2):
+            name, decl = fields[index], fields[index + 1]
+            if not HOOK_VARIABLE_NAME.fullmatch(name) or not decl.startswith('declare '):
+                raise AssembleError(f'product {product!r}: cannot parse the Bash hook check output')
+            if decl.endswith('\n'):
+                decl = decl[:-1]
+            variables[name] = decl
     return functions, variables
 
 
@@ -280,7 +340,7 @@ def _check_hooks(path, data, product):
         hook_path = Path(path)
         result = subprocess.run(
             ['env', '-i', bash, '--noprofile', '--norc', '-c', HOOK_CHECK_SCRIPT, '_',
-             str(before_path), str(after_path), str(hook_path), str(out_path), str(err_path)],
+             str(before_path), str(after_path), str(hook_path.resolve()), str(out_path), str(err_path)],
             capture_output=True)
         if result.returncode != 0:
             raise AssembleError(f'product {product!r}: agent/hooks.sh failed to source in Bash')
@@ -292,8 +352,8 @@ def _check_hooks(path, data, product):
             sample = printed.decode('utf-8', errors='replace').strip().splitlines()
             detail = sample[0][:HOOK_PRINT_LIMIT] if sample else 'whitespace'
             raise AssembleError(f'product {product!r}: agent/hooks.sh prints output: {detail}')
-        base_funcs, base_vars = _hook_snapshot(before_path.read_text(errors='replace'), product)
-        after_funcs, after_vars = _hook_snapshot(after_path.read_text(errors='replace'), product)
+        base_funcs, base_vars = _hook_snapshot(before_path, product)
+        after_funcs, after_vars = _hook_snapshot(after_path, product)
         for function in sorted(base_funcs - after_funcs):
             raise AssembleError(f'product {product!r}: agent/hooks.sh removes function: {function}')
         for function in sorted(after_funcs - base_funcs):
