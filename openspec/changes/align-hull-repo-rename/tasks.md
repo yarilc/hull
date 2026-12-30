@@ -204,7 +204,7 @@ focused commits, after `python3 -I -B .github/scripts/privacy.py staged`.
 
 ## 6. Integration verification and record
 
-- [ ] 6.1 Run `python3 -I tools/select-tests.py`, and keep its output and
+- [x] 6.1 Run `python3 -I tools/select-tests.py`, and keep its output and
   `map sha256`. Run everything it prints. Independent checks run in
   parallel subagents on a cheaper, faster model, each with a prepared
   script, its own scratch directory and log. Also run:
@@ -224,7 +224,7 @@ focused commits, after `python3 -I -B .github/scripts/privacy.py staged`.
   session environment that `main` also shows in this session. Record
   runner modes and image checks as unavailable when the session engine
   lacks their images (D10).
-- [ ] 6.2 Audit the diff:
+- [x] 6.2 Audit the diff:
   - `git diff --stat main...HEAD` touches only the files of groups 1 to 5
     and this change directory, and none of the paths excluded above;
   - the `CHANGELOG.md` hunks lie above `## [1.2.0]`;
@@ -233,7 +233,7 @@ focused commits, after `python3 -I -B .github/scripts/privacy.py staged`.
   - `git grep -n hull-core` over the current-state files, excluding the
     history paths above, leaves only product references, the D9 entries
     and historical entries. Record that residual list.
-- [ ] 6.3 Write `verification.md` in this change directory. It holds:
+- [x] 6.3 Write `verification.md` in this change directory. It holds:
   - the `select-tests.py` output and `map sha256`;
   - one result per command;
   - the unavailable checks with their reasons;
@@ -246,7 +246,7 @@ focused commits, after `python3 -I -B .github/scripts/privacy.py staged`.
   Commit it. Verify that
   `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passes, and
   that `git status` is clean.
-- [ ] 6.4 Remove the session's scratch subdirectories under
+- [x] 6.4 Remove the session's scratch subdirectories under
   `.scratch/align-hull-repo-rename/`, and verify that they are gone. Stop
   here: this session does not sync specs, archive, merge, tag or push.
 
