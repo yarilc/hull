@@ -97,7 +97,9 @@ A product release needs no OpenSpec change.
    The helper packages `--product all`, verifies `SHA256SUMS` and the archive
    self-checks, extracts each selected product and runs its guided setup,
    `<name> --hull-version` and an offline `<name> --hull-shell -c true`
-   session. It records each run in `release-smoke.json` as it finishes; use
+   session. On macOS, the work directory is created under `$HOME/.cache` unless
+   `TMPDIR` is under `$HOME/` or `/Volumes/`, so the Podman Machine can reach
+   it. It records each run in `release-smoke.json` as it finishes; use
    `--product NAME` for one product, `--product all` for every product, and
    `--archives DIR` for an already packaged directory. The helper never
    commits or pushes.
@@ -115,8 +117,10 @@ A product release needs no OpenSpec change.
    ```
 
    The PowerShell helper verifies `SHA256SUMS` with `Get-FileHash`, uses
-   `candidates.json`, runs each product's PowerShell entry and managed command,
-   and records the `x86_64` runs in `release-smoke.json`. After the operator
+   `candidates.json`, runs each product's `.\<name>.ps1 --hull-install` (which
+   installs or refreshes the managed command), runs the version and session
+   checks through that managed command, and records the `x86_64` runs in
+   `release-smoke.json`. After the operator
    runs, commit only `release-smoke.json` on top of the candidate commit. Do
    not include other files in that commit: `--check-smoke vX.Y.Z` and the
    release workflow require that record.

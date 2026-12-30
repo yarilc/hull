@@ -14,7 +14,7 @@ Commit each group in focused commits, after
 
 ## 1. Stricter stub products and fixtures
 
-- [ ] 1.1 Regenerate `tests/fixtures/smoke/archives/` with the recipe of
+- [x] 1.1 Regenerate `tests/fixtures/smoke/archives/` with the recipe of
   design D4:
   - the `.sh` entry refuses `--hull-setup` without
     `[[ -t 0 && -t 1 ]]`, printing
@@ -36,7 +36,7 @@ Commit each group in focused commits, after
   - `git diff` of the golden records changes only `functional_sha256`
     lines;
   - the archives still list the same 10 members with the same modes.
-- [ ] 1.2 Before changing the helpers, run
+- [x] 1.2 Before changing the helpers, run
   `python3 -B tools/parallel_tests.py test_smoke_candidate`. Expect the
   setup and session checks to fail with the new stubs, which proves that
   the stubs catch the defect. Record the failing cases for
@@ -45,7 +45,7 @@ Commit each group in focused commits, after
 
 ## 2. Linux and macOS helper
 
-- [ ] 2.1 In `tools/smoke-candidate.sh`, read the selection into
+- [x] 2.1 In `tools/smoke-candidate.sh`, read the selection into
   `selected_names=()` with `while IFS= read -r name; do ... done <<<
   "$selected"`, before the product loop (D1).
   - Keep the empty-selection exit, with its message, before the loop.
@@ -57,7 +57,7 @@ Commit each group in focused commits, after
     tools/smoke-candidate.sh` prints nothing;
   - `bash tools/shellcheck.sh .` passes, or is recorded as unavailable
     with its reason.
-- [ ] 2.2 Choose the work directory's parent with `uname -s`, once, before
+- [x] 2.2 Choose the work directory's parent with `uname -s`, once, before
   `mktemp` (D2):
   - on `Darwin`, `$HOME/.cache` (created with mode `0700` when absent),
     unless `TMPDIR` is under `$HOME/` or `/Volumes/`, which is kept
@@ -65,7 +65,7 @@ Commit each group in focused commits, after
   - otherwise the unchanged `${TMPDIR:-/tmp}`.
 
   Verify with `bash -n` and ShellCheck, and with the tests of 2.3.
-- [ ] 2.3 Update `tests/test_smoke_candidate.py` (D5):
+- [x] 2.3 Update `tests/test_smoke_candidate.py` (D5):
   - the `uname` stub answers `-s` from `SMOKE_UNAME_S` (default `Linux`)
     and `-m` with `x86_64`;
   - a `--product all` test asserts `setup=pass` and `session=pass` for
@@ -88,7 +88,7 @@ Commit each group in focused commits, after
 
 ## 3. Windows helper
 
-- [ ] 3.1 In `tools/smoke-candidate.ps1`, change the setup call's
+- [x] 3.1 In `tools/smoke-candidate.ps1`, change the setup call's
   `'--hull-setup'` to `'--hull-install'` (D3). Keep the file ASCII with LF
   line endings. Verify:
   - `git grep -n -- '--hull-setup' tools/smoke-candidate.ps1` prints
@@ -96,7 +96,7 @@ Commit each group in focused commits, after
   - `LC_ALL=C grep -nP '[^\x00-\x7F]' tools/smoke-candidate.ps1` prints
     nothing;
   - `file tools/smoke-candidate.ps1` reports no CRLF.
-- [ ] 3.2 Update `tests/windows/smoke_candidate_tests.ps1` (D5):
+- [x] 3.2 Update `tests/windows/smoke_candidate_tests.ps1` (D5):
   - every run product's `Programs\<name>\<name>.ps1` exists after the run;
   - add the "earlier installation refreshed" case, which pre-creates a
     managed `hull-amber.ps1` printing `hull-amber 1.2.0` and expects
@@ -113,7 +113,7 @@ Commit each group in focused commits, after
 
 ## 4. Release guide
 
-- [ ] 4.1 Update `docs/release-cycles.md` step 3 (D6):
+- [x] 4.1 Update `docs/release-cycles.md` step 3 (D6):
   - the Windows helper runs each product's `.\<name>.ps1 --hull-install`,
     which installs or refreshes the managed command, then runs the checks
     through it;
