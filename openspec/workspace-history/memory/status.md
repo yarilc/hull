@@ -2,10 +2,10 @@
 
 Updated: 2026-12-30
 
-- **Monorepo cutover complete:** Phases 1, 2 and 3 are archived and merged
-  locally onto `main` (`13637ce0`), awaiting the operator push and GitHub
-  cutover. Phase 3, `complete-hull-monorepo-cutover`, was archived in
-  `d347a4b2`; its verification is
+- **Monorepo cutover complete:** Phases 1, 2 and 3 merged onto `main`
+  (`13637ce0`), and were pushed and verified at `4171d540`. Phase 3,
+  `complete-hull-monorepo-cutover`, was archived in `d347a4b2`; its verification
+  is
   [openspec/changes/archive/2026-12-29-complete-hull-monorepo-cutover/verification.md](../../changes/archive/2026-12-29-complete-hull-monorepo-cutover/verification.md).
 - **Monorepo layout:** `hull` is the Hull monorepo. `products/<name>/`
   defines the seven products (`hull-core`, `hull-amber`, `hull-cobalt`,
@@ -33,7 +33,7 @@ Updated: 2026-12-30
   and `hull-ref-25` (2026-12-29) on the former wrapper layout; the wrapper
   records are archived under `docs/validation/archive/hull-<name>.md`. The
   eleven kits are at `v1.1.0` (`bbrelay-toolchain` at `v0.3.0`) with the
-  latest shared kit tag `kit-ref-8`. The next family release is `v1.3.0` from
+  latest shared kit tag `kit-ref-9`. The next family release is `v1.3.0` from
   this monorepo.
 - **Operator hosts:** Apple Silicon Mac with the `hull` Podman Machine;
   Windows host with a Podman machine (Git bundles move code); WSL and the
@@ -44,13 +44,15 @@ Updated: 2026-12-30
   `hull/openspec/workspace-history/`. The workspace root is not a Git
   repository.
 - **Cutover state:** steps 1 to 3 are done on `4171d540` (push and `verify`,
-  GitHub rename to `yarilc/hull`, `origin` set to
-  `git@github.com:yarilc/hull.git`, local checkout renamed to `hull/`). Next
-  before `v1.3.0`: this change (`align-hull-repo-rename`, Unit A), the
-  operator push of `hull` `main` with annotated `kit-ref-9`, then Unit B
-  (propagate `kit-ref-9`, sync the `AGENTS.md` block, update kit sibling
-  lookups and workspace root files). `tools/parity.py check block` exits 1
-  until Unit B; that is expected. See [open-items.md](open-items.md).
+  GitHub rename to `<owner>/hull`, `origin` set to `<owner>/hull`, local
+  checkout renamed to `hull/`). Step 4 is done locally:
+  `align-hull-repo-rename` merged, pushed and verified at `ca79dca2`,
+  `kit-ref-9` tagged and pushed at `ca79dca2`, and Unit B
+  (`adopt-kit-ref-9-and-sync-hull-rename`) adopted `kit-ref-9`, synced
+  `AGENTS.md` across all 11 kits and the workspace root, and updated kit
+  sibling lookups (awaiting operator push of the 11 kits and this `hull`
+  memory update). Next is step 5 (`v1.3.0` release). See
+  [open-items.md](open-items.md).
 - **Host-run history:** earlier wrapper host runs, adoptions and published
   kit references remain in Git and under
   [docs/validation/archive](../../../docs/validation/archive/hull-core.md);
