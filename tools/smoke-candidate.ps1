@@ -2,14 +2,15 @@
 #
 # Usage:
 #   powershell -File tools\smoke-candidate.ps1 -Archives DIR -Operator HANDLE `
-#       -HostDescription TEXT [-Product NAME|all|stale] [-Record FILE]
+#       -HostDescription TEXT [-Product NAME|all|stale] [-Record FILE] [-WorkDir DIR]
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$Archives,
     [Parameter(Mandatory = $true)][string]$Operator,
     [Parameter(Mandatory = $true)][string]$HostDescription,
     [string]$Product = 'stale',
-    [string]$Record = ''
+    [string]$Record = '',
+    [string]$WorkDir = ''
 )
 
 Set-StrictMode -Version 3
@@ -257,7 +258,18 @@ if ($selected.Count -eq 0) {
 
 $version = [string]$candidates.version
 $commit = [string]$candidates.commit
-$tempDirectory = Join-Path ([IO.Path]::GetTempPath()) ('hull-smoke-' + [Guid]::NewGuid().ToString('N'))
+if (-not [string]::IsNullOrEmpty($WorkDir)) {
+    $workParent = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WorkDir)
+    if (-not [IO.Directory]::Exists($workParent)) {
+        [void][IO.Directory]::CreateDirectory($workParent)
+    }
+} elseif (([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) -and
+        (-not [string]::IsNullOrEmpty($env:USERPROFILE))) {
+    $workParent = $env:USERPROFILE
+} else {
+    $workParent = [IO.Path]::GetTempPath()
+}
+$tempDirectory = Join-Path $workParent ('hull-smoke-' + [Guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($tempDirectory)
 $failures = 0
 try {
