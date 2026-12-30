@@ -28,35 +28,12 @@ Earlier pending modes and their evidence are archived in
 
 ## Operator cutover steps
 
-The local cutover merge is complete (`13637ce0`, archive sync `d347a4b2`), and
-steps 1 to 3 are done on `4171d540`:
-
-1. **Done (`4171d540`):** push `main` to GitHub and confirm the `verify` CI
-   job passes on the pushed commit.
-2. **Done:** rename the GitHub repository to `<owner>/hull`.
-3. **Done:** update `origin` to `<owner>/hull` and rename the local checkout
-   to `hull/`.
-4. **Done locally (awaiting operator push of the 11 kits and `hull`):**
-   - Unit A (`align-hull-repo-rename`): merged, pushed and verified at
-     `ca79dca2` (inventory id is now `hull`).
-   - Operator: tagged and pushed annotated `kit-ref-9` at `ca79dca2`.
-   - Unit B (`adopt-kit-ref-9-and-sync-hull-rename`): propagated `kit-ref-9`
-     into all 11 kits, synced `AGENTS.md` across all 11 kits and the workspace
-     root, updated kit sibling lookups and `../openspec/README.md`, and
-     updated this memory.
-5. Smoke-test the `v1.3.0` candidates on the supported hosts (`x86_64`
-   Windows/WSL and `aarch64` macOS Podman Machine), write `release-smoke.json`
-   in the monorepo checkout, publish the annotated `v1.3.0` family release with
-   `VERSION` and `CHANGELOG.md` at `1.3.0`, and verify the published release
-   with `python3 -I tools/verify-published-release.py --repo <owner>/hull
-   v1.3.0`.
-6. Archive the six wrapper GitHub repositories (`hull-amber`, `hull-cobalt`,
-   `hull-jade`, `hull-opal`, `hull-quartz`, `hull-slate`) once `v1.3.0` is
-   verified; their shared code, tests and records are already in this
-   monorepo.
-7. Refresh host installations from the published `v1.3.0` product archives
-   with `--hull-setup` or `--hull-qualify`, and retire the former wrapper
-   installations and checkouts.
+Completed on 2026-12-30 (`v1.3.0` published and verified at `8bd07586`, kits
+pushed at `kit-ref-9`, six former wrapper GitHub repositories archived, and
+operator macOS/Windows installations refreshed to `v1.3.0`); see
+[Product release v1.3.0 (2026-12-30)](../../../docs/validation/v1.3.md#product-release-v130-2026-12-30).
+Only optional local cleanup of the six retired wrapper checkouts beside `hull`
+remains.
 
 ## bbrelay and its kit
 
