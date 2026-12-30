@@ -87,7 +87,9 @@ checkout:
 
 A kit copies `toolchain-kit/.github/` unchanged into its own `.github/`. Its
 `tests/test_reference_copy.py` pins an annotated tag of this repository named
-`kit-ref-N`, the tag's commit and the SHA-256 of every copied file. The
+`kit-ref-N`, the tag's commit and the SHA-256 of every copied file, and
+compares the copy with the tag in a sibling `hull` checkout (kits pinned
+before `kit-ref-9` look for `hull-core`). The
 `kit-ref-N` series is independent of product releases. To change a shared kit
 file, change it here, tag the result `kit-ref-N+1`, and update each kit's copy
 and manifest in the same kit commit. Never edit a kit's copy directly.
@@ -145,8 +147,8 @@ a kit selects such software:
 - locked packages, such as `docgen-toolchain/image/requirements.lock`;
 - the GitHub Actions pinned by commit in every workflow.
 
-`tools/update-inputs.json` in `hull-core` declares each of these inputs for
-the 18 repositories. An entry gives the input's group (`products` or
+`tools/update-inputs.json` in the monorepo declares each of these inputs for
+the monorepo and the eleven kits. An entry gives the input's group (`products` or
 `kits`), its sources, its release line or channel and its support window. It
 also lists the locations that hold its pin: one owner and its copies. A change
 that adds a pin, moves one to another file or adds a copy updates the
@@ -488,7 +490,8 @@ root `AGENTS.md`, or an `AGENTS.md` without exactly one pair of block markers,
 exits 2 and writes nothing. Item names other than `block` exit 2.
 
 To change the block, edit it in the monorepo's `AGENTS.md`, run `sync`, and
-commit the same edit in every repository that it wrote, in the same change. A
+commit the same edit in every repository that it wrote, in the same change.
+After a block edit, `check block` reports every copy until `sync` runs. A
 new kit joins the list in [Toolchain kits](#toolchain-kits) and `KITS` in
 `tools/parity.py` in the same change; `tests/test_parity.py` checks that the
 two lists match.

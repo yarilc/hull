@@ -2,24 +2,24 @@
 
 ## Purpose
 
-Defines the family-wide contract for the shared digest-pinned `docker.io/library/node:24-bookworm-slim` runtime base image across `hull-core` and all Hull agent wrappers, ensuring lockstep updates, multi-architecture manifest coverage, and maintenance-gated rebuilds.
+Defines the family-wide contract for the shared digest-pinned `docker.io/library/node:24-bookworm-slim` runtime base image in `Containerfile.base` of the monorepo `hull`, from which every Hull product image starts, ensuring lockstep updates, multi-architecture manifest coverage, and maintenance-gated rebuilds.
 
 ## Requirements
 
-### Requirement: Hull repositories share one digest-pinned runtime base
+### Requirement: Hull products share one digest-pinned runtime base
 
-`hull-core` and every Hull agent wrapper (`hull-amber`, `hull-cobalt`, `hull-jade`, `hull-opal`, `hull-quartz`, `hull-slate`) SHALL pin their root `Containerfile` `FROM` line to the same registry digest of `docker.io/library/node:24-bookworm-slim`. Floating tags without a `@sha256:` digest SHALL NOT be used.
+`Containerfile.base` in the monorepo `hull` SHALL pin its `FROM` line to a registry digest of `docker.io/library/node:24-bookworm-slim`. The image of every product (`hull-core`, `hull-amber`, `hull-cobalt`, `hull-jade`, `hull-opal`, `hull-quartz` and `hull-slate`) SHALL start from that line through assembly. Floating tags without a `@sha256:` digest SHALL NOT be used.
 
 #### Scenario: Family-wide base digest alignment
 
-- **WHEN** an operator inspects the root `Containerfile` in `hull-core` and in every agent wrapper
-- **THEN** every root `Containerfile` declares the same `FROM docker.io/library/node:24-bookworm-slim@sha256:<digest>` line as `hull-core`
-- **AND** after a base update no repository in the family retains the previous digest in its root `Containerfile`
+- **WHEN** an operator inspects `Containerfile.base` and the `Containerfile` of every assembled product tree
+- **THEN** every product `Containerfile` declares the same `FROM docker.io/library/node:24-bookworm-slim@sha256:<digest>` line as `Containerfile.base`
+- **AND** after a base update no assembled product tree retains the previous digest in its `Containerfile`
 
 #### Scenario: Unpinned base image rejected
 
-- **WHEN** a root `Containerfile` references `docker.io/library/node:24-bookworm-slim` without a `@sha256:` digest
-- **THEN** that repository's image-pin unit test suite fails
+- **WHEN** `Containerfile.base` references `docker.io/library/node:24-bookworm-slim` without a `@sha256:` digest
+- **THEN** the monorepo's image-pin unit tests fail
 
 ### Requirement: Pinned base digest resolves to a multi-architecture manifest index
 

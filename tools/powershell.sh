@@ -5,9 +5,9 @@
 #
 # Usage: bash tools/powershell.sh <checkout>
 #
-# Reference-only: this tool lives in hull-core and is never copied. It
-# checks the reference or any wrapper checkout the same way, on PowerShell 7 in
-# the image built from tools/powershell.Containerfile. Building that image once
+# Reference-only: this tool lives in the `hull` monorepo and is never copied.
+# It checks the monorepo on PowerShell 7 in the image built from
+# tools/powershell.Containerfile. Building that image once
 # needs the network; the checks run with --network=none and the checkout
 # mounted read-only at its own path. Windows PowerShell 5.1 is validated on a
 # Windows host with tools/windows-validate.ps1.

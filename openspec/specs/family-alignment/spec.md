@@ -9,7 +9,7 @@ Keep the Hull family's shared workspace texts aligned across the monorepo and th
 ### Requirement: Guideline changes select the guideline check
 `tools/test-areas.json` SHALL map `AGENTS.md` and `CLAUDE.md` to the check `python3 -I tools/parity.py check block`, and `tools/parity.py` to its unit test module. It SHALL map no path to another item of the tool.
 
-#### Scenario: AGENTS.md edited in hull-core
+#### Scenario: AGENTS.md edited in the monorepo
 - **WHEN** a change edits the monorepo's `AGENTS.md` and the maintainer runs `python3 -I tools/select-tests.py`
 - **THEN** the printed checks include `python3 -I tools/parity.py check block`
 
@@ -22,12 +22,17 @@ Keep the Hull family's shared workspace texts aligned across the monorepo and th
 - **AND** it checks the `CLAUDE.md` of those twelve repositories and of the workspace root
 
 #### Scenario: Checkout under its new name
-- **WHEN** the monorepo checkout's directory is named `hull` instead of `hull-core`
+- **WHEN** the monorepo checkout's directory is `hull`, the repository's name, or another name such as `hull-core` in an older clone
 - **THEN** the tool takes that checkout as the source and reports the same result
 
 #### Scenario: Archived wrapper checkouts present
 - **WHEN** checkouts of the six former wrapper repositories are still present beside the monorepo
 - **THEN** the tool reads none of them
+
+#### Scenario: Copies before the block sync
+- **WHEN** the monorepo's block has changed, for example to name the `hull` checkout, and the eleven kits and the workspace root still hold the earlier block
+- **THEN** `python3 -I tools/parity.py check block` prints one line for each of the eleven kits and one for the workspace root, prints `claude: aligned`, and exits 1
+- **AND** it writes no file
 
 ### Requirement: Block check reports every difference
 `check` SHALL accept the item name `block`, or no item. It SHALL print one line for each copy of the block that differs from the source, naming the repository and the file, and one line for each `CLAUDE.md` that does not hold exactly `@AGENTS.md`. It SHALL exit 0 when nothing differs and 1 otherwise. It SHALL refuse any other item name with exit 2.

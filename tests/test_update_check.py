@@ -21,7 +21,7 @@ from sandbox_profile import test_setting  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / 'tools/update-check.py'
-CORE = 'hull-core'
+CORE = 'hull'
 # Test helpers that hold pins of the inventory. The selector runs the test modules that name a
 # helper, so naming each one here runs the coverage guard when it changes.
 PINNED_HELPERS = ('tests/systemd-sample.x86_64.Containerfile', 'tests/systemd-sample.aarch64.Containerfile',
@@ -165,10 +165,10 @@ class InventoryTests(FixtureWorkspace):
         self.assertNotIn(DIGEST, output)
         self.assertNotIn('checkout', output)
 
-    def test_checkout_named_hull_reports_the_same_inventory(self):
+    def test_checkout_named_other_reports_the_same_inventory(self):
         before = self.assert_status(self.run_inventory(), 0)
         checkout = self.workspace / CORE
-        renamed = self.workspace / 'hull'
+        renamed = self.workspace / 'hull-core'
         checkout.rename(renamed)
         self.save_inventory()
         result = subprocess.run(
@@ -181,10 +181,11 @@ class InventoryTests(FixtureWorkspace):
 
     def test_unknown_scope_values_fail_before_reading_checkouts(self):
         shutil.rmtree(self.workspace / KIT)
-        for arg in ('--group', '--repo', '--input'):
-            with self.subTest(arg=arg):
-                output = self.assert_status(self.run_inventory(arg, 'unknown-fixture'), 2)
-                self.assertIn('unknown-fixture', output)
+        for arg, value in (('--group', 'unknown-fixture'), ('--repo', 'unknown-fixture'),
+                           ('--input', 'unknown-fixture'), ('--repo', 'hull-core')):
+            with self.subTest(arg=arg, value=value):
+                output = self.assert_status(self.run_inventory(arg, value), 2)
+                self.assertIn(value, output)
 
     def test_support_requires_a_page_and_read_date_or_a_reason(self):
         for invalid in ({}, {'end': None}, {'end': '2028-04-30', 'read': '2026-12-22'}):
@@ -979,7 +980,7 @@ class InventoryGuardTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('hull_parity_for_update_check', ROOT / 'tools/parity.py')
         parity = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(parity)
-        self.assertEqual(self.data['repositories']['products'], ['hull-core'])
+        self.assertEqual(self.data['repositories']['products'], ['hull'])
         self.assertEqual(self.data['repositories']['kits'], list(parity.KITS))
 
     def test_no_former_wrapper_repository_remains(self):
@@ -1037,10 +1038,10 @@ class InventoryGuardTests(unittest.TestCase):
             with self.subTest(input=input_id):
                 entry = next(entry for entry in self.data['inputs'] if entry['id'] == input_id)
                 owners = [loc for loc in entry['locations'] if loc.get('owner')]
-                self.assertEqual([(loc['repo'], loc['path']) for loc in owners], [('hull-core', path)])
-                self.assertTrue(any(loc['repo'] == 'hull-core' and loc['path'].startswith('products/')
+                self.assertEqual([(loc['repo'], loc['path']) for loc in owners], [('hull', path)])
+                self.assertTrue(any(loc['repo'] == 'hull' and loc['path'].startswith('products/')
                                     and not loc.get('owner') for loc in entry['locations']))
-                self.assertEqual({loc['repo'] for loc in entry['locations']}, {'hull-core'})
+                self.assertEqual({loc['repo'] for loc in entry['locations']}, {'hull'})
 
     @unittest.skipUnless(shutil.which('git') and (ROOT / '.git').exists(), 'needs this checkout and git')
     def test_this_checkout_is_covered(self):

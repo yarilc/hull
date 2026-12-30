@@ -7,7 +7,7 @@ Give every update check of the Hull family the same starting point. A reference 
 ## Requirements
 
 ### Requirement: One inventory of pinned inputs
-`tools/update-inputs.json` in the monorepo SHALL declare every pinned upstream input of the family: the monorepo and the eleven toolchain kits. An entry SHALL name its group, `products` or `kits`, and its source. It SHALL also name its release line or stability channel, and the locations that hold its pin. One location SHALL be the owner. The others SHALL be copies that hold the same pin. Each location SHALL give a repository, a path and a pattern that reads the pin.
+`tools/update-inputs.json` in the monorepo SHALL declare every pinned upstream input of the family: the monorepo, as repository `hull`, and the eleven toolchain kits. An entry SHALL name its group, `products` or `kits`, and its source. It SHALL also name its release line or stability channel, and the locations that hold its pin. One location SHALL be the owner. The others SHALL be copies that hold the same pin. Each location SHALL give a repository, a path and a pattern that reads the pin.
 
 #### Scenario: Runtime base of the seven products
 - **WHEN** `Containerfile.base` pins the `node:24-bookworm-slim` digest that every product's image starts from
@@ -24,6 +24,10 @@ Give every update check of the Hull family the same starting point. A reference 
 #### Scenario: Release pinned by a kit recipe
 - **WHEN** `bbrelay-toolchain/recipes/bbrelay.json` pins bbrelay `0.1.0` in its `version` and its archive URL, and the kit's `README.md` names that release and archive
 - **THEN** the inventory holds one input `bbrelay`, whose owner is the recipe's `version`, and whose copies are the URL and the two README lines
+
+#### Scenario: Monorepo repository id
+- **WHEN** a location lies in the monorepo
+- **THEN** its `repo` is `hull`, and the inventory's `products` repositories are exactly `hull`
 
 ### Requirement: Support windows are declared
 Each input SHALL declare when its release line loses security support, with the vendor's lifecycle page. If the line has no dated end, the entry SHALL say so and give the reason. An example is an agent CLI that ships only its newest release.
@@ -48,7 +52,7 @@ Each input SHALL declare when its release line loses security support, with the 
 - **THEN** the tool reads the monorepo only and does not refuse the run
 
 #### Scenario: Checkout under its new name
-- **WHEN** the monorepo checkout's directory is named `hull` instead of `hull-core`
+- **WHEN** the monorepo checkout's directory is `hull`, the repository's name, or another name such as `hull-core` in an older clone
 - **THEN** the tool reads the monorepo's locations from that checkout and reports the same inventory
 
 ### Requirement: The inventory covers the repositories
@@ -181,6 +185,11 @@ Both commands SHALL accept `--group products|kits`, `--repo <name>` and `--input
 #### Scenario: Unknown repository
 - **WHEN** a maintainer runs `check --repo hull-onyx`
 - **THEN** the command exits 2 and names the unknown repository, before any query
+
+#### Scenario: Former repository name
+- **WHEN** a maintainer runs `inventory --repo hull-core` or `check --repo hull-core`
+- **THEN** the command exits 2 and names `hull-core` as an unknown repository, before it reads a checkout or sends a query
+- **AND** `--repo hull` selects the monorepo's locations
 
 ### Requirement: Requests carry no personal data
 The tool SHALL identify itself with a generic user agent. It SHALL send no user, account, workspace or project details. It SHALL contact only the hosts that the inventory's sources declare. When `GITHUB_TOKEN` is set, the tool SHALL send it only to `api.github.com`, and SHALL NOT print it.

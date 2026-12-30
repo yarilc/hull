@@ -632,7 +632,7 @@ class StaticProductTests(unittest.TestCase):
 
     def test_family_table_ignores_former_wrapper_checkouts(self):
         workspace = self.base / 'family-wrappers'
-        copy = copy_checkout(ROOT, workspace / 'hull-core')
+        copy = copy_checkout(ROOT, workspace / 'hull')
         wrapper = workspace / 'hull-amber' / 'agent'
         wrapper.mkdir(parents=True)
         (wrapper / 'profile.json').write_text(json.dumps(

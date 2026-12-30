@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render user-facing Markdown documentation from hull-core templates.
+"""Render user-facing Markdown documentation from the monorepo's templates.
 
 Usage:
   python3 -I tools/render_docs.py [--check]
