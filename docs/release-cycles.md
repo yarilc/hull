@@ -117,7 +117,10 @@ A product release needs no OpenSpec change.
    ```
 
    The PowerShell helper verifies `SHA256SUMS` with `Get-FileHash`, uses
-   `candidates.json`, runs each product's `.\<name>.ps1 --hull-install` (which
+   `candidates.json`, creates its temporary extraction and session workspace
+   under `%USERPROFILE%\hull-smoke-<id>` (outside `AppData`, which the launcher
+   refuses as a sensitive workspace; `-WorkDir` overrides the parent
+   directory), runs each product's `.\<name>.ps1 --hull-install` (which
    installs or refreshes the managed command), runs the version and session
    checks through that managed command, and records the `x86_64` runs in
    `release-smoke.json`. After the operator

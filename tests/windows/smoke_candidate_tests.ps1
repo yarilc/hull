@@ -52,7 +52,7 @@ function Get-TestCase {
 
 function Invoke-SmokeHelper {
     param([string]$Archives, [string]$Record, [string]$Product,
-          [string]$LocalAppData, [string]$HomeDir)
+          [string]$LocalAppData, [string]$HomeDir, [string]$WorkDir = '')
     $oldLocal = $env:LOCALAPPDATA
     $oldHome = $env:HOME
     $oldDate = $env:HULL_SMOKE_DATE
@@ -63,6 +63,9 @@ function Invoke-SmokeHelper {
         $arguments = @('-NoProfile', '-File', $script:Helper, '-Archives', $Archives,
                        '-Operator', 'operator', '-HostDescription', 'smoke host',
                        '-Product', $Product, '-Record', $Record)
+        if (-not [string]::IsNullOrEmpty($WorkDir)) {
+            $arguments += @('-WorkDir', $WorkDir)
+        }
         $output = (& $script:HostExe @arguments 2>&1 | Out-String)
         $code = $LASTEXITCODE
         return @{ Code = $code; Output = $output }
@@ -165,6 +168,19 @@ exit 2
         Assert-True ($result.Output -match 'checksum mismatch: hull-amber-v1\.3\.0\.zip') 'archive named'
         Assert-True (-not (Test-Path -LiteralPath $case.Record)) 'record not written'
         Assert-True (-not (Test-Path -LiteralPath (Join-Path $case.LocalAppData 'Programs'))) 'nothing installed'
+    }
+
+    Test-Case 'custom work directory is created and cleaned of smoke subdirectories' {
+        $case = Get-TestCase $work 'workdir'
+        $customWork = Join-Path $work 'custom-workdir'
+        $result = Invoke-SmokeHelper -Archives $case.Archives -Record $case.Record -Product 'hull-amber' `
+            -LocalAppData $case.LocalAppData -HomeDir $case.Home -WorkDir $customWork
+        Assert-Equal 0 $result.Code ('exit status: ' + $result.Output)
+        $expected = Join-Path (Join-Path $script:Fixtures 'golden') 'one-product.json'
+        Assert-Equal (Get-BytesBase64 $expected) (Get-BytesBase64 $case.Record) 'byte equality'
+        Assert-True (Test-Path -LiteralPath $customWork -PathType Container) 'custom workdir exists'
+        $leftovers = @(Get-ChildItem -LiteralPath $customWork -Filter 'hull-smoke-*')
+        Assert-Equal 0 $leftovers.Count 'no leftover hull-smoke-* directory'
     }
 } finally {
     Set-Location -LiteralPath $script:Location
