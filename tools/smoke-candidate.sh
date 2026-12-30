@@ -93,7 +93,20 @@ else
         || die '--product requires a name, all or stale'
 fi
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/hull-smoke-candidate.XXXXXX")
+tmp_parent=${TMPDIR:-/tmp}
+if [[ "$(uname -s)" == Darwin ]]; then
+    case "${TMPDIR:-}" in
+        "$HOME"/*|/Volumes/*) tmp_parent=${TMPDIR%/} ;;
+        *)
+            tmp_parent=$HOME/.cache
+            if [[ ! -d "$tmp_parent" ]]; then
+                mkdir -p -- "$tmp_parent"
+                chmod 700 "$tmp_parent"
+            fi
+            ;;
+    esac
+fi
+work=$(mktemp -d "$tmp_parent/hull-smoke-candidate.XXXXXX")
 chmod 700 "$work"
 cleanup() {
     if ((keep == 0)); then
@@ -266,14 +279,18 @@ print('\n'.join(selected))
 PY
 ) || exit 1
 
-if [[ -z "$selected" ]]; then
+selected_names=()
+while IFS= read -r name; do
+    [[ -n "$name" ]] && selected_names+=("$name")
+done <<< "$selected"
+
+if ((${#selected_names[@]} == 0)); then
     printf 'smoke-candidate: all products already have passing runs for this %s digest\n' "$arch"
     exit 0
 fi
 
 failures=0
-while IFS= read -r name; do
-    [[ -n "$name" ]] || continue
+for name in "${selected_names[@]}"; do
     digest=$(python3 -I - "$archives/candidates.json" "$name" <<'PY'
 import json, sys
 print(json.load(open(sys.argv[1], encoding='utf-8'))['products'][sys.argv[2]])
@@ -351,7 +368,7 @@ PY
     python3 -I -B "$package_release" --root "$root" --record-smoke "$name" "$arch" "$run_file"
     printf 'smoke-candidate: %s %s: setup=%s version=%s session=%s\n' \
         "$name" "$arch" "$setup_status" "$version_status" "$session_status"
-done <<< "$selected"
+done
 
 if ((failures > 0)); then
     exit 1

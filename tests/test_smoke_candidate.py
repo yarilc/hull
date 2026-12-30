@@ -2,7 +2,9 @@
 import os
 from pathlib import Path
 import pty
+import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -60,7 +62,10 @@ class SmokeCandidateTests(unittest.TestCase):
         self.bin = self.base / 'bin'
         self.bin.mkdir()
         uname = self.bin / 'uname'
-        uname.write_text('#!/bin/sh\nprintf "x86_64\\n"\n', encoding='utf-8')
+        uname.write_text(
+            '#!/bin/sh\n'
+            'if [ "${1:-}" = -m ]; then printf "x86_64\\n"; else printf "%s\\n" "${SMOKE_UNAME_S:-Linux}"; fi\n',
+            encoding='utf-8')
         uname.chmod(0o755)
         self.env = os.environ.copy()
         self.env.update({
@@ -112,6 +117,51 @@ class SmokeCandidateTests(unittest.TestCase):
         self.assertNotEqual(code, 0, output)
         self.assertIn('hull-amber x86_64: setup=pass version=fail session=pass', output)
         self.assertEqual(self.record.read_bytes(), (FIXTURES / 'golden/version-fail.json').read_bytes())
+
+    def test_macos_work_dir_uses_home_cache_when_tmpdir_not_shared(self):
+        env = dict(self.env, SMOKE_UNAME_S='Darwin', TMPDIR='/var/folders/zz/hull-smoke-test/T/')
+        cache = self.home / '.cache'
+        self.assertFalse(cache.exists())
+        code, output = self.run_helper('--operator', 'operator', '--host', 'smoke host',
+                                       '--product', 'hull-amber', '--archives', str(self.archives),
+                                       '--keep', env=env)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.record.read_bytes(), (FIXTURES / 'golden/one-product.json').read_bytes())
+        self.assertTrue(cache.is_dir())
+        self.assertEqual(stat.S_IMODE(cache.stat().st_mode), 0o700)
+        match = re.search(r'kept work directory (\S+)', output)
+        self.assertIsNotNone(match, output)
+        kept = Path(match.group(1))
+        self.addCleanup(shutil.rmtree, kept, True)
+        self.assertTrue(str(kept).startswith(str(cache / 'hull-smoke-candidate.')), str(kept))
+
+    def test_macos_work_dir_keeps_tmpdir_under_home(self):
+        shared_tmp = self.home / 'shared-tmp'
+        shared_tmp.mkdir(mode=0o700)
+        env = dict(self.env, SMOKE_UNAME_S='Darwin', TMPDIR=str(shared_tmp) + '/')
+        code, output = self.run_helper('--operator', 'operator', '--host', 'smoke host',
+                                       '--product', 'hull-amber', '--archives', str(self.archives),
+                                       '--keep', env=env)
+        self.assertEqual(code, 0, output)
+        match = re.search(r'kept work directory (\S+)', output)
+        self.assertIsNotNone(match, output)
+        kept = Path(match.group(1))
+        self.addCleanup(shutil.rmtree, kept, True)
+        self.assertEqual(kept.parent, shared_tmp)
+
+    def test_linux_work_dir_keeps_tmpdir_outside_home(self):
+        outside_tmp = self.base / 'linux-tmp'
+        outside_tmp.mkdir(mode=0o700)
+        env = dict(self.env, SMOKE_UNAME_S='Linux', TMPDIR=str(outside_tmp))
+        code, output = self.run_helper('--operator', 'operator', '--host', 'smoke host',
+                                       '--product', 'hull-amber', '--archives', str(self.archives),
+                                       '--keep', env=env)
+        self.assertEqual(code, 0, output)
+        match = re.search(r'kept work directory (\S+)', output)
+        self.assertIsNotNone(match, output)
+        kept = Path(match.group(1))
+        self.addCleanup(shutil.rmtree, kept, True)
+        self.assertEqual(kept.parent, outside_tmp)
 
     def test_non_terminal_refused(self):
         code, output = self.run_helper('--operator', 'operator', '--host', 'smoke host',

@@ -90,6 +90,8 @@ try {
         Assert-True ($result.Output -match 'hull-jade x86_64: setup=pass version=pass session=pass') 'jade summary'
         $expected = Join-Path (Join-Path $script:Fixtures 'golden') 'all-pass.json'
         Assert-Equal (Get-BytesBase64 $expected) (Get-BytesBase64 $case.Record) 'byte equality'
+        Assert-True (Test-Path -LiteralPath (Join-Path $case.LocalAppData 'Programs/hull-amber/hull-amber.ps1')) 'amber installed'
+        Assert-True (Test-Path -LiteralPath (Join-Path $case.LocalAppData 'Programs/hull-jade/hull-jade.ps1')) 'jade installed'
     }
 
     Test-Case 'one product selection matches the golden record' {
@@ -99,6 +101,29 @@ try {
         Assert-Equal 0 $result.Code ('exit status: ' + $result.Output)
         $expected = Join-Path (Join-Path $script:Fixtures 'golden') 'one-product.json'
         Assert-Equal (Get-BytesBase64 $expected) (Get-BytesBase64 $case.Record) 'byte equality'
+        Assert-True (Test-Path -LiteralPath (Join-Path $case.LocalAppData 'Programs/hull-amber/hull-amber.ps1')) 'amber installed'
+    }
+
+    Test-Case 'earlier installation refreshed' {
+        $case = Get-TestCase $work 'refresh'
+        $managedDir = Join-Path $case.LocalAppData 'Programs/hull-amber'
+        [void][IO.Directory]::CreateDirectory($managedDir)
+        $oldManaged = @'
+$ErrorActionPreference = 'Stop'
+if ($args -contains '--hull-version') {
+    Write-Output 'hull-amber 1.2.0'
+    exit 0
+}
+exit 2
+'@
+        [IO.File]::WriteAllText((Join-Path $managedDir 'hull-amber.ps1'), $oldManaged, [Text.Encoding]::ASCII)
+        $result = Invoke-SmokeHelper -Archives $case.Archives -Record $case.Record -Product 'hull-amber' `
+            -LocalAppData $case.LocalAppData -HomeDir $case.Home
+        Assert-Equal 0 $result.Code ('exit status: ' + $result.Output)
+        Assert-True ($result.Output -match 'hull-amber x86_64: setup=pass version=pass session=pass') 'amber refreshed'
+        $expected = Join-Path (Join-Path $script:Fixtures 'golden') 'one-product.json'
+        Assert-Equal (Get-BytesBase64 $expected) (Get-BytesBase64 $case.Record) 'byte equality'
+        Assert-True (Test-Path -LiteralPath (Join-Path $managedDir 'hull-amber.ps1')) 'amber installed'
     }
 
     Test-Case 'stale selection runs only missing products' {
@@ -113,7 +138,7 @@ try {
         Assert-True ($result.Output -notmatch 'hull-amber x86_64:') 'hull-amber not rerun'
         Assert-True ($result.Output -match 'hull-jade x86_64:') 'hull-jade rerun'
         Assert-True (-not (Test-Path -LiteralPath (Join-Path $case.LocalAppData 'Programs/hull-amber'))) 'amber not installed'
-        Assert-True (Test-Path -LiteralPath (Join-Path $case.LocalAppData 'Programs/hull-jade')) 'jade installed'
+        Assert-True (Test-Path -LiteralPath (Join-Path $case.LocalAppData 'Programs/hull-jade/hull-jade.ps1')) 'jade installed'
     }
 
     Test-Case 'failed version check is recorded' {
@@ -125,6 +150,8 @@ try {
         Assert-True ($result.Output -match 'hull-amber x86_64: setup=pass version=fail session=pass') 'failure summary'
         $expected = Join-Path (Join-Path $script:Fixtures 'golden') 'version-fail.json'
         Assert-Equal (Get-BytesBase64 $expected) (Get-BytesBase64 $case.Record) 'byte equality'
+        Assert-True (Test-Path -LiteralPath (Join-Path $case.LocalAppData 'Programs/hull-amber/hull-amber.ps1')) 'amber installed'
+        Assert-True (Test-Path -LiteralPath (Join-Path $case.LocalAppData 'Programs/hull-jade/hull-jade.ps1')) 'jade installed'
     }
 
     Test-Case 'checksum mismatch refuses before extraction' {
