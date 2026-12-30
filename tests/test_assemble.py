@@ -466,6 +466,27 @@ class HookSnapshotTests(unittest.TestCase):
         self.assertEqual(functions, {'agent_validate', 'snapshot'})
         self.assertEqual(variables['IFS'], 'declare -- IFS=" \n"')
 
+    def test_valueless_export_fallback_when_declare_p_fails(self):
+        bash = shutil.which('bash') or '/bin/bash'
+        script = '''declare() {
+    if [ "$1" = "-p" ] && [ "$2" = "UNSET_UPPER" ]; then return 1; fi
+    builtin declare "$@"
+}
+''' + self.assemble.HOOK_CHECK_SCRIPT
+        with tempfile.TemporaryDirectory(prefix='hook-fallback-', dir=test_setting('TEST_TMPDIR')) as temp:
+            base = Path(temp)
+            hook = base / 'hooks.sh'
+            hook.write_text('export UNSET_UPPER\n', encoding='utf-8')
+            args = [bash, '--noprofile', '--norc', '-c', script, '_',
+                    str(base / 'before'), str(base / 'after'), str(hook.resolve()),
+                    str(base / 'out'), str(base / 'err')]
+            result = subprocess.run(['env', '-i', *args], capture_output=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            before = self.assemble._hook_snapshot(base / 'before', 'fixture-agent')
+            after = self.assemble._hook_snapshot(base / 'after', 'fixture-agent')
+        self.assertNotIn('UNSET_UPPER', before[1])
+        self.assertEqual(after[1].get('UNSET_UPPER'), 'declare -x UNSET_UPPER')
+
     def test_malformed_snapshots_are_refused(self):
         cases = {
             'missing marker': 'declare -f snapshot\n',

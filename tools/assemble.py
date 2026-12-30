@@ -227,26 +227,8 @@ HOOK_CHECK_SCRIPT = r"""
 snapshot() {
     declare -F
     printf '\0--VARS--\0'
-    {
-        compgen -v
-        while IFS= read -r declaration || [[ -n "$declaration" ]]; do
-            case "$declaration" in
-                'declare -'*) ;;
-                *) continue ;;
-            esac
-            rest=${declaration#declare -}
-            flags=${rest%% *}
-            name=${rest#* }
-            case "$flags" in
-                *x*) ;;
-                *) continue ;;
-            esac
-            case "$name" in
-                ''|*[!A-Za-z0-9_]*) continue ;;
-            esac
-            printf '%s\n' "$name"
-        done < <(export -p)
-    } | while IFS= read -r n; do
+    seen='|'
+    while IFS= read -r n; do
         case "$n" in
             @DYNAMIC_VARIABLES@) continue ;;
         esac
@@ -258,8 +240,44 @@ snapshot() {
             printf '%s\0' "$n"
             declare -p "$n"
             printf '\0'
+            seen="$seen$n|"
         fi
-    done
+    done < <(compgen -v)
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        case "$line" in
+            *=*) continue ;;
+            'declare -'*) ;;
+            *) continue ;;
+        esac
+        rest=${line#declare -}
+        flags=${rest%% *}
+        n=${rest#* }
+        case "$flags" in
+            *x*) ;;
+            *) continue ;;
+        esac
+        case "$n" in
+            ''|*[!A-Za-z0-9_]*) continue ;;
+        esac
+        case "$seen" in
+            *"|$n|"*) continue ;;
+        esac
+        case "$n" in
+            @DYNAMIC_VARIABLES@) continue ;;
+        esac
+        case "$n" in
+            *[A-Z]*) ;;
+            *) continue ;;
+        esac
+        if declare -p "$n" >/dev/null 2>&1; then
+            printf '%s\0' "$n"
+            declare -p "$n"
+            printf '\0'
+        else
+            printf '%s\0%s\n\0' "$n" "$line"
+        fi
+        seen="$seen$n|"
+    done < <(export -p)
 }
 readonly -f snapshot
 snapshot > "$1"
