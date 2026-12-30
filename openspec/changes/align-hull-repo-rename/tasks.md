@@ -64,7 +64,7 @@ focused commits, after `python3 -I -B .github/scripts/privacy.py staged`.
 
 ## 2. Kit reference template
 
-- [ ] 2.1 Edit `toolchain-kit/test_reference_copy.py.in` (D3):
+- [x] 2.1 Edit `toolchain-kit/test_reference_copy.py.in` (D3):
   - `SIBLING = ROOT.parent / "hull"`;
   - the docstring names the `hull` monorepo and its
     `tools/propagate_kit.py`;

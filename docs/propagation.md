@@ -87,7 +87,9 @@ checkout:
 
 A kit copies `toolchain-kit/.github/` unchanged into its own `.github/`. Its
 `tests/test_reference_copy.py` pins an annotated tag of this repository named
-`kit-ref-N`, the tag's commit and the SHA-256 of every copied file. The
+`kit-ref-N`, the tag's commit and the SHA-256 of every copied file, and
+compares the copy with the tag in a sibling `hull` checkout (kits pinned
+before `kit-ref-9` look for `hull-core`). The
 `kit-ref-N` series is independent of product releases. To change a shared kit
 file, change it here, tag the result `kit-ref-N+1`, and update each kit's copy
 and manifest in the same kit commit. Never edit a kit's copy directly.
