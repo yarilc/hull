@@ -125,7 +125,7 @@ Commit each group in focused commits, after
 
 ## 5. Integration verification and record
 
-- [ ] 5.1 Run `python3 -I tools/select-tests.py`, and keep its output and
+- [x] 5.1 Run `python3 -I tools/select-tests.py`, and keep its output and
   `map sha256`. Run everything it prints. Independent checks run in
   parallel subagents on a cheaper, faster model, each with a prepared
   script, its own scratch directory and log. Also run:
@@ -144,7 +144,7 @@ Commit each group in focused commits, after
 
   Check each report against its log. Accept only failures caused by the
   session environment that `main` also shows in this session.
-- [ ] 5.2 Confirm that `python3 -I -B .github/scripts/package_release.py
+- [x] 5.2 Confirm that `python3 -I -B .github/scripts/package_release.py
   --product all --functional-hash` prints the seven digests of design D7.
   Confirm that `git diff --stat main...HEAD` touches only:
   - `tools/smoke-candidate.sh` and `tools/smoke-candidate.ps1`;
@@ -153,7 +153,7 @@ Commit each group in focused commits, after
   - `tests/fixtures/smoke/`;
   - `docs/release-cycles.md`;
   - this change directory.
-- [ ] 5.3 Write `verification.md` in this change directory. It holds:
+- [x] 5.3 Write `verification.md` in this change directory. It holds:
   - the `select-tests.py` output and `map sha256`;
   - one result per command;
   - the unavailable checks with their reasons;
@@ -164,7 +164,7 @@ Commit each group in focused commits, after
   Commit it. Verify that
   `python3 -I -B .github/scripts/privacy.py check --ref HEAD` passes, and
   that `git status` is clean.
-- [ ] 5.4 Remove the session's scratch subdirectories, and verify that they
+- [x] 5.4 Remove the session's scratch subdirectories, and verify that they
   are gone. Stop here: this session does not sync specs, archive, merge,
   tag or push.
 
