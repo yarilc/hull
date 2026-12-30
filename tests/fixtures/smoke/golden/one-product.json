@@ -4,7 +4,7 @@
       "x86_64": {
         "commit": "1111111111111111111111111111111111111111",
         "date": "2026-12-29",
-        "functional_sha256": "89498eb46fccad4852e4edbe502ab0b76d9e2f40c90cbba660996132db9bfbec",
+        "functional_sha256": "ad00a2e0639ed9fb1d43a6d9135b876f1cb0f25ca24867f4b5eaf118525b8f09",
         "host": "smoke host",
         "operator": "operator",
         "tests": {

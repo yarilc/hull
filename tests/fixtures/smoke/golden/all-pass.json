@@ -4,7 +4,7 @@
       "x86_64": {
         "commit": "1111111111111111111111111111111111111111",
         "date": "2026-12-29",
-        "functional_sha256": "89498eb46fccad4852e4edbe502ab0b76d9e2f40c90cbba660996132db9bfbec",
+        "functional_sha256": "ad00a2e0639ed9fb1d43a6d9135b876f1cb0f25ca24867f4b5eaf118525b8f09",
         "host": "smoke host",
         "operator": "operator",
         "tests": {
@@ -19,7 +19,7 @@
       "x86_64": {
         "commit": "1111111111111111111111111111111111111111",
         "date": "2026-12-29",
-        "functional_sha256": "be082772b11ea955ee316010505da423e3867de85f756f82f621330cb59d32ab",
+        "functional_sha256": "07ea12ffa1309b2221ce2cf130fd480be0f6626a63b9942d3a6527acfd01e10d",
         "host": "smoke host",
         "operator": "operator",
         "tests": {
