@@ -33,20 +33,17 @@ steps 1 to 3 are done on `4171d540`:
 
 1. **Done (`4171d540`):** push `main` to GitHub and confirm the `verify` CI
    job passes on the pushed commit.
-2. **Done:** rename the GitHub repository to `yarilc/hull`.
-3. **Done:** update `origin` to `git@github.com:yarilc/hull.git` and rename
-   the local checkout to `hull/`.
-4. Align and propagate the rename in three steps (the inventory id is now
-   `hull`, completed in Unit A):
-   - Unit A (`align-hull-repo-rename`): update specs, docs, inventory id,
-     `AGENTS.md` block and `toolchain-kit/test_reference_copy.py.in` in `hull`
-     (`parity.py check block` exits 1 until Unit B).
-   - Operator: push `hull` `main`, confirm `verify`, and create and push the
-     annotated tag `kit-ref-9` on that `main`.
-   - Unit B: propagate `kit-ref-9` into the eleven kits with
-     `tools/propagate_kit.py`, run `python3 -I tools/parity.py sync` and commit
-     the block in each kit, update kit sibling lookups, and update
-     `../AGENTS.md` and `../openspec/README.md`.
+2. **Done:** rename the GitHub repository to `<owner>/hull`.
+3. **Done:** update `origin` to `<owner>/hull` and rename the local checkout
+   to `hull/`.
+4. **Done locally (awaiting operator push of the 11 kits and `hull`):**
+   - Unit A (`align-hull-repo-rename`): merged, pushed and verified at
+     `ca79dca2` (inventory id is now `hull`).
+   - Operator: tagged and pushed annotated `kit-ref-9` at `ca79dca2`.
+   - Unit B (`adopt-kit-ref-9-and-sync-hull-rename`): propagated `kit-ref-9`
+     into all 11 kits, synced `AGENTS.md` across all 11 kits and the workspace
+     root, updated kit sibling lookups and `../openspec/README.md`, and
+     updated this memory.
 5. Smoke-test the `v1.3.0` candidates on the supported hosts (`x86_64`
    Windows/WSL and `aarch64` macOS Podman Machine), write `release-smoke.json`
    in the monorepo checkout, publish the annotated `v1.3.0` family release with
@@ -142,10 +139,18 @@ steps 1 to 3 are done on `4171d540`:
   change evaluates the move.
 - **Repository URLs still using `hull-core`:**
   `products/hull-core/agent/policies/default.json` `sources` and the
-  `project-egress-acl` spec examples still show `yarilc/hull-core` URLs
+  `project-egress-acl` spec examples still show `<owner>/hull-core` URLs
   (`align-hull-repo-rename` D9). GitHub redirects the old URL and the ACL
   examples do not depend on the repository name; update them in a later
   change.
+- **Kit OpenSpec specs still naming sibling `hull-core`:**
+  `openspec-toolchain/openspec/specs/openspec-toolchain/spec.md` (lines 38,
+  41) and `bbrelay-toolchain/openspec/specs/bbrelay-toolchain/spec.md` (lines
+  111, 114, 118) still name the sibling `hull-core` directory while their
+  tests look for `hull` (`adopt-kit-ref-9-and-sync-hull-rename`). Update them
+  in dedicated kit OpenSpec changes (and optionally make
+  `toolchain-kit/test_reference_copy.py.in` skip when `git` is absent in a
+  future `kit-ref-N`).
 - **Low-priority non-blocking audit-remediation follow-ups:** in `hull`,
   `docs/templates/windows.md.tmpl` `native.forwarded_env` and
   `tools/render_docs.py --help-only` fixture layout; resolving a relative
