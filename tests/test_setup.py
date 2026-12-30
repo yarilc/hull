@@ -49,15 +49,16 @@ def pty_run(command, env, cwd, answers, timeout=30):
     """Wait for prompts before sending answers; never leave an interactive child.
 
     A None answer sends SIGTERM. Python's input() loses a signal that arrives
-    between its prompt and its read, which a loaded host makes likely, so the
-    signal is repeated while the child neither exits nor writes."""
+    between its prompt and its read, which a loaded host makes likely, so
+    SIGTERM is repeated after 0.5 s of silence while the child has not exited,
+    including when trailing prompt bytes arrive after the first signal."""
     master, slave = pty.openpty()
     proc = subprocess.Popen(command, env=env, cwd=cwd, stdin=slave, stdout=slave, stderr=slave,
                             start_new_session=True)
     os.close(slave)
     output = b''
     offset = 0
-    signalled_at, signalled_size = None, 0
+    signalled_at = None
     deadline = time.monotonic() + timeout
     try:
         for prompt, answer in answers:
@@ -76,7 +77,7 @@ def pty_run(command, env, cwd, answers, timeout=30):
             offset = len(output)
             if answer is None:
                 proc.send_signal(signal.SIGTERM)
-                signalled_at, signalled_size = time.monotonic(), len(output)
+                signalled_at = time.monotonic()
             else:
                 os.write(master, answer.encode() + b'\n')
         while True:
@@ -91,10 +92,11 @@ def pty_run(command, env, cwd, answers, timeout=30):
                 if not chunk:
                     break
                 output += chunk
+                if signalled_at is not None:
+                    signalled_at = time.monotonic()
             elif proc.poll() is not None:
                 break
-            elif (signalled_at is not None and len(output) == signalled_size
-                  and time.monotonic() - signalled_at >= 0.5):
+            elif signalled_at is not None and time.monotonic() - signalled_at >= 0.5:
                 proc.send_signal(signal.SIGTERM)
                 signalled_at = time.monotonic()
         return proc.wait(timeout=2), output.decode(errors='replace')
@@ -222,6 +224,28 @@ class SetupTests(unittest.TestCase):
         if value['network'] == 'provider':
             result += [('Private native egress runtime directory', str(self.base / 'egress'))]
         return result
+
+    def test_pty_run_repeats_sigterm_after_trailing_prompt_bytes(self):
+        child = (
+            'import os, signal, sys, time\n'
+            'count = 0\n'
+            'def on_term(signum, frame):\n'
+            '    global count\n'
+            '    count += 1\n'
+            '    if count == 1:\n'
+            '        os.write(1, b" [default]: ")\n'
+            '    else:\n'
+            '        sys.exit(130)\n'
+            'signal.signal(signal.SIGTERM, on_term)\n'
+            'os.write(1, b"Prompt")\n'
+            'while True:\n'
+            '    time.sleep(0.01)\n'
+        )
+        code, output = pty_run([sys.executable, '-I', '-c', child], self.env, self.workspace,
+                               [('Prompt', None)], timeout=5)
+        self.assertEqual(code, 130)
+        self.assertIn('Prompt', output)
+        self.assertIn(' [default]: ', output)
 
     def test_diagnostics_reclassifies_only_complete_known_lines_at_any_chunk_boundary(self):
         for original, expected in ((b'ERRO[0074] Should restart: false\n', b'INFO[0074] Should restart: false\n'),

@@ -2003,7 +2003,7 @@ class LauncherHostStateTests(LauncherCase):
             '  image)\n'
             '    case "$2" in\n'
             '      exists) exit 0 ;;\n'
-            f'      inspect) case "$*" in *build-inputs-hash*) echo "{BUILD_HASH}" ;; *Os*) echo "linux $(uname -m | sed s/x86_64/amd64/\;s/aarch64/arm64/)" ;; esac ;;\n'
+            f'      inspect) case "$*" in *build-inputs-hash*) echo "{BUILD_HASH}" ;; *Os*) echo "linux $(uname -m | sed s/x86_64/amd64/\\;s/aarch64/arm64/)" ;; esac ;;\n'
             '    esac ;;\n'
             '  ps) : ;;\n'
             '  create) echo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" ;;\n'

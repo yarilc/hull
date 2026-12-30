@@ -199,7 +199,7 @@ for tool in pi podman bash bwrap bzip2 curl diff fd file find gawk git grep jq l
     command -v "$tool" >/dev/null || { echo "MISSING $tool"; exit 3; }
 done
 fd --version
-found=$(fd --type f '^fd-workspace-fixture\.txt$' .)
+found=$(fd --type f '^fd-workspace-fixture\\.txt$' .)
 test "${found#./}" = fd-workspace-fixture.txt
 nano --version >/dev/null && echo NANO_OK
 [ "$(awk '/^[[:space:]]*(un)?set[[:space:]]+historylog([[:space:]]|$)/ { directive = $1 " " $2 } END { print directive }' /etc/nanorc)" = "unset historylog" ] && echo NANORC_OK
