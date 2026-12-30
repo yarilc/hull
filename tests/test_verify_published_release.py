@@ -258,8 +258,8 @@ class VerifyPublishedReleaseTests(unittest.TestCase):
         checkout = self.case / 'checkout'
         checkout.mkdir()
         subprocess.run(['git', 'init', '-q', str(checkout)], check=True)
-        for url, owner in (('git@github.com:someone/hull-core.git', 'someone'),
-                           ('https://github.com/other/hull-core.git', 'other')):
+        for url, owner in (('git@github.com:someone/hull.git', 'someone'),
+                           ('https://github.com/other/hull.git', 'other')):
             with self.subTest(url=url):
                 subprocess.run(['git', 'remote', 'remove', 'origin'], cwd=checkout, capture_output=True)
                 subprocess.run(['git', 'remote', 'add', 'origin', url], cwd=checkout, check=True)

@@ -3,8 +3,8 @@
 #
 # Usage: bash tools/shellcheck.sh <checkout>
 #
-# Reference-only: this tool lives in hull-core and is never copied.
-# It checks the reference or any wrapper checkout the same way, with a pinned
+# Reference-only: this tool lives in the `hull` monorepo and is never copied.
+# It checks the monorepo with a pinned
 # ShellCheck (0.12.0) in a container without network, and exits with
 # ShellCheck's status. The checkout is mounted read-only at its own path.
 # When the checkout has tools/assemble.py, the generated agent/launcher.sh of

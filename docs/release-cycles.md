@@ -132,7 +132,7 @@ A product release needs no OpenSpec change.
    logged-in `gh`:
 
    ```bash
-   python3 -I tools/verify-published-release.py --repo <owner>/hull-core vX.Y.Z
+   python3 -I tools/verify-published-release.py --repo <owner>/hull vX.Y.Z
    ```
 
    It resolves the repository slug, requires both archives of every product
@@ -270,7 +270,7 @@ later, GNU tar, coreutils and its rootless Podman service. Fetch and check out
 the tag from the Mac.
 
 ```bash
-reference="$HOME/hull-releases/hull-core"
+reference="$HOME/hull-releases/hull"
 tag=vX.Y.Z
 git -C "$reference" fetch origin --tags
 git -C "$reference" switch --detach "$tag"

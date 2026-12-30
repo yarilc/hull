@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to `hull-core` are documented in this file.
+All notable changes to the `hull` monorepo are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Six agent products in `hull-core`.** `products/hull-amber/`,
+- **Six agent products in the monorepo.** `products/hull-amber/`,
   `products/hull-cobalt/`, `products/hull-jade/`, `products/hull-opal/`,
   `products/hull-quartz/` and `products/hull-slate/` hold the imported product
   definitions, image fragments, hooks, guides and install files. Each product's
@@ -115,6 +115,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Family release repository name.** The family release is published from the
+  GitHub repository `hull`. Product names, archives, commands and paths keep
+  their names.
 - **BREAKING:** The six wrapper repositories (`hull-amber`, `hull-cobalt`,
   `hull-jade`, `hull-opal`, `hull-quartz` and `hull-slate`) no longer release
   independently. Every Hull product is downloaded from this monorepo's family

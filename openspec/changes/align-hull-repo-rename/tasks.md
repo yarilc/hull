@@ -83,7 +83,7 @@ focused commits, after `python3 -I -B .github/scripts/privacy.py staged`.
   - `actionlint-kit` passes, or is recorded as unavailable with its reason.
 
   Commit the group.
-- [ ] 2.2 After that commit, run the end-to-end check of D3 under
+- [x] 2.2 After that commit, run the end-to-end check of D3 under
   `.scratch/align-hull-repo-rename/e2e/`:
   1. `git clone --no-local` the `hull` branch head into `e2e/hull` and run
      `git -C e2e/hull tag -a kit-ref-99 -m 'scratch check' HEAD`.
@@ -103,7 +103,7 @@ focused commits, after `python3 -I -B .github/scripts/privacy.py staged`.
 
 ## 3. Family workspace block and its fixtures
 
-- [ ] 3.1 Replace the block body in `AGENTS.md` with the text of D4:
+- [x] 3.1 Replace the block body in `AGENTS.md` with the text of D4:
   - keep the markers and the bullets that D4 leaves unchanged;
   - change both `hull-core/docs/propagation.md` references to
     `hull/docs/propagation.md`;
@@ -121,7 +121,7 @@ focused commits, after `python3 -I -B .github/scripts/privacy.py staged`.
     `claude: aligned`;
   - the kits and the workspace root files still match the baseline. Do
     not run `sync`.
-- [ ] 3.2 Update the fixtures (D5):
+- [x] 3.2 Update the fixtures (D5):
   - `tests/test_parity.py`: name the fixture checkout `hull`, and make the
     other-name test copy it to `hull-core` and expect `block: aligned`;
   - `tests/test_products.py`: make
@@ -134,7 +134,7 @@ focused commits, after `python3 -I -B .github/scripts/privacy.py staged`.
 
 ## 4. Current docs, tool comments and records
 
-- [ ] 4.1 Make these edits (D6):
+- [x] 4.1 Make these edits (D6):
   - `docs/release-cycles.md`: `--repo <owner>/hull vX.Y.Z`, and
     `reference="$HOME/hull-releases/hull"`. Keep the product tree examples.
   - `docs/validation/v1.3.md`: "assembled from `hull`" at line 31.
@@ -142,7 +142,7 @@ focused commits, after `python3 -I -B .github/scripts/privacy.py staged`.
   Verify with `git diff -U0` that each file changed only those lines, and
   that `git grep -n hull-core -- docs/release-cycles.md
   docs/validation/v1.3.md` shows only product references and archive links.
-- [ ] 4.2 In `CHANGELOG.md` (D6):
+- [x] 4.2 In `CHANGELOG.md` (D6):
   - make the header name the `hull` monorepo;
   - change "Six agent products in `hull-core`" to "in the monorepo";
   - add one entry, with no product prefix, at the top of `[Unreleased]`
@@ -152,7 +152,7 @@ focused commits, after `python3 -I -B .github/scripts/privacy.py staged`.
 
   Verify that every changed line lies above `## [1.2.0]`, and that the
   `privacy.py staged` check passes.
-- [ ] 4.3 Edit these comments (D6):
+- [x] 4.3 Edit these comments (D6):
   - `tools/test-areas.json` line 88: "from the `hull` checkout";
   - `tools/shellcheck.sh` and `tools/powershell.sh`: "lives in the `hull`
     monorepo and is never copied", without the retired wrapper wording;
@@ -166,7 +166,7 @@ focused commits, after `python3 -I -B .github/scripts/privacy.py staged`.
   - `python3 -I tools/render_docs.py --check` passes;
   - `bash tools/shellcheck.sh .` and `bash tools/powershell.sh .` pass, or
     are recorded as unavailable with the reason.
-- [ ] 4.4 Change the origin URLs in `tests/test_verify_published_release.py`
+- [x] 4.4 Change the origin URLs in `tests/test_verify_published_release.py`
   to `git@github.com:someone/hull.git` and
   `https://github.com/other/hull.git`. Verify that
   `python3 -B tools/parallel_tests.py test_verify_published_release`
@@ -174,13 +174,13 @@ focused commits, after `python3 -I -B .github/scripts/privacy.py staged`.
 
 ## 5. Shared memory and workspace history
 
-- [ ] 5.1 Update `openspec/workspace-history/README.md` (D7):
+- [x] 5.1 Update `openspec/workspace-history/README.md` (D7):
   - name `hull` where the text means the repository;
   - replace the retired `tools/propagate.py` mention;
   - keep the historical sentence about 2026-12-06 to 2026-12-11.
 
   Verify that every remaining `hull-core` in the file is historical.
-- [ ] 5.2 Update the memory files (D7), with `Updated: 2026-12-30` and
+- [x] 5.2 Update the memory files (D7), with `Updated: 2026-12-30` and
   matching index lines in `memory/README.md`:
   - `status.md`: `hull` is the monorepo, and cutover steps 1 to 3 are done
     on `4171d540`. Next before `v1.3.0` come this change, then the
