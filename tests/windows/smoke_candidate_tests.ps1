@@ -173,8 +173,16 @@ exit 2
     Test-Case 'custom work directory is created and cleaned of smoke subdirectories' {
         $case = Get-TestCase $work 'workdir'
         $customWork = Join-Path $work 'custom-workdir'
-        $result = Invoke-SmokeHelper -Archives $case.Archives -Record $case.Record -Product 'hull-amber' `
-            -LocalAppData $case.LocalAppData -HomeDir $case.Home -WorkDir $customWork
+        $blockedTemp = Join-Path (Split-Path -Parent $case.Record) 'tmpdir-file'
+        [IO.File]::WriteAllText($blockedTemp, 'not a directory', [Text.Encoding]::ASCII)
+        $oldTmpDir = $env:TMPDIR
+        try {
+            $env:TMPDIR = $blockedTemp
+            $result = Invoke-SmokeHelper -Archives $case.Archives -Record $case.Record -Product 'hull-amber' `
+                -LocalAppData $case.LocalAppData -HomeDir $case.Home -WorkDir $customWork
+        } finally {
+            $env:TMPDIR = $oldTmpDir
+        }
         Assert-Equal 0 $result.Code ('exit status: ' + $result.Output)
         $expected = Join-Path (Join-Path $script:Fixtures 'golden') 'one-product.json'
         Assert-Equal (Get-BytesBase64 $expected) (Get-BytesBase64 $case.Record) 'byte equality'
