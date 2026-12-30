@@ -1,13 +1,13 @@
 # Status
 
-Updated: 2026-12-29
+Updated: 2026-12-30
 
 - **Monorepo cutover complete:** Phases 1, 2 and 3 are archived and merged
   locally onto `main` (`13637ce0`), awaiting the operator push and GitHub
   cutover. Phase 3, `complete-hull-monorepo-cutover`, was archived in
   `d347a4b2`; its verification is
   [openspec/changes/archive/2026-12-29-complete-hull-monorepo-cutover/verification.md](../../changes/archive/2026-12-29-complete-hull-monorepo-cutover/verification.md).
-- **Monorepo layout:** `hull-core` is the Hull monorepo. `products/<name>/`
+- **Monorepo layout:** `hull` is the Hull monorepo. `products/<name>/`
   defines the seven products (`hull-core`, `hull-amber`, `hull-cobalt`,
   `hull-jade`, `hull-opal`, `hull-quartz`, `hull-slate`), assembled on demand
   by `tools/assemble.py`; `entry/`, `launcher/`, `network/`, `setup/` and the
@@ -17,7 +17,7 @@ Updated: 2026-12-29
   history is in Git and
   [the archived records](../../../docs/validation/archive/hull-core.md).
 - **Release model:** continuous-cycle work merges on `main`; a product release
-  is one annotated `vX.Y.Z` tag in `hull-core`, with `VERSION` and
+  is one annotated `vX.Y.Z` tag in `hull`, with `VERSION` and
   `CHANGELOG.md` at `X.Y.Z`, a candidate smoke record in `release-smoke.json`,
   family packaging in `.github/workflows/release.yml`, and published-release
   verification. Records follow
@@ -40,15 +40,17 @@ Updated: 2026-12-29
   macOS Podman Machine for release host runs; a native Linux host and a Rocky
   Linux 9 lab host with Python 3.9.
 - **Workspace:** sibling kit checkouts and the independent `bbrelay` checkout
-  remain beside `hull-core`; family-wide history and memory live under
-  `hull-core/openspec/workspace-history/`. The workspace root is not a Git
+  remain beside `hull`; family-wide history and memory live under
+  `hull/openspec/workspace-history/`. The workspace root is not a Git
   repository.
-- **Operator cutover awaited:** push `main` and confirm CI, rename `hull-core`
-  to `hull` on GitHub, update `origin` and branch protection, sync the
-  `AGENTS.md` block across the eleven kits and adopt a `kit-ref-N` naming the
-  renamed checkout, smoke and publish/verify `v1.3.0`, archive the six wrapper
-  GitHub repositories, and refresh host installations. The exact sequence is
-  in [open-items.md](open-items.md).
+- **Cutover state:** steps 1 to 3 are done on `4171d540` (push and `verify`,
+  GitHub rename to `yarilc/hull`, `origin` set to
+  `git@github.com:yarilc/hull.git`, local checkout renamed to `hull/`). Next
+  before `v1.3.0`: this change (`align-hull-repo-rename`, Unit A), the
+  operator push of `hull` `main` with annotated `kit-ref-9`, then Unit B
+  (propagate `kit-ref-9`, sync the `AGENTS.md` block, update kit sibling
+  lookups and workspace root files). `tools/parity.py check block` exits 1
+  until Unit B; that is expected. See [open-items.md](open-items.md).
 - **Host-run history:** earlier wrapper host runs, adoptions and published
   kit references remain in Git and under
   [docs/validation/archive](../../../docs/validation/archive/hull-core.md);

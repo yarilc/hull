@@ -1,6 +1,6 @@
 # Shared agent memory
 
-Updated: 2026-12-29
+Updated: 2026-12-30
 
 What every agent of the Hull family should know about this workspace that no
 repository records: where the family stands, open follow-ups, how the user
@@ -17,12 +17,12 @@ update it: Claude, Codex, OpenCode, Pi, Rovo Dev, Antigravity or another.
 - Keep one topic per file, as short bullet entries. A practice carries a "Why"
   and a "How to apply".
 - When you change a file, update its `Updated:` line and its line in the index
-  below. Commit the change in `hull-core`: on `main` when `hull-core` is clean
+  below. Commit the change in `hull`: on `main` when `hull` is clean
   on `main`, otherwise on the branch of the change you are working on. Push only
   when the user asks.
 - When the repositories contradict an entry, correct or remove the entry
   instead of acting on it.
-- This memory is published with `hull-core`. Name the user only as "the user"
+- This memory is published with `hull`. Name the user only as "the user"
   or "the operator". Write no email address, credential, token or account
   detail.
 - Keep all agent instructions and notes in `AGENTS.md` or here. No harness
@@ -32,14 +32,14 @@ update it: Claude, Codex, OpenCode, Pi, Rovo Dev, Antigravity or another.
 ## Index
 
 - [status.md](status.md): monorepo layout, cutover state, release model,
-  hosts and next steps. Updated 2026-12-29.
+  hosts and next steps. Updated 2026-12-30.
 - [open-items.md](open-items.md): the v1.3.0 host runs, operator cutover
   steps, bbrelay and bbrelay-toolchain follow-ups, update checks and watches,
-  and candidate changes, with links to their records. Updated 2026-12-29.
+  and candidate changes, with links to their records. Updated 2026-12-30.
 - [working-practices.md](working-practices.md): how the user wants work done,
   beyond the `AGENTS.md` block: scope, limits, runner modes in change
   sessions, subagent runs, OpenSpec, releases, smoke tests and records, kits.
-  Updated 2026-12-29.
+  Updated 2026-12-30.
 - [session-environment.md](session-environment.md): what an agent session in a
   Hull wrapper looks like on each host, its traps and their workarounds.
-  Updated 2026-12-27.
+  Updated 2026-12-30.

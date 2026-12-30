@@ -1,6 +1,6 @@
 # Working practices
 
-Updated: 2026-12-29
+Updated: 2026-12-30
 
 How the user wants work done, beyond the "Family workspace" block of
 `AGENTS.md`.
@@ -131,7 +131,7 @@ These come in addition to `docs/release-cycles.md`, `docs/propagation.md` and
   `--no-ff` using `Merge <subject>`. A planned change keeps its verification in
   `verification.md` in the change directory.
 - **Product release:** one version `X.Y.Z` for all seven products. The
-  `CHANGELOG.md` in `hull-core` is the family changelog; product-specific
+  `CHANGELOG.md` in `hull` is the family changelog; product-specific
   entries start with the bold product name, and a shared change has no prefix.
   Set `VERSION`, move `[Unreleased]` to `[X.Y.Z]`, run the candidate smoke
   helpers on `x86_64` and `aarch64`, and commit only `release-smoke.json` on

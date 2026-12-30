@@ -1,13 +1,13 @@
 # Workspace history
 
 This directory keeps artifacts that matter to the whole Hull family, as history
-or as shared reference, but are not specs or changes of `hull-core`. The
+or as shared reference, but are not specs or changes of `hull`. The
 workspace root that holds the sibling checkouts is not a Git repository, so
 anything kept only there can be lost. It belongs here, added through a
-`hull-core` commit.
+`hull` commit.
 
-The OpenSpec CLI does not read this directory, `tools/propagate.py` does not
-list it among the reference's changes, and release archives do not include it.
+The OpenSpec CLI does not read or list this directory, and release archives do
+not include it.
 `tools/legacy-names.py` treats it as history.
 
 Each kind of artifact has its own subdirectory:

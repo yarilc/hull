@@ -1,6 +1,6 @@
 # Open items
 
-Updated: 2026-12-29
+Updated: 2026-12-30
 
 Open follow-ups and backlog. Each item names the record or change it comes
 from. When an item closes, record the result there, then remove the item here.
@@ -28,20 +28,25 @@ Earlier pending modes and their evidence are archived in
 
 ## Operator cutover steps
 
-The local merge is complete (`13637ce0`, archive sync `d347a4b2`); the
-operator carries out this sequence when pushing and cutting over GitHub:
+The local cutover merge is complete (`13637ce0`, archive sync `d347a4b2`), and
+steps 1 to 3 are done on `4171d540`:
 
-1. Push `main` to GitHub and confirm the `verify` CI job passes on the pushed
-   commit.
-2. Rename the `hull-core` GitHub repository to `hull` (update repository
-   references and keep the checks/rulesets as GitHub requires).
-3. Update `origin` in every local clone to the renamed repository and move
-   branch protection if needed.
-4. Sync the `AGENTS.md` "Family workspace" block after the rename: edit the
-   block in the renamed checkout, run `python3 -I tools/parity.py sync` into
-   the eleven kit checkouts and workspace root, commit the block in each kit,
-   and adopt a `kit-ref-N` that names the new sibling directory (`hull`
-   instead of `hull-core`); update the inventory id to `hull` if wanted.
+1. **Done (`4171d540`):** push `main` to GitHub and confirm the `verify` CI
+   job passes on the pushed commit.
+2. **Done:** rename the GitHub repository to `yarilc/hull`.
+3. **Done:** update `origin` to `git@github.com:yarilc/hull.git` and rename
+   the local checkout to `hull/`.
+4. Align and propagate the rename in three steps (the inventory id is now
+   `hull`, completed in Unit A):
+   - Unit A (`align-hull-repo-rename`): update specs, docs, inventory id,
+     `AGENTS.md` block and `toolchain-kit/test_reference_copy.py.in` in `hull`
+     (`parity.py check block` exits 1 until Unit B).
+   - Operator: push `hull` `main`, confirm `verify`, and create and push the
+     annotated tag `kit-ref-9` on that `main`.
+   - Unit B: propagate `kit-ref-9` into the eleven kits with
+     `tools/propagate_kit.py`, run `python3 -I tools/parity.py sync` and commit
+     the block in each kit, update kit sibling lookups, and update
+     `../AGENTS.md` and `../openspec/README.md`.
 5. Smoke-test the `v1.3.0` candidates on the supported hosts (`x86_64`
    Windows/WSL and `aarch64` macOS Podman Machine), write `release-smoke.json`
    in the monorepo checkout, publish the annotated `v1.3.0` family release with
@@ -135,13 +140,19 @@ operator carries out this sequence when pushing and cutting over GitHub:
   Under the update admission policy (no Beta admissions), `hull-opal` remains
   on `acli` `1.3.43-stable` until `rovo` reaches stable GA and a dedicated
   change evaluates the move.
-- **Low-priority non-blocking audit-remediation follow-ups:** in `hull-core`,
+- **Repository URLs still using `hull-core`:**
+  `products/hull-core/agent/policies/default.json` `sources` and the
+  `project-egress-acl` spec examples still show `yarilc/hull-core` URLs
+  (`align-hull-repo-rename` D9). GitHub redirects the old URL and the ACL
+  examples do not depend on the repository name; update them in a later
+  change.
+- **Low-priority non-blocking audit-remediation follow-ups:** in `hull`,
   `docs/templates/windows.md.tmpl` `native.forwarded_env` and
   `tools/render_docs.py --help-only` fixture layout; resolving a relative
   `HULL_REFERENCE_DIR` in kit unit tests; adding a Podman Machine recreation
   note to `powershell-toolchain/README.md`; dropping Windows-only
   `--hull-install` from `node-toolchain`/`rust-toolchain` macOS prerequisites;
-  and deciding in `hull-core` whether `toolchain-kit-storage` "Smoke tests
+  and deciding in `hull` whether `toolchain-kit-storage` "Smoke tests
   refuse an older Hull" applies to kits without cache/scratch variables and
   whether `toolchain-releases` notes archive-only smoke tests like
   `docgen-toolchain`. Record:

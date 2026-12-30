@@ -1,6 +1,6 @@
 # Session environment
 
-Updated: 2026-12-27
+Updated: 2026-12-30
 
 What an agent session inside a Hull wrapper looks like, and its traps.
 
@@ -76,7 +76,7 @@ What an agent session inside a Hull wrapper looks like, and its traps.
 - **Git clone on `virtiofs`.** On the macOS session workspace, a clone's
   `.git/config` can become invisible by path in less than a second. Git may
   then report a missing identity or configuration read error, or omit the
-  configured remote. [Validation record](../../../docs/validation.md#change-clean-alignment-pending-and-privacy-clone-2026-12-22)
+  configured remote. [Validation record](../../../docs/validation/archive/hull-core.md#change-clean-alignment-pending-and-privacy-clone-2026-12-22)
   - How to apply. Set `HULL_TEST_TMPDIR` to a new private directory under
     `/hull-scratch/<topic>/` for tests that clone. Listing `<clone>/.git`
     also makes the config visible again.
@@ -85,7 +85,7 @@ What an agent session inside a Hull wrapper looks like, and its traps.
   there. On native `/hull-scratch`, `shutil.copy2` and `copytree` stop with
   `EACCES` when they copy extended attributes from the workspace: the
   fixture root (`HULL_TEST_TMPDIR`) and `test_render_docs` fail there.
-  [Validation record](../../../docs/validation.md#change-tune-session-engine-capacity-2026-12-22)
+  [Validation record](../../../docs/validation/archive/hull-core.md#change-tune-session-engine-capacity-2026-12-22)
   - How to apply. For modules that import the fixture root, such as
     `test_launcher`, `test_wrapper` and `test_render_docs`, keep
     `HULL_TEST_TMPDIR` under `.scratch/<topic>/` (the clone tests above use
@@ -127,7 +127,7 @@ What an agent session inside a Hull wrapper looks like, and its traps.
 - **Fixture path length:** the `AF_UNIX` sockets of the setup tests stop with
   `AF_UNIX path too long` under a long `HULL_TEST_TMPDIR`.
   - How to apply: use a short directory such as `.scratch/<topic>/u-<name>`.
-- **`/usr/local/bin`:** remove it from `PATH` for the full `hull-core` unit
+- **`/usr/local/bin`:** remove it from `PATH` for the full monorepo unit
   suite. Otherwise the npm fixture stalls on port 18081, which the session's
   relay holds, and
   `test_npm_install_uses_rewritten_tarball_in_a_fresh_cache` can hang a
@@ -176,12 +176,12 @@ What an agent session inside a Hull wrapper looks like, and its traps.
   `.bbrelay/`, while `shutil.copy2` onto `/hull-scratch` hits SELinux xattr
   `EACCES`.
 - **`HULL_REFERENCE_DIR` in kit tests:** pass an **absolute** path to
-  `hull-core`, because recipe-check subprocesses run from temporary working
-  directories where a relative path such as `../hull-core` fails to resolve.
+  `hull`, because recipe-check subprocesses run from temporary working
+  directories where a relative path such as `../hull` fails to resolve.
 
 ## Known failures that are not regressions
 
-- **`hull-core` unit suite:** the failing IDs in a session are listed, with
+- **Monorepo unit suite:** the failing IDs in a session are listed, with
   their session reasons, in the record "Release `hull-ref-20`".
 - **`al2023-systemd-toolchain`:** on `aarch64`, seven cases in
   `tests/test_build_sh.py` (4 fail, 3 error) and three cases in
