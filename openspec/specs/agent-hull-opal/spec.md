@@ -138,7 +138,7 @@ Provider sessions SHALL admit only verified Rovo Dev and account destinations re
 
 ### Requirement: Diagnostic spike confidentiality
 
-The portable spike tool SHALL use a disposable home and avoid authentication by default. Authenticated probes SHALL require a separate explicit option, and reports SHALL exclude credential values, authorization headers, and response bodies. The tool and its guide SHALL stay maintainer files of `hull-core`, outside `products/hull-opal/` and every product archive.
+The portable spike tool SHALL use a disposable home and avoid authentication by default. Authenticated probes SHALL require a separate explicit option, and reports SHALL exclude credential values, authorization headers, and response bodies. The tool and its guide SHALL stay maintainer files of the monorepo `hull`, outside `products/hull-opal/` and every product archive.
 
 #### Scenario: Default diagnostic run
 

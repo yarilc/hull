@@ -18,11 +18,12 @@ The `AGENTS.md` of the monorepo and of each toolchain kit SHALL contain the fami
 - **THEN** `python3 -I tools/parity.py sync` writes it into every kit and the workspace root, and the block bodies have one SHA-256
 
 ### Requirement: The block states the workspace rules
-The block SHALL state the sibling layout and that the workspace root is unversioned. It SHALL state that family-wide changes and specs live in `hull-core/openspec/` and family history in `hull-core/openspec/workspace-history/`, and that session scratch goes under `.scratch/<topic>/` in the workspace root. It SHALL also state how subagents run checks, that documentation is in English and chat with the user in Italian, and that commits and merges stay local until the user asks for a push.
+The block SHALL state the sibling layout and that the workspace root is unversioned. It SHALL state that family-wide changes and specs live in `hull/openspec/` and family history in `hull/openspec/workspace-history/`, and that session scratch goes under `.scratch/<topic>/` in the workspace root. It SHALL also state how subagents run checks, that documentation is in English and chat with the user in Italian, and that commits and merges stay local until the user asks for a push.
 
 #### Scenario: Family change started from a wrapper
-- **WHEN** an agent working in a wrapper starts a change that touches every repository
-- **THEN** the block directs it to `hull-core/openspec/changes/`
+- **WHEN** an agent is asked, in a retired wrapper checkout, for a change that touches the family, and reads the block of the workspace root or of a kit
+- **THEN** the block directs it to `hull/openspec/changes/`
+- **AND** the retired wrapper checkout receives no change
 
 #### Scenario: Scratch for a check
 - **WHEN** an agent needs logs, scripts or a test temporary directory for a check
@@ -33,8 +34,13 @@ The block SHALL state the sibling layout and that the workspace root is unversio
 - **WHEN** an agent has committed and merged a change's work
 - **THEN** it does not push until the user asks
 
-### Requirement: Agents share one memory in hull-core
-The family SHALL keep one agent-neutral memory in `hull-core` under `openspec/workspace-history/memory/`, with a `README.md` that indexes every file in one line. Each file SHALL cover one topic and carry the date of its last update. The memory SHALL hold only what the repositories do not record, and SHALL NOT hold personal data, credentials or account details, because it is published with `hull-core`.
+#### Scenario: Sibling layout after the repository rename
+- **WHEN** an agent reads the block after the monorepo repository was renamed to `hull`
+- **THEN** the block names the sibling checkouts `hull` and the eleven toolchain kits, and uses `hull-core` only as the name of the reference product
+- **AND** it states that checkouts of the six retired wrapper repositories receive no family work
+
+### Requirement: Agents share one memory in the monorepo
+The family SHALL keep one agent-neutral memory in the monorepo `hull` under `openspec/workspace-history/memory/`, with a `README.md` that indexes every file in one line. Each file SHALL cover one topic and carry the date of its last update. The memory SHALL hold only what the repositories do not record, and SHALL NOT hold personal data, credentials or account details, because it is published with `hull`.
 
 #### Scenario: Agent looks for open follow-ups
 - **WHEN** an agent in any repository of the family needs the open follow-ups or a past decision of the user
@@ -49,15 +55,15 @@ The family SHALL keep one agent-neutral memory in `hull-core` under `openspec/wo
 - **THEN** the text names the user only as "the user" or "the operator", and holds no email address, credential, token or account detail
 
 ### Requirement: The block directs agents to the shared memory
-The family workspace block SHALL tell every agent to read the shared memory's index when a session starts, and to keep the memory current through `hull-core` commits. No agent SHALL keep a harness-private memory. Every instruction and note for the agents SHALL live in `AGENTS.md` or in the shared memory. A note that applies to one harness SHALL name that harness inside its entry.
+The family workspace block SHALL tell every agent to read the shared memory's index when a session starts, and to keep the memory current through `hull` commits. No agent SHALL keep a harness-private memory. Every instruction and note for the agents SHALL live in `AGENTS.md` or in the shared memory. A note that applies to one harness SHALL name that harness inside its entry.
 
 #### Scenario: Session starts in a wrapper
-- **WHEN** an agent starts in a wrapper checkout, such as Codex in `hull-jade`
-- **THEN** the block directs it to `hull-core/openspec/workspace-history/memory/README.md` before it relies on any earlier knowledge of the workspace
+- **WHEN** an agent starts in a retired wrapper checkout, such as Codex in `hull-jade`
+- **THEN** no tool keeps that checkout's block current, and the block of the workspace root and of every kit directs agents to `hull/openspec/workspace-history/memory/README.md` before they rely on any earlier knowledge of the workspace
 
 #### Scenario: Agent learns a lasting fact
 - **WHEN** an agent learns something that later sessions need and no repository records
-- **THEN** it updates the topic file and the index line, with the date, in a `hull-core` commit
+- **THEN** it updates the topic file and the index line, with the date, in a `hull` commit
 - **AND** it pushes only when the user asks
 
 #### Scenario: Entry contradicted by the repositories
@@ -71,6 +77,10 @@ The family workspace block SHALL tell every agent to read the shared memory's in
 #### Scenario: Instruction only in a harness-specific file
 - **WHEN** an instruction for the agents exists only in a file that one harness reads
 - **THEN** it is added to `AGENTS.md` or to the shared memory, so that every CLI reads it
+
+#### Scenario: Session starts in a kit
+- **WHEN** an agent starts in a toolchain kit checkout, such as Codex in `go-toolchain`
+- **THEN** the block directs it to `hull/openspec/workspace-history/memory/README.md` before it relies on any earlier knowledge of the workspace
 
 ### Requirement: Private email addresses stay out of new Git identities
 Each family repository SHALL require GitHub user noreply addresses for new human authors, committers and annotated taggers. Only the exact GitHub web-flow service address is additionally allowed for a committer. The check SHALL inspect raw identities independently of display aliases, cover every commit reachable beyond the repository's fixed public baseline, and refuse an incomplete inspection.
@@ -144,15 +154,15 @@ Local and hosted checks SHALL report the category and a safe location for each f
 - **AND** neither output stream nor the recorded validation summary contains the identifying text
 
 ### Requirement: The block directs agents to the update admission policy
-The family workspace block SHALL state that a pinned upstream input changes only to a release that the update admission policy admits. It SHALL name the section of `hull-core/docs/propagation.md` that describes the procedure.
+The family workspace block SHALL state that a pinned upstream input changes only to a release that the update admission policy admits. It SHALL name the section of `hull/docs/propagation.md` that describes the procedure.
 
 #### Scenario: Agent asked to update a component
-- **WHEN** an agent in a toolchain kit or a wrapper is asked to update a pinned upstream input
+- **WHEN** an agent in a toolchain kit or in the monorepo is asked to update a pinned upstream input
 - **THEN** the block directs it to the policy's procedure before it chooses a version
 
 #### Scenario: Same rule everywhere
-- **WHEN** `tools/parity.py check` runs after the rule is added
-- **THEN** the block, with the rule, is identical in all eighteen repositories and in the workspace root
+- **WHEN** `tools/parity.py check` runs after the rule is added and the block is synced
+- **THEN** the block, with the rule, is identical in the monorepo, in the eleven toolchain kits and in the workspace root
 
 ### Requirement: Family history is versioned in the monorepo
 An artifact with historical or shared value for the family that is not a spec or change of the monorepo SHALL be kept in the monorepo under `openspec/workspace-history/`, never only in the unversioned workspace root. Tools that list the monorepo's OpenSpec changes SHALL NOT count that directory, and release archives SHALL NOT include it.

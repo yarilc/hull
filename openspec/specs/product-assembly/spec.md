@@ -2,19 +2,16 @@
 
 ## Purpose
 
-Define every Hull product in `hull-core` as data under `products/<name>/`, and
-assemble any product deterministically into a complete, runnable tree from
-that definition and the shared root components, so that one repository can
-build, check and package each product without product-specific code.
+Define every Hull product in the monorepo `hull` as data under `products/<name>/`, and assemble any product deterministically into a complete, runnable tree from that definition and the shared root components, so that one repository can build, check and package each product without product-specific code.
 
 ## Requirements
 
 ### Requirement: Product definitions under products/
-`hull-core` SHALL define each product in `products/<name>/`, where `<name>` is the profile's `name`. A definition SHALL hold `agent/profile.json`, `agent/policies/default.json`, `agent/help.txt` and `Containerfile.agent`, and otherwise only optional `agent/readme-notes.md`, `agent/setup-notes.md` and `agent/hooks.sh`, guides in `docs/` and its `install.files`. Assembly SHALL refuse other files, symbolic links, missing required files and install paths that the tree takes from another source.
+The monorepo SHALL define each product in `products/<name>/`, where `<name>` is the profile's `name`. A definition SHALL hold `agent/profile.json`, `agent/policies/default.json`, `agent/help.txt` and `Containerfile.agent`, and otherwise only optional `agent/readme-notes.md`, `agent/setup-notes.md` and `agent/hooks.sh`, guides in `docs/` and its `install.files`. Assembly SHALL refuse other files, symbolic links, missing required files and install paths that the tree takes from another source.
 
 #### Scenario: Products are listed
-- **WHEN** `python3 -I tools/assemble.py list` runs in `hull-core`
-- **THEN** it prints the name of every product definition, one per line in sorted order, and `hull-core` is among them
+- **WHEN** `python3 -I tools/assemble.py list` runs in the monorepo checkout `hull`
+- **THEN** it prints the name of every product definition, one per line in sorted order, and the reference product `hull-core` is among them
 
 #### Scenario: Definition outside its layout
 - **WHEN** a definition holds an unlisted file or a symbolic link, lacks `Containerfile.agent` or an `install.files` path, or its directory name differs from its profile's `name`
@@ -103,7 +100,7 @@ An assembled product tree SHALL be produced only from its own definition and the
 - **THEN** every other product's assembled tree stays byte-identical, with the same modes
 
 #### Scenario: Seven real products assembled
-- **WHEN** the seven products of `hull-core` are assembled side by side
+- **WHEN** the seven products of the monorepo are assembled side by side
 - **THEN** no tree holds a file of another definition
 - **AND** another product's name, environment prefix or label namespace appears only in the family files, in `setup/family-paths.json` and in files rendered from the reference product's own notes
 
@@ -111,7 +108,7 @@ An assembled product tree SHALL be produced only from its own definition and the
 `products/` SHALL define the reference product `hull-core` and the agent products `hull-amber`, `hull-cobalt`, `hull-jade`, `hull-opal`, `hull-quartz` and `hull-slate`. An agent definition SHALL hold its fixed session settings in the profile's `native.environment`, and only the hooks the core calls and their private helpers in `agent/hooks.sh`. It SHALL declare `agent_build_args` only to pass a build argument.
 
 #### Scenario: Seven products are listed
-- **WHEN** `python3 -I tools/assemble.py list` runs in `hull-core`
+- **WHEN** `python3 -I tools/assemble.py list` runs in the monorepo checkout `hull`
 - **THEN** it prints `hull-amber`, `hull-cobalt`, `hull-core`, `hull-jade`, `hull-opal`, `hull-quartz` and `hull-slate`, one per line
 - **AND** `python3 -I tools/assemble.py check` passes for every one of them
 

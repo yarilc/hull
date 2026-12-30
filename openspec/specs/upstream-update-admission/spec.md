@@ -7,7 +7,7 @@ Defines how a pinned upstream input of any Hull family repository may change: wh
 ## Requirements
 
 ### Requirement: Pinned inputs change only to admitted releases
-A pinned upstream input SHALL change only to a release that this policy admits at an update check. Pinned upstream inputs are the versions, digests, checksums and lock entries by which `hull-core`, a wrapper or a toolchain kit selects third-party software, such as agent CLIs, images, kit components, locked packages and GitHub Actions. Keeping the current pin SHALL be allowed unless a requirement of this policy forces a move.
+A pinned upstream input SHALL change only to a release that this policy admits at an update check. Pinned upstream inputs are the versions, digests, checksums and lock entries by which the monorepo `hull`, one of its product definitions or a toolchain kit selects third-party software, such as agent CLIs, images, kit components, locked packages and GitHub Actions. Keeping the current pin SHALL be allowed unless a requirement of this policy forces a move.
 
 #### Scenario: Newer releases, none admitted
 - **WHEN** a check finds newer releases of an input and admits none of them
@@ -17,6 +17,10 @@ A pinned upstream input SHALL change only to a release that this policy admits a
 #### Scenario: Every kind of input
 - **WHEN** a maintainer updates a pinned GitHub Action, a package of a lock file or a kit's image digest
 - **THEN** the same conditions apply as for an agent CLI
+
+#### Scenario: Agent CLI of a product definition
+- **WHEN** a maintainer updates the agent CLI pinned in `products/hull-amber/Containerfile.agent` of the monorepo
+- **THEN** the same conditions apply as for every other input of the monorepo and the kits
 
 ### Requirement: Only general-availability builds are candidates
 A candidate SHALL be a general-availability release of the input's declared release line. Builds that the version, the registry or the vendor marks as not final SHALL be excluded: semantic-version pre-release identifiers, registry pre-release flags, and nightly, canary, alpha, beta, release candidate, preview, insiders, next, dev, test, snapshot or experimental builds, channels and tags. A floating tag SHALL NOT be pinned.
