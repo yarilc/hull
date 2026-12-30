@@ -384,7 +384,27 @@ try {
     }
 } finally {
     if ([IO.Directory]::Exists($tempDirectory)) {
-        Remove-Item -LiteralPath $tempDirectory -Recurse -Force
+        $cleanupError = ''
+        $removed = $false
+        for ($attempt = 1; $attempt -le 5; $attempt++) {
+            if (-not [IO.Directory]::Exists($tempDirectory)) {
+                $removed = $true
+                break
+            }
+            try {
+                Remove-Item -LiteralPath $tempDirectory -Recurse -Force -ErrorAction Stop
+                $removed = $true
+                break
+            } catch {
+                $cleanupError = $_.Exception.Message
+                if ($attempt -lt 5) {
+                    Start-Sleep -Milliseconds 250
+                }
+            }
+        }
+        if (-not $removed -and [IO.Directory]::Exists($tempDirectory)) {
+            [Console]::Error.WriteLine('smoke-candidate: warning: could not remove temporary work directory ' + $tempDirectory + ': ' + $cleanupError)
+        }
     }
 }
 if ($failures -gt 0) {
