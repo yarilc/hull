@@ -285,7 +285,7 @@ try {
         try {
             Push-Location -LiteralPath $treePath
             try {
-                & $hostExe -NoProfile -File $entryPath '--hull-setup'
+                & $hostExe -NoProfile -File $entryPath '--hull-install'
                 $setupCode = $LASTEXITCODE
             } finally {
                 Pop-Location
