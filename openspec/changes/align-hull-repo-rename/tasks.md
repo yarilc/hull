@@ -25,7 +25,7 @@ focused commits, after `python3 -I -B .github/scripts/privacy.py staged`.
 
 ## 1. Baseline and update-check inventory
 
-- [ ] 1.1 Record the baseline in `.scratch/align-hull-repo-rename/baseline/`:
+- [x] 1.1 Record the baseline in `.scratch/align-hull-repo-rename/baseline/`:
   - `git -C <dir> rev-parse HEAD` and `git -C <dir> status --porcelain` for
     each of the eleven kits, the six retired wrapper checkouts and
     `bbrelay`;
@@ -35,7 +35,7 @@ focused commits, after `python3 -I -B .github/scripts/privacy.py staged`.
   - the output of `python3 -I tools/parity.py check block`.
 
   Verify that each file exists and that the inventory run exited 0.
-- [ ] 1.2 In `tools/update-inputs.json`, set `repositories.products` to
+- [x] 1.2 In `tools/update-inputs.json`, set `repositories.products` to
   `["hull"]`, and replace every `"repo": "hull-core"` with `"repo": "hull"`
   (design D2). Add no alias. In `docs/propagation.md`, change the inventory
   sentence to "`tools/update-inputs.json` in the monorepo ... for the
@@ -48,7 +48,7 @@ focused commits, after `python3 -I -B .github/scripts/privacy.py staged`.
   - `inventory --repo hull` exits 0;
   - `inventory --repo hull-core` exits 2 and prints
     `--repo: unknown name hull-core`.
-- [ ] 1.3 Update `tests/test_update_check.py` (D2):
+- [x] 1.3 Update `tests/test_update_check.py` (D2):
   - set `CORE = 'hull'`;
   - make the renamed-checkout test move the fixture checkout `hull` to
     `hull-core` and expect the same inventory;

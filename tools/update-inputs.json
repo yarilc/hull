@@ -2,7 +2,7 @@
  "schema": 1,
  "repositories": {
   "products": [
-   "hull-core"
+   "hull"
   ],
   "kits": [
    "go-toolchain",
@@ -222,14 +222,14 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "products/hull-amber/Containerfile.agent",
      "form": "version",
      "pattern": "^ARG CLAUDE_CODE_VERSION=(?P<pin>\\S+)$",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "products/hull-amber/agent/policies/default.json",
      "form": "version",
      "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
@@ -262,14 +262,14 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "products/hull-jade/Containerfile.agent",
      "form": "version",
      "pattern": "^ARG CODEX_VERSION=(?P<pin>\\S+)$",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "products/hull-jade/agent/policies/default.json",
      "form": "version",
      "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
@@ -302,21 +302,21 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "products/hull-cobalt/Containerfile.agent",
      "form": "version",
      "pattern": "^ARG AGY_VERSION=(?P<pin>\\S+)$",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "products/hull-cobalt/Containerfile.agent",
      "form": "version",
      "pattern": "^ARG AGY_URL_AMD64=https://storage\\.googleapis\\.com/antigravity-public/antigravity-cli/(?P<pin>[0-9.]+)-\\d+/\\S+$",
      "owner": false
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "products/hull-cobalt/agent/policies/default.json",
      "form": "version",
      "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
@@ -347,21 +347,21 @@
    "final_suffix": "-stable",
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "products/hull-opal/Containerfile.agent",
      "form": "version",
      "pattern": "^ARG ACLI_VERSION=(?P<pin>\\S+)$",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "products/hull-opal/agent/policies/default.json",
      "form": "version",
      "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
      "owner": false
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "products/hull-opal/agent/policies/default.json",
      "form": "version",
      "pattern": "\"sources\": \\[\"https://acli\\.atlassian\\.com/linux/(?P<pin>[^/\"]+)/\"",
@@ -399,14 +399,14 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "products/hull-quartz/.version",
      "form": "version",
      "pattern": "^(?P<pin>\\d+\\.\\d+\\.\\d+)$",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "products/hull-quartz/agent/policies/default.json",
      "form": "version",
      "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
@@ -436,28 +436,28 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "products/hull-slate/Containerfile.agent",
      "form": "version",
      "pattern": "^ARG OPENCODE_VERSION=(?P<pin>\\S+)$",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "products/hull-slate/Containerfile.agent",
      "form": "version",
      "pattern": "^ARG OPENCODE_URL_AMD64=https://github\\.com/anomalyco/opencode/releases/download/v(?P<pin>[^/]+)/\\S+$",
      "owner": false
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "products/hull-slate/Containerfile.agent",
      "form": "version",
      "pattern": "^ARG OPENCODE_URL_ARM64=https://github\\.com/anomalyco/opencode/releases/download/v(?P<pin>[^/]+)/\\S+$",
      "owner": false
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "products/hull-slate/agent/policies/default.json",
      "form": "version",
      "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",
@@ -490,7 +490,7 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "Containerfile.base",
      "form": "index",
      "pattern": "^FROM docker\\.io/library/node:24-bookworm-slim@(?P<pin>sha256:[0-9a-f]{64})$",
@@ -523,7 +523,7 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "network/Containerfile",
      "form": "index",
      "pattern": "^FROM docker\\.io/library/python@(?P<pin>sha256:[0-9a-f]{64})$",
@@ -555,63 +555,63 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "network/guard-build.Containerfile",
      "form": "index",
      "pattern": "^FROM docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})$",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tests/test_setup.py",
      "form": "index",
      "pattern": "'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})'\\)$",
      "owner": false
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tests/engine_runtime_cases.py",
      "form": "amd64",
      "pattern": "^\\s+'x86_64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tests/engine_runtime_cases.py",
      "form": "arm64",
      "pattern": "^\\s+'aarch64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tests/engine_runtime_cases.py",
      "form": "arm64",
      "pattern": "^\\s+'arm64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
      "owner": false
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tests/test_network_runtime.py",
      "form": "amd64",
      "pattern": "^\\s+'x86_64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
      "owner": false
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tests/test_network_runtime.py",
      "form": "arm64",
      "pattern": "^\\s+'aarch64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
      "owner": false
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tests/test_network_runtime.py",
      "form": "arm64",
      "pattern": "^\\s+'arm64': 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})',$",
      "owner": false
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tools/windows-validate.ps1",
      "form": "amd64",
      "pattern": "^\\s*\\$image = 'docker\\.io/library/alpine@(?P<pin>sha256:[0-9a-f]{64})'$",
@@ -643,14 +643,14 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "launcher/engine/Containerfile",
      "form": "version",
      "pattern": "^FROM quay\\.io/podman/stable:v(?P<pin>\\d+\\.\\d+\\.\\d+)-immutable@",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "launcher/engine/Containerfile",
      "form": "index",
      "pattern": "^FROM quay\\.io/podman/stable:v\\S+-immutable@(?P<pin>sha256:[0-9a-f]{64})$",
@@ -686,14 +686,14 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tools/shellcheck.sh",
      "form": "version",
      "pattern": "^# ShellCheck \\((?P<pin>\\d+\\.\\d+\\.\\d+)\\) in a container",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tools/shellcheck.sh",
      "form": "amd64",
      "pattern": "^image=docker\\.io/koalaman/shellcheck@(?P<pin>sha256:[0-9a-f]{64})$",
@@ -726,7 +726,7 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tools/powershell.Containerfile",
      "form": "index",
      "pattern": "^FROM mcr\\.microsoft\\.com/dotnet/runtime-deps@(?P<pin>sha256:[0-9a-f]{64})$",
@@ -757,7 +757,7 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tools/powershell.sh",
      "form": "version",
      "pattern": "^pwsh_version=(?P<pin>\\S+)$",
@@ -786,14 +786,14 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tools/powershell.sh",
      "form": "version",
      "pattern": "^pssa_version=(?P<pin>\\S+)$",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": ".github/workflows/ci.yml",
      "form": "version",
      "pattern": "^\\s+pssa_version=(?P<pin>\\S+)$",
@@ -824,42 +824,42 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tests/systemd-sample.x86_64.Containerfile",
      "form": "amd64",
      "pattern": "^FROM docker\\.io/rockylinux/rockylinux:9-ubi-init@(?P<pin>sha256:[0-9a-f]{64})$",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tests/mirror_rpm_runtime.py",
      "form": "amd64",
      "pattern": "^    'x86_64': 'docker\\.io/rockylinux/rockylinux@(?P<pin>sha256:[0-9a-f]{64})',$",
      "owner": false
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tests/fixtures/mirror-molecule/molecule/default/targets.yml",
      "form": "amd64",
      "pattern": "^  x86_64: \"docker\\.io/rockylinux/rockylinux@(?P<pin>sha256:[0-9a-f]{64})\"$",
      "owner": false
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tests/systemd-sample.aarch64.Containerfile",
      "form": "arm64",
      "pattern": "^FROM docker\\.io/rockylinux/rockylinux:9-ubi-init@(?P<pin>sha256:[0-9a-f]{64})$",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tests/mirror_rpm_runtime.py",
      "form": "arm64",
      "pattern": "^    'aarch64': 'docker\\.io/rockylinux/rockylinux@(?P<pin>sha256:[0-9a-f]{64})',$",
      "owner": false
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tests/fixtures/mirror-molecule/molecule/default/targets.yml",
      "form": "arm64",
      "pattern": "^  aarch64: \"docker\\.io/rockylinux/rockylinux@(?P<pin>sha256:[0-9a-f]{64})\"$",
@@ -889,14 +889,14 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tools/windows-validate.ps1",
      "form": "version",
      "pattern": "\"name\": \"validate-node24\", \"version\": \"(?P<pin>[^\"]+)\"",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tools/windows-validate.ps1",
      "form": "version",
      "pattern": "\"url\": \"https://nodejs\\.org/dist/v(?P<pin>[^/]+)/",
@@ -926,21 +926,21 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tools/mirror-validate.sh",
      "form": "guid",
      "pattern": "^al2023_path=\"al2023/core/guids/(?P<pin>[0-9a-f]{64})/",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tools/mirror-validate.ps1",
      "form": "guid",
      "pattern": "^\\$al2023Path = 'al2023/core/guids/(?P<pin>[0-9a-f]{64})/",
      "owner": false
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "tools/mirror-validate.ps1",
      "form": "guid",
      "pattern": "\"base_url\": \"https://cdn\\.amazonlinux\\.com/al2023/core/guids/(?P<pin>[0-9a-f]{64})/",
@@ -974,21 +974,21 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": ".github/workflows/ci.yml",
      "form": "commit",
      "pattern": "uses: actions/checkout@(?P<pin>[0-9a-f]{40}) # v",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": ".github/workflows/ci.yml",
      "form": "version",
      "pattern": "uses: actions/checkout@[0-9a-f]{40} # v(?P<pin>\\S+)",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": ".github/workflows/release.yml",
      "form": "commit",
      "pattern": "uses: actions/checkout@(?P<pin>[0-9a-f]{40}) # v",
@@ -1022,21 +1022,21 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": ".github/workflows/ci.yml",
      "form": "commit",
      "pattern": "uses: actions/setup-python@(?P<pin>[0-9a-f]{40}) # v",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": ".github/workflows/ci.yml",
      "form": "version",
      "pattern": "uses: actions/setup-python@[0-9a-f]{40} # v(?P<pin>\\S+)",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": ".github/workflows/release.yml",
      "form": "commit",
      "pattern": "uses: actions/setup-python@(?P<pin>[0-9a-f]{40}) # v",
@@ -1070,14 +1070,14 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": ".github/workflows/release.yml",
      "form": "commit",
      "pattern": "uses: actions/attest-build-provenance@(?P<pin>[0-9a-f]{40}) # v",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": ".github/workflows/release.yml",
      "form": "version",
      "pattern": "uses: actions/attest-build-provenance@[0-9a-f]{40} # v(?P<pin>\\S+)",
@@ -1111,21 +1111,21 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "toolchain-kit/.github/workflows/ci.yml",
      "form": "commit",
      "pattern": "uses: actions/checkout@(?P<pin>[0-9a-f]{40}) # v",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "toolchain-kit/.github/workflows/ci.yml",
      "form": "version",
      "pattern": "uses: actions/checkout@[0-9a-f]{40} # v(?P<pin>\\S+)",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "toolchain-kit/.github/workflows/release.yml",
      "form": "commit",
      "pattern": "uses: actions/checkout@(?P<pin>[0-9a-f]{40}) # v",
@@ -1313,21 +1313,21 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "toolchain-kit/.github/workflows/ci.yml",
      "form": "commit",
      "pattern": "uses: actions/setup-python@(?P<pin>[0-9a-f]{40}) # v",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "toolchain-kit/.github/workflows/ci.yml",
      "form": "version",
      "pattern": "uses: actions/setup-python@[0-9a-f]{40} # v(?P<pin>\\S+)",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "toolchain-kit/.github/workflows/release.yml",
      "form": "commit",
      "pattern": "uses: actions/setup-python@(?P<pin>[0-9a-f]{40}) # v",
@@ -1515,14 +1515,14 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "toolchain-kit/.github/workflows/release.yml",
      "form": "commit",
      "pattern": "uses: actions/attest-build-provenance@(?P<pin>[0-9a-f]{40}) # v",
      "owner": true
     },
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "toolchain-kit/.github/workflows/release.yml",
      "form": "version",
      "pattern": "uses: actions/attest-build-provenance@[0-9a-f]{40} # v(?P<pin>\\S+)",
@@ -1628,7 +1628,7 @@
    },
    "locations": [
     {
-     "repo": "hull-core",
+     "repo": "hull",
      "path": "toolchain-kit/.github/workflows/ci.yml",
      "form": "version",
      "pattern": "^\\s+pssa_version=(?P<pin>\\S+)$",

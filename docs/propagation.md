@@ -145,8 +145,8 @@ a kit selects such software:
 - locked packages, such as `docgen-toolchain/image/requirements.lock`;
 - the GitHub Actions pinned by commit in every workflow.
 
-`tools/update-inputs.json` in `hull-core` declares each of these inputs for
-the 18 repositories. An entry gives the input's group (`products` or
+`tools/update-inputs.json` in the monorepo declares each of these inputs for
+the monorepo and the eleven kits. An entry gives the input's group (`products` or
 `kits`), its sources, its release line or channel and its support window. It
 also lists the locations that hold its pin: one owner and its copies. A change
 that adds a pin, moves one to another file or adds a copy updates the
