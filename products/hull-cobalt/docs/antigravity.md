@@ -73,9 +73,10 @@ Export `GEMINI_API_KEY` in the calling shell, then run:
 hull-cobalt -p "Describe this repository" --print-timeout 60s
 ```
 
-The wrapper forwards an existing key by name in unrestricted mode when the
-forwarding list includes it, or in provider mode with the
-`gemini-api` profile, without printing it or reading host credential files. A
+The wrapper forwards an existing key by name in `offline`, `mirror`, `audited`
+and `unrestricted` modes when the forwarding list includes it, or in `provider`
+mode with the `gemini-api` profile, without printing it or reading host
+credential files. A
 key alone does not select the provider. Missing keys produce native CLI
 diagnostics. Session-only `--settings` provider selection also works. Removing
 `modelProvider` restores account sign-in. ADC, Vertex AI and enterprise setup
@@ -85,7 +86,7 @@ On Windows, set `$env:GEMINI_API_KEY` before starting the wrapper.
 Use a path inside the Podman Machine distribution for
 `HULL_COBALT_CONFIG_DIR` and `HULL_COBALT_STATE_DIR`.
 The default managed command keeps account tokens in the host-backed
-configuration directory above. See [desktop setup and recovery](setup.md#windows-with-podman-machine).
+configuration directory above. See [desktop setup and recovery](../../../docs/templates/setup.md.tmpl#windows-with-podman-machine).
 
 ### Keyring migration
 
@@ -145,7 +146,7 @@ boundary; the guard is never relaxed for the internal sandbox.
 
 This finding applies to the tested versions and environment. Recheck internal
 sandbox compatibility after relevant CLI or engine updates; see the evidence
-and accepted limitation in [docs/validation/README.md](validation/README.md).
+and accepted limitation in [docs/validation/README.md](../../../docs/validation/README.md).
 
 ## TLS GREASE ECH compatibility
 
@@ -156,10 +157,10 @@ CONNECT proxy rejects any ClientHello carrying ECH or GREASE ECH with
 ECH from real ECH hiding another server name without weakening destination-name
 binding.
 
-Restricted sessions (`offline`, `mirror` including tunnel grants, and
-`provider`, including `--hull-shell`) set `GODEBUG=tlsechgrease=0` after
-toolchain and forwarded variables, so `agy` uses a supported non-ECH TLS
-configuration. `unrestricted` sessions leave `GODEBUG` unset and keep Go's
+Restricted sessions (`offline`, `mirror`, `audited` and `provider`, including
+`--hull-shell` and `mirror`/`audited` tunnel grants) set
+`GODEBUG=tlsechgrease=0` after toolchain and forwarded variables, so `agy` uses a
+supported non-ECH TLS configuration. `unrestricted` sessions leave `GODEBUG` unset and keep Go's
 default; listing `GODEBUG` in `HULL_COBALT_ENV_VARS` forwards the caller's value
 by name only in unrestricted sessions, while restricted sessions skip it with a
 notice. The proxy's `tls-ech` rejection and mandatory server-name binding are
@@ -172,23 +173,29 @@ refreshed protected installation and requalification.
 `telemetryEnabled: false` setting; no environment control was found. The
 `google-account` profile admits `play.googleapis.com`, because the operator
 sessions of 2026-11-11 required it together with the other account hosts, so
-account-mode telemetry reaches Google. The `gemini-api` profile, offline and
-mirror sessions deny it, and `unrestricted` sessions do not filter it. See
+account-mode telemetry reaches Google. The `gemini-api` profile denies it, as do
+`offline` and `mirror` sessions; `audited` sessions admit and log it, and
+`unrestricted` sessions do not filter it. See
 [Optional traffic and client behavior](#optional-traffic-and-client-behavior-measured-on-153-and-161)
-in the network contract.
+in this guide.
 
 ## Restricted-session limits
 
-In `offline`, `mirror` and `provider` sessions the guard leaves `agy` only
-own-loopback TCP, pipes and connected socket pairs, and the proxy admits only
-the hosts and mirror routes of the mode. `agy` itself works within these
-limits: its language server listens on loopback TCP. These workflows fail in
-restricted sessions, while the session and its restrictions stay unchanged:
+In `offline`, `mirror`, `audited` and `provider` sessions the guard leaves `agy`
+only own-loopback TCP, pipes and connected socket pairs. `offline` admits no
+external destinations. In the egress modes, the proxy admits only the hosts and
+mirror/local routes of the mode; `audited` also admits and logs public HTTPS on
+port 443. `agy` itself works within these limits: its language server listens on
+loopback TCP. The following workflows fail when the selected mode does not admit
+their required destination or transport, while the session and its restrictions
+stay unchanged:
 
 - extensions, MCP servers and remote connectors that need a host outside the
-  selected profile, including the built-in MCP server URLs of 1.6.4 on
-  `admob.googleapis.com`, `notebook.googleapis.com` and `mcp.figma.com`;
-- plugin installs that download from a host outside the selected profile;
+  destinations admitted by the selected mode, including the built-in MCP server
+  URLs of 1.6.4 on `admob.googleapis.com`, `notebook.googleapis.com` and
+  `mcp.figma.com` when those destinations are not admitted;
+- plugin installs that download from a host outside the destinations admitted by
+  the selected mode;
 - tools that listen on or connect to a named Unix socket;
 - tools that need a host service, such as a host Podman socket or a D-Bus
   bus;
@@ -196,10 +203,11 @@ restricted sessions, while the session and its restrictions stay unchanged:
   the guard (see
   [Known internal sandbox incompatibility](#known-internal-sandbox-incompatibility)).
 
-The guard is never relaxed for them. Work that needs another host or a named
-Unix socket runs only in an explicit `unrestricted` session, which has
-ordinary networking and no guard. No session has a D-Bus bus or a host Podman
-socket. The evidence is in [docs/validation/README.md](validation/README.md).
+The guard is never relaxed for them. Work that needs another host can use a mode
+and profile or route that admits it; `audited` is sufficient only for public
+HTTPS on port 443 that passes its TLS checks. Work that needs a named Unix socket
+requires an explicit `unrestricted` session, which has ordinary networking and
+no guard. No session has a D-Bus bus or a host Podman socket. The evidence is in [docs/validation/README.md](../../../docs/validation/README.md).
 
 ## Image dependencies and project tools
 
@@ -214,7 +222,7 @@ The package step of `Containerfile` installs two groups:
   `findutils`, `gawk`, `git`, `grep`, `jq`, `less`, `nano`, `patch`,
   `podman`, `procps`, `python3`, `ripgrep`, `sed`, `tar`, `unzip`,
   `util-linux`, `xz-utils` and `zip`. They provide the common toolset that
-  [docs/security.md](security.md#included-tools--image-pinning) describes.
+  [security guide](../../../docs/templates/security.md.tmpl#included-tools--image-pinning) describes.
 
 The image has no D-Bus daemon, GNOME keyring or libsecret tools. OpenSpec
 comes from the operator toolchain library, not from the image.
@@ -262,23 +270,29 @@ bit-for-bit reproducible.
 ### Updating pinned image inputs
 
 Move a pin only to a release that the family update admission policy admits
-(`hull-core` `docs/propagation.md`, "Updating pinned upstream inputs").
+(`hull` `docs/propagation.md`, "Updating pinned upstream inputs").
 
 1. Read `https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json`
    and `linux_arm64.json` for the new release.
-2. Record `AGY_VERSION`, both `AGY_URL_*` values and both `AGY_SHA512_*` values,
-   and any new base digest (from
-   `podman image inspect --format '{{.Digest}}'` after pulling
-   `docker.io/library/node:24-bookworm-slim`) in `Containerfile`. OpenSpec is
-   not an image input; update it through the toolchain library's recipe
-   procedure in [Toolchains & Container Tests](toolchains.md).
+2. In the monorepo, record `AGY_VERSION`, both `AGY_URL_*` values and both
+   `AGY_SHA512_*` values in `products/hull-cobalt/Containerfile.agent`, and any
+   new base digest in `Containerfile.base`. Capture the base digest with
+   `podman pull docker.io/library/node:24-bookworm-slim` followed by
+   `podman image inspect --format '{{index .RepoDigests 0}}'
+   docker.io/library/node:24-bookworm-slim`, and check it against the registry
+   index. OpenSpec is not an image input; update it through the toolchain
+   library's recipe procedure in
+   [Toolchains & Container Tests](../../../docs/templates/toolchains.md.tmpl).
 3. Rebuild explicitly with `HULL_COBALT_MAINTENANCE=1 hull-cobalt --hull-build`
    and check `agy --version` and that `openspec` is absent from the image.
 4. Update `tested.cli` in `agent/policies/default.json` to the same version
    (`tests/test_image_pins.py` checks it), remeasure the Google hosts, rerun
    the credential-free wrapper and image-pin suites and the applicable runtime
    checks, and requalify. Verify account login manually.
-5. Record the tested versions and results with the date in `docs/validation/README.md`.
+5. Record the tested versions and results in the applicable release record under
+   `docs/validation/`, or state change verification in the change's
+   `verification.md` or maintenance verification in the commit message as
+   directed by `docs/validation/README.md`.
 State persists across image updates; back it up separately if you need to
 restore application data as well as the executable.
 
@@ -325,8 +339,11 @@ hosts widen the profile beyond the model service:
 - `play.googleapis.com` receives the client's telemetry. See the optional
   traffic section below.
 
-`cloudcode-pa.googleapis.com` stays allowed provisionally: the proxy logs
-denials only, so whether `agy` uses it is not yet known. The sandbox Cloud Code
+`cloudcode-pa.googleapis.com` stays allowed provisionally: the 2026-11-11
+operator sessions did not establish whether `agy` uses it. The current proxy
+records allowed and denied connections in `traffic.jsonl`, with denials also in
+`denials.jsonl`; use `--hull-netlog --summary` on a new authenticated session to
+establish actual use. The sandbox Cloud Code
 variants `autopush-cloudcode-pa.sandbox.googleapis.com` and
 `preprod-daily-cloudcode-pa.sandbox.googleapis.com`, embedded in the binary,
 stay denied. The client's Cloud Code URL override is neither set nor forwarded,
@@ -335,8 +352,8 @@ enterprise and custom endpoints, ADC and other providers have no profile.
 
 In provider mode only `gemini-api` forwards `GEMINI_API_KEY`. `google-account`
 and operator profiles withhold it; when `HULL_COBALT_ENV_VARS` lists it, the
-launcher skips it with a notice. Offline, mirror and unrestricted sessions
-forward it, by name, only when `HULL_COBALT_ENV_VARS` lists it.
+launcher skips it with a notice. Offline, mirror, audited and unrestricted
+sessions forward it, by name, only when `HULL_COBALT_ENV_VARS` lists it.
 
 ### Optional traffic and client behavior (measured on 1.5.3 and 1.6.1)
 
@@ -381,5 +398,7 @@ prefix `HULL_COBALT`, labels `io.hull-cobalt.*`, images `localhost/hull-cobalt`,
 The shared copy, identifier scan, setup suite and alignment are done; shared
 suite, guard, mux, policy, feasibility and qualification results and wrapper,
 restricted runtime and guided setup acceptance are recorded in the validation
-record. Authenticated Google account and Gemini API-key checks remain
-operator-run and pending until all waves are complete.
+record. Operator-run `google-account` sessions verified `agy` 1.6.1; the
+authenticated `google-account` session on `agy` 1.6.4 without a manual `GODEBUG`
+override remains pending in `docs/validation/v1.3.md`. A real Gemini API key
+remains unverified; current operator host checks are listed in that record.

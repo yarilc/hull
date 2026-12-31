@@ -267,6 +267,19 @@ class AssembleTests(unittest.TestCase):
         self.assertEqual(help_run.returncode, 0, help_run.stderr)
         self.assertEqual(help_run.stdout, files['help/main.txt'][1])
 
+    def test_product_guide_links_are_rewritten_during_assembly(self):
+        guide = self.checkout / 'products/fixture-agent/docs/product-guide.md'
+        guide.write_text(guide.read_text(encoding='utf-8') + (
+            '\n[Rendered](../../../docs/templates/setup.md.tmpl#fixture-setup)\n'
+            '[Shared](../../../docs/network-contract.md#network-contract)\n'
+            '[Sibling](other.md#sibling)\n'), encoding='utf-8')
+        result, output = self.build('fixture-agent', name='guide-links')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = (output / 'fixture-agent/docs/product-guide.md').read_text(encoding='utf-8')
+        self.assertIn('[Rendered](setup.md#fixture-setup)', text)
+        self.assertIn('[Shared](network-contract.md#network-contract)', text)
+        self.assertIn('[Sibling](other.md#sibling)', text)
+
     def test_composed_containerfile_and_fragment_rules(self):
         result, output = self.build('fixture-agent', name='composed')
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -426,6 +439,48 @@ class AssembleTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(read_tree(output3 / 'fixture-agent'), agent_after)
         self.assertNotEqual(read_tree(output3 / 'fixture-shell'), shell_files)
+
+
+class ProductGuideLinkTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location('assemble_product_guide_links', TOOL)
+        cls.assemble = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.assemble)
+
+    def rewrite(self, text):
+        return self.assemble._rewrite_product_guide_links(text)
+
+    def test_rewrites_rendered_and_shared_documents_with_suffixes(self):
+        source = (
+            '[Setup](../../../docs/templates/setup.md.tmpl#windows-with-podman-machine)\n'
+            '[Windows](<../../../docs/templates/windows.md.tmpl?raw=1#guest> "guide")\n'
+            '[Validation](../../../docs/validation/README.md#policy)\n'
+            '[Network](../../../docs/network-contract.md)\n')
+        self.assertEqual(self.rewrite(source), (
+            '[Setup](setup.md#windows-with-podman-machine)\n'
+            '[Windows](<windows.md?raw=1#guest> "guide")\n'
+            '[Validation](validation/README.md#policy)\n'
+            '[Network](network-contract.md)\n'))
+
+    def test_leaves_fenced_blocks_and_inline_code_unchanged(self):
+        source = (
+            '`[Inline](../../../docs/templates/setup.md.tmpl)`\n'
+            '```markdown\n'
+            '[Fenced](../../../docs/network-contract.md)\n'
+            '```\n'
+            '[Real](../../../docs/templates/security.md.tmpl#included-tools)\n')
+        self.assertEqual(self.rewrite(source), source.replace(
+            '[Real](../../../docs/templates/security.md.tmpl#included-tools)',
+            '[Real](security.md#included-tools)'))
+
+    def test_leaves_sibling_external_and_unrendered_template_links_unchanged(self):
+        source = (
+            '[Sibling](providers.md#accounts)\n'
+            '[External](https://example.com/../../../docs/network-contract.md)\n'
+            '[Template](../../../docs/templates/README.md.tmpl)\n'
+            '[Parent](../network-contract.md)\n')
+        self.assertEqual(self.rewrite(source), source)
 
 
 class HookSnapshotTests(unittest.TestCase):

@@ -37,6 +37,15 @@ FAMILY_DOCUMENTS = ('network-contract',)
 MAINTAINER_DOCUMENTS = ('launcher-contract', 'launcher-test-map', 'propagation', 'validation', 'release-cycles')
 RESERVED_DOCUMENT_NAMES = frozenset(RENDERED_GUIDES + FAMILY_DOCUMENTS + MAINTAINER_DOCUMENTS)
 GUIDE_NAME = re.compile(r'[a-z0-9][a-z0-9._-]*\.md')
+MARKDOWN_FENCE = re.compile(r'^ {0,3}([~]{3,}|[\x60]{3,})(.*)$')
+# Match code spans before inline links so examples inside them stay untouched.
+MARKDOWN_TOKEN = re.compile(
+    r'(?<![\\\x60])(?P<ticks>\x60+)(?!\x60)(?:(?!\n[ \t]*\n).)*?(?<!\x60)(?P=ticks)(?!\x60)'
+    r'|(?<!\\)!?\[(?P<label>(?:\\[^\n]|[^\[\]\\\n]|\[[^\[\]\n]*\])*)\]\([ \t]*'
+    r'(?:<(?P<angle>[^<>\n]*)>|(?P<bare>(?:\\[^\n]|[^ \t\n()\\]|\((?:\\[^\n]|[^()\n\\])*\))*))'
+    r'''(?:[ \t]+(?:"(?:\\[^\n]|[^"\\\n])*"|'(?:\\[^\n]|[^'\\\n])*'|\([^)\n]*\)))?[ \t]*\)''',
+    re.DOTALL,
+)
 SKIPPED_PARTS = frozenset(('__pycache__', 'bin'))
 SCALARS = ('AGENT_NAME', 'AGENT_DISPLAY_NAME', 'AGENT_WRAPPER', 'AGENT_ENV_PREFIX', 'AGENT_LABEL_NAMESPACE',
            'AGENT_IMAGE', 'AGENT_PROXY_IMAGE', 'AGENT_HOME', 'AGENT_COMMAND', 'AGENT_EXEC', 'AGENT_CONFIG_DIR_ENV',
@@ -434,6 +443,63 @@ def _launcher_text(root, profile, hooks_text, policy_data):
     return data
 
 
+def _markdown_without_fences(markdown):
+    """Mask fenced examples while retaining offsets into the original document."""
+    lines = []
+    fence = ''
+    for line in markdown.splitlines(keepends=True):
+        body = line.rstrip('\n')
+        marker = MARKDOWN_FENCE.match(body)
+        if fence:
+            if marker and marker[1].startswith(fence) and not marker[2].strip():
+                fence = ''
+        elif marker:
+            fence = marker[1]
+        else:
+            lines.append(line)
+            continue
+        lines.append(' ' * len(body) + line[len(body):])
+    return ''.join(lines)
+
+
+def _rewrite_guide_destination(destination):
+    template_prefix = '../../../docs/templates/'
+    if destination.startswith(template_prefix):
+        target = destination[len(template_prefix):]
+        suffix_at = len(target)
+        for marker in '?#':
+            index = target.find(marker)
+            if index >= 0:
+                suffix_at = min(suffix_at, index)
+        stem, suffix = target[:suffix_at], target[suffix_at:]
+        if stem.endswith('.md.tmpl') and stem[:-len('.md.tmpl')] in RENDERED_GUIDES:
+            return stem[:-len('.md.tmpl')] + '.md' + suffix
+        return destination
+    docs_prefix = '../../../docs/'
+    if destination.startswith(docs_prefix):
+        return destination[len(docs_prefix):]
+    return destination
+
+
+def _rewrite_product_guide_links(markdown):
+    """Rewrite monorepo document links outside fenced blocks and code spans."""
+    chunks = []
+    cursor = 0
+    for match in MARKDOWN_TOKEN.finditer(_markdown_without_fences(markdown)):
+        if match['ticks']:
+            continue
+        group = 'angle' if match['angle'] is not None else 'bare'
+        destination = match[group]
+        rewritten = _rewrite_guide_destination(destination)
+        if rewritten == destination:
+            continue
+        start, end = match.span(group)
+        chunks.extend((markdown[cursor:start], rewritten))
+        cursor = end
+    chunks.append(markdown[cursor:])
+    return ''.join(chunks)
+
+
 def _check_guide_links(product, readme, guides):
     for rel in guides:
         filename = rel.split('/', 1)[1]
@@ -489,8 +555,13 @@ def product_tree(name, root=ROOT):
         add(required, _normal_mode(directory / required), (directory / required).read_bytes(),
             f'definition {required}')
     for guide in definition['guides']:
-        add(guide, _normal_mode(directory / guide), (directory / guide).read_bytes(),
-            f'product guide {guide}')
+        data = (directory / guide).read_bytes()
+        try:
+            text = data.decode('utf-8')
+        except UnicodeDecodeError:
+            raise AssembleError(f'product {name!r}: {guide} is not UTF-8') from None
+        rewritten = _rewrite_product_guide_links(text).encode('utf-8')
+        add(guide, _normal_mode(directory / guide), rewritten, f'product guide {guide}')
     for rel in profile.install_files:
         add(rel, _normal_mode(directory / rel), (directory / rel).read_bytes(),
             f'install file {rel}')

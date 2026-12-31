@@ -78,11 +78,13 @@ def copy_checkout(source, target):
         shutil.copytree(source / name, target / name, ignore=ignore)
     shutil.copytree(source / 'docs/templates', target / 'docs/templates', ignore=ignore)
     (target / 'docs').mkdir(parents=True, exist_ok=True)
+    for src in sorted((source / 'docs').glob('*.md')):
+        shutil.copy2(src, target / 'docs' / src.name)
     if (source / 'docs/validation').is_dir():
         shutil.copytree(source / 'docs/validation', target / 'docs/validation', ignore=ignore)
     (target / 'tools').mkdir(parents=True, exist_ok=True)
-    for rel in ('LICENSE', 'VERSION', 'CHANGELOG.md', 'Containerfile.base',
-                'docs/network-contract.md', 'tools/assemble.py', 'tools/render_docs.py'):
+    for rel in ('LICENSE', 'VERSION', 'CHANGELOG.md', 'README.md', 'Containerfile.base',
+                'tools/assemble.py', 'tools/render_docs.py'):
         src = source / rel
         if src.is_file():
             place = target / rel
@@ -127,14 +129,22 @@ def kit_template_urls(root=ROOT):
     return urls
 
 
+def landing_page_row(lines, name):
+    cell = rf'(?:`{re.escape(name)}`|\[{re.escape(name)}\]\([^)]+\))'
+    pattern = re.compile(rf'^\| {cell} \|')
+    return next((line for line in lines if pattern.match(line)), None)
+
+
 def landing_page_problems(root=ROOT, text=None):
     root = Path(root)
     readme = (root / 'README.md').read_text(encoding='utf-8') if text is None else text
     lines = readme.splitlines()
     problems = []
+    if 'seven products: `hull-core`' not in readme or 'plus six AI coding agents' not in readme:
+        problems.append('README.md: does not introduce hull-core plus six AI coding agents as seven products')
     for name in load_assembler(root).list_products(root):
         profile = profile_of(root, name)
-        row = next((line for line in lines if line.startswith(f'| `{name}` |')), None)
+        row = landing_page_row(lines, name)
         if row is None:
             problems.append(f'README.md: missing product row for {name}')
             continue
@@ -350,23 +360,117 @@ def readme_length_problems(name, tree):
     return []
 
 
-def document_link_problems(name, tree):
-    """Every non repository-only local link of the assembled README resolves in the tree."""
+def _cached_headings(packager, cache, key, text):
+    if key not in cache:
+        cache[key] = packager.markdown_headings(text)
+    return cache[key]
+
+
+def source_document_link_problems(root=ROOT, trees=None):
+    """Check local links in the landing page and monorepo product guides."""
+    root = Path(root)
+    assembler = load_assembler(root)
+    if trees is None:
+        trees = {name: assembler.product_tree(name, root) for name in assembler.list_products(root)}
+    documents = [root / 'README.md'] + sorted((root / 'products').glob('*/docs/*.md'))
     packager = load_packager()
     problems = []
-    text = tree['README.md'][1].decode('utf-8')
-    for _, destination, parts, target in packager.local_links('README.md', text):
-        if target in tree:
+    headings = {}
+    for path in documents:
+        document = path.relative_to(root).as_posix()
+        text = path.read_text(encoding='utf-8')
+        try:
+            links = list(packager.local_links(document, text))
+        except packager.PackagingError as error:
+            problems.append(str(error))
+            continue
+        product = document.split('/')[1] if document.startswith('products/') else None
+        for _, destination, parts, target in links:
+            prefix = f'{document}: link {destination!r}'
+            target_path = root / target
+            if not target_path.exists():
+                problems.append(f'{prefix} has no monorepo target {target}')
+                continue
+            if parts.path.endswith('/') and not target_path.is_dir():
+                problems.append(f'{prefix} requires a directory target {target}')
+                continue
+            if target.endswith('.md.tmpl'):
+                match = re.fullmatch(r'docs/templates/([a-z0-9][a-z0-9_-]*)\.md\.tmpl', target)
+                names = [product] if product else sorted(trees)
+                if not match or match[1] not in assembler.RENDERED_GUIDES:
+                    problems.append(f'{prefix} has no rendered guide target {target}')
+                    continue
+                for name in names:
+                    rendered = f'docs/{match[1]}.md'
+                    tree = trees.get(name, {})
+                    if rendered not in tree:
+                        problems.append(f'{prefix} has no rendered target {rendered} for {name}')
+                        continue
+                    if parts.fragment:
+                        key = ('assembled', name, rendered)
+                        anchors = _cached_headings(
+                            packager, headings, key, tree[rendered][1].decode('utf-8'))
+                        if unquote(parts.fragment) not in anchors:
+                            problems.append(f'{prefix} has no heading in {rendered} for {name}')
+                continue
+            if target_path.is_dir():
+                continue
             if parts.fragment and target.endswith('.md'):
-                headings = packager.markdown_headings(tree[target][1].decode('utf-8'))
-                if unquote(parts.fragment) not in headings:
-                    problems.append(f'{name}: README link: {destination!r} has no heading in {target}')
+                key = ('monorepo', str(root), target)
+                anchors = _cached_headings(
+                    packager, headings, key, target_path.read_text(encoding='utf-8'))
+                if unquote(parts.fragment) not in anchors:
+                    problems.append(f'{prefix} has no heading in {target}')
+    return problems
+
+
+def document_link_problems(name, tree, root=ROOT):
+    """Check the assembled README and every direct docs/*.md document."""
+    root = Path(root)
+    packager = load_packager()
+    problems = []
+    headings = {}
+    documents = ['README.md'] + sorted(
+        rel for rel in tree if rel.startswith('docs/') and rel.count('/') == 1 and rel.endswith('.md'))
+    for document in documents:
+        text = tree[document][1].decode('utf-8')
+        try:
+            links = list(packager.local_links(document, text))
+        except packager.PackagingError as error:
+            problems.append(f'{name}: {error}')
             continue
-        if target.endswith('/') and any(rel.startswith(target) for rel in tree):
-            continue
-        if packager.repository_only(target):
-            continue
-        problems.append(f'{name}: README link: {destination!r} has no target in the assembled tree')
+        for _, destination, parts, target in links:
+            prefix = f'{name}: {document}: link {destination!r}'
+            if target in tree:
+                if parts.path.endswith('/'):
+                    problems.append(f'{prefix} requires a directory target {target}')
+                elif parts.fragment and target.endswith('.md'):
+                    key = ('assembled', name, target)
+                    anchors = _cached_headings(
+                        packager, headings, key, tree[target][1].decode('utf-8'))
+                    if unquote(parts.fragment) not in anchors:
+                        problems.append(f'{prefix} has no heading in {target}')
+                continue
+            if target == '.' or any(rel.startswith(target.rstrip('/') + '/') for rel in tree):
+                continue
+            if packager.repository_only(target):
+                target_path = root / target
+                if not target_path.exists():
+                    problems.append(f'{prefix} has no monorepo target {target}')
+                    continue
+                if parts.path.endswith('/') and not target_path.is_dir():
+                    problems.append(f'{prefix} requires a directory target {target}')
+                    continue
+                if target_path.is_dir():
+                    continue
+                if parts.fragment and target.endswith('.md'):
+                    key = ('monorepo', str(root), target)
+                    anchors = _cached_headings(
+                        packager, headings, key, target_path.read_text(encoding='utf-8'))
+                    if unquote(parts.fragment) not in anchors:
+                        problems.append(f'{prefix} has no heading in monorepo {target}')
+                continue
+            problems.append(f'{prefix} has no target in the assembled tree')
     return problems
 
 
@@ -578,7 +682,42 @@ class StaticProductTests(unittest.TestCase):
             with self.subTest(product=name):
                 tree = self.trees[name]
                 self.assertEqual(readme_length_problems(name, tree), [])
-                self.assertEqual(document_link_problems(name, tree), [])
+                self.assertEqual(document_link_problems(name, tree, ROOT), [])
+
+    def test_monorepo_document_links(self):
+        self.assertEqual(source_document_link_problems(ROOT, self.trees), [])
+
+    def test_document_link_mutations_name_document_and_destination(self):
+        copy = copy_checkout(ROOT, self.base / 'document-link-mutations')
+        readme = copy / 'README.md'
+        original_readme = readme.read_text(encoding='utf-8')
+        readme.write_text(original_readme + '\n[Missing](docs/missing.md)\n', encoding='utf-8')
+        problems = source_document_link_problems(copy, self.trees)
+        self.assertTrue(any('README.md' in item and 'docs/missing.md' in item for item in problems), problems)
+
+        readme.write_text(original_readme, encoding='utf-8')
+        guide = copy / 'products/hull-cobalt/docs/antigravity.md'
+        original_guide = guide.read_text(encoding='utf-8')
+        guide.write_text(original_guide.replace(
+            '../../../docs/templates/setup.md.tmpl#windows-with-podman-machine',
+            '../../../docs/templates/setup.md.tmpl#missing-anchor'), encoding='utf-8')
+        problems = source_document_link_problems(copy, self.trees)
+        self.assertTrue(any('products/hull-cobalt/docs/antigravity.md' in item
+                            and 'missing-anchor' in item for item in problems), problems)
+
+        original = self.trees['hull-cobalt']['docs/antigravity.md']
+        for label, old, new, needle in (
+                ('target', '(setup.md#windows-with-podman-machine)',
+                 '(missing.md#windows-with-podman-machine)', 'missing.md'),
+                ('anchor', '(setup.md#windows-with-podman-machine)',
+                 '(setup.md#missing-anchor)', 'missing-anchor')):
+            with self.subTest(assembled=label):
+                tree = dict(self.trees['hull-cobalt'])
+                changed = original[1].decode('utf-8').replace(old, new)
+                tree['docs/antigravity.md'] = (original[0], changed.encode('utf-8'))
+                problems = document_link_problems('hull-cobalt', tree, ROOT)
+                self.assertTrue(any('docs/antigravity.md' in item and needle in item
+                                    for item in problems), problems)
 
     def test_help_documents_bypass_and_profile_hosts(self):
         for name in self.names:
@@ -653,7 +792,8 @@ class StaticProductTests(unittest.TestCase):
     def test_landing_page_lists_products_and_kits(self):
         self.assertEqual(landing_page_problems(ROOT), [])
         text = (ROOT / 'README.md').read_text(encoding='utf-8')
-        missing = next(line for line in text.splitlines() if line.startswith('| `hull-quartz` |'))
+        missing = landing_page_row(text.splitlines(), 'hull-quartz')
+        self.assertIsNotNone(missing)
         problems = landing_page_problems(ROOT, text.replace(missing + '\n', '', 1))
         self.assertTrue(any('hull-quartz' in item for item in problems), problems)
         kit = 'go-toolchain'
