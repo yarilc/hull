@@ -123,8 +123,8 @@ no uncommitted or needed work is present.
   main-spec examples are resolved by that change's delta and remain until the
   requested spec sync and archive (`align-hull-repo-rename` D9).
 - **Kit OpenSpec specs still naming sibling `hull-core`:**
-  `openspec-toolchain/openspec/specs/openspec-toolchain/spec.md` (lines 38,
-  41) and `bbrelay-toolchain/openspec/specs/bbrelay-toolchain/spec.md` (lines
+  `openspec-toolchain/openspec/specs/openspec-toolchain/spec.md` (lines 37,
+  38, 41) and `bbrelay-toolchain/openspec/specs/bbrelay-toolchain/spec.md` (lines
   110, 111, 114, 118, 163) still name the sibling `hull-core` directory while
   their tests look for `hull` (`adopt-kit-ref-9-and-sync-hull-rename`). Update them
   in dedicated kit OpenSpec changes (and optionally make

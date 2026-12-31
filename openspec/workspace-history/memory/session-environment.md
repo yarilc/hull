@@ -105,8 +105,19 @@ What an agent session in a Hull product or the Hull monorepo looks like, and its
     any engine shared by the checks.
   - The session engine cannot start a nested engine (`newuidmap`), so
     `SessionEngineTests` and the `--setup-runtime` smoke session stay
-    unavailable. Test harnesses keep `<P>_ENGINE=0` by default. Ensure the
-    runner UID can write the engine-owned test volume and record any mismatch.
+    unavailable. Test harnesses keep `<P>_ENGINE=0` by default.
+  - **Session UID 501 and the engine-owned test volume.** `tests/run-runtime.sh`
+    runs its runner as `$(id -u):$(id -g)`, the session UID 501, which cannot
+    write the test volume the engine (user 1000) owns. Run the mode from a
+    scratch copy of the script instead. How to apply: prepare the assembled
+    test tree with `python3 -I tools/product-tests.py --product <name> --prepare
+    <dir>`, where `<dir>` is a new empty directory under `.scratch/<topic>/`.
+    Copy that tree's `tests/run-runtime.sh` to a file under `.scratch/<topic>/`,
+    set its `project_root` to `<dir>` (the copy no longer sits inside the
+    tree), and replace `--user "$(id -u):$(id -g)"` with `--user 1000:1000` in
+    its `podman run` commands. Run the copy with the mode's flag, for example
+    `--setup`, then remove the scratch copy and the prepared tree. Record the
+    mode as run from a scratch copy with the engine user.
 - **Fixture path length:** the `AF_UNIX` sockets of the setup tests stop with
   `AF_UNIX path too long` under a long `HULL_TEST_TMPDIR`.
   - How to apply: use a short directory such as `.scratch/<topic>/u-<name>`.

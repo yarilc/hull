@@ -32,9 +32,9 @@ launch before engine queries, and the launcher never creates it. Repository
 The protected egress runtime state is `~/.local/state/hull-opal-egress`.
 
 <!-- setup-notes: readiness -->
-For `provider` and `audited` modes (`rovodev-account`), setup prints the next
-authentication action; only `--hull-advanced-setup` offers optional login through
-the activated wrapper (`hull-opal auth login`, which runs
+For `provider`, `audited` and `unrestricted` modes (`rovodev-account`), setup
+prints the next authentication action; only `--hull-advanced-setup` offers
+optional login through the activated wrapper (`hull-opal auth login`, which runs
 `acli rovodev auth login`) after the sandbox smoke passes. Setup never prompts
 for or stores credentials itself; postponing, cancelling or failing login leaves
 the sandbox ready and reports authentication pending. On Windows run

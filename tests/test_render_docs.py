@@ -306,7 +306,16 @@ class RenderDocsTests(unittest.TestCase):
         for command in ('--hull-local list', '--hull-local remove <id>', '--hull-local add <endpoint>'):
             self.assertIn(command, setup)
         self.assertNotIn('bash tests/run-runtime.sh', setup)
-        self.assertNotIn('git rm -r -q --cached', setup)
+        # The CRLF refusal keeps the renormalization command of setup/setup.py
+        # and tests/test_setup.py for source checkouts, beside the product-tree
+        # and release-archive guidance and the matching coverage row.
+        flat = ' '.join(setup.split())
+        self.assertIn('git rm -r -q --cached . && git reset --hard', setup)
+        self.assertIn('`git add --renormalize .` does not help', flat)
+        self.assertIn('reassemble the product tree from that LF source', flat)
+        self.assertIn('an extracted release archive extracted again', flat)
+        self.assertIn('CRLF manifest input refused before a release exists, with the LF re-checkout command', setup)
+        self.assertNotIn('LF source verification', setup)
         security = rendered['docs/security.md']
         self.assertIn('shared/local/', security)
         self.assertIn('HULL_CORE_TRUST_HOST_CA', security)

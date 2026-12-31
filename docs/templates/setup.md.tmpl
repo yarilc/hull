@@ -435,10 +435,19 @@ Setup copies an explicit input manifest, never a whole product tree or credentia
 Every manifest input must have LF line endings. Bash cannot run a script with
 CRLF line endings. Setup refuses an input that contains a carriage return,
 names the file, and creates no release. The source repository's `.gitattributes`
-keeps scripts LF even when Git for Windows has `core.autocrlf=true`. If an older
-source checkout still has CRLF working files, re-extract the release archive or
-reassemble from a clean, reviewed source with LF files; do not run setup from
-those CRLF inputs.
+keeps scripts LF even when Git for Windows has `core.autocrlf=true`. However, a
+clone made before that file existed keeps its CRLF working files. In such a
+source checkout without local changes, rewrite the files with LF:
+
+```bash
+git rm -r -q --cached . && git reset --hard
+```
+
+Cloning the repository again works too. `git add --renormalize .` does not
+help: it fixes the index, not the working files. Then reassemble the product
+tree from that LF source. A product tree that already holds CRLF files must be
+reassembled, and an extracted release archive extracted again; do not run setup
+from those CRLF inputs.
 
 Group/other-writable ancestors, unsafe existing modes and paths overlapping the
 writable workspace/worktree/state are rejected without recursive repairs.
@@ -895,7 +904,7 @@ The `container-setup` requirement coverage is:
 | User-scoped Podman service preparation | Synthetic accepted/declined/unavailable systemd and exact-endpoint tests; real existing-service reuse |
 | Reviewed setup mutations and maintenance | Declined plan has no filesystem/image mutation; scoped maintenance/environment tests |
 | Protected complete installation | Native manifest copy from a Windows source tree; path/ancestor/overlap/state/privacy checks |
-| Installation inputs with carriage returns are refused | CRLF manifest input refused before a release exists, with LF source verification |
+| Installation inputs with carriage returns are refused | CRLF manifest input refused before a release exists, with the LF re-checkout command |
 | Mode-specific image and guard preparation | Inspection/recipe pin/build failure/guard preflight tests; real compilation and offline/unrestricted smoke |
 | Persistent non-secret managed launch preferences | Schema/privacy/secret rejection, empty overrides, argv/stdin/cwd/TTY/status/signal and future-mount tests |
 | Credential-preserving authentication assistance | Fixture-profile login success/failure/cancellation and absent-key cases; no-method profile skips authentication |
