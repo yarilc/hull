@@ -9,7 +9,7 @@
 
 ## Quick Start
 
-Download and verify the latest release archive (`SHA256SUMS`) from GitHub Releases—or clone this repository—**outside** your project directories, then follow your platform below. Managed restricted launches qualify automatically when needed, so the first launch after a reboot can take longer.
+Download and verify the latest release archive (`SHA256SUMS`) from GitHub Releases, or assemble a product tree from the `hull` monorepo with `python3 -I tools/assemble.py build {{NAME}} --output <dir>`. In these guides, "product tree" means that assembled directory or the extracted release archive, never the monorepo root. Keep it **outside** your project directories, then follow your platform below. Managed restricted launches qualify automatically when needed, so the first launch after a reboot can take longer.
 
 ### Linux / WSL
 
@@ -19,7 +19,7 @@ Prerequisites: rootless Podman, Python 3.9+, Bash, and GNU coreutils (see [docs/
 # Make sure ~/.local/bin is on PATH (add this line to ~/.bashrc or ~/.zshrc)
 export PATH="$HOME/.local/bin:$PATH"
 
-# Run guided setup once from the checkout
+# Run guided setup once from the product tree
 cd /path/to/{{NAME}}
 ./{{WRAPPER_SH}} --hull-setup
 
@@ -30,7 +30,7 @@ cd /path/to/my-project
 
 ### macOS (Apple Silicon)
 
-Install Podman via **Homebrew** rather than the desktop/app installer and ensure `~/.local/bin` is on your `PATH`. Stop `podman-machine-default` if it is running; `--hull-setup` automatically initializes and manages a dedicated rootless `hull` Podman Machine (4 CPUs, 8 GiB memory, 100 GiB disk, `/Users` and `/Volumes` mounted) and persists wrapper state, shared directories, toolchain state, mirror profiles, preferences, and toolchain recipes on the Mac under `~/.config/hull/` (see [docs/macos.md](docs/macos.md)):
+Install Podman via **Homebrew** rather than the desktop/app installer and ensure `~/.local/bin` is on your `PATH`. Stop `podman-machine-default` if it is running; `--hull-setup` automatically initializes and manages a dedicated rootless `hull` Podman Machine (4 CPUs, 8 GiB memory, 100 GiB disk, `/Users` and `/Volumes` mounted) and persists wrapper state, shared directories, toolchain state, mirror profiles, project ACLs, local endpoints, optional global skills, preferences, and toolchain recipes on the Mac under `~/.config/hull/` (see [docs/macos.md](docs/macos.md)):
 
 ```bash
 brew update && brew install podman
@@ -38,7 +38,7 @@ brew update && brew install podman
 # Add ~/.local/bin to ~/.zshrc (open a new terminal or export it now)
 export PATH="$HOME/.local/bin:$PATH"
 
-# Run guided setup once from a shared checkout on the Mac
+# Run guided setup once from a shared product tree on the Mac
 cd /path/to/{{NAME}}
 ./{{WRAPPER_SH}} --hull-setup
 
@@ -51,7 +51,7 @@ Both setup modes ask for the Podman Machine's CPU count and memory. To change ei
 
 ### Windows (PowerShell 5.1 / 7)
 
-Prerequisites: `podman.exe` (Podman 6.0+ recommended for host CA import), WSL, and PowerShell script execution enabled (`RemoteSigned`). Stop `podman-machine-default` if it is running; `--hull-install` initializes and manages the shared dedicated `hull` Podman Machine automatically and persists wrapper state, shared directories, toolchain state, mirror profiles, preferences, and toolchain recipes on Windows under `%USERPROFILE%\.config\hull\` with user-only NTFS permissions (see [docs/windows.md](docs/windows.md)):
+Prerequisites: `podman.exe` (Podman 6.0+ recommended for host CA import), WSL, and PowerShell script execution enabled (`RemoteSigned`). Stop `podman-machine-default` if it is running; `--hull-install` initializes and manages the shared dedicated `hull` Podman Machine automatically and persists wrapper state, shared directories, toolchain state, mirror profiles, project ACLs, local endpoints, optional global skills, preferences, and toolchain recipes on Windows under `%USERPROFILE%\.config\hull\` with user-only NTFS permissions (see [docs/windows.md](docs/windows.md)):
 
 ```powershell
 # Install the managed command into %LOCALAPPDATA%\Programs\{{NAME}} and run setup

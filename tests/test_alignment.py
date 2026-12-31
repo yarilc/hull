@@ -349,10 +349,10 @@ class SharedComponentAlignment(unittest.TestCase):
 SHARED_READ = ('TOOLCHAINS_DIR',)
 MACOS_ONLY = ('MACOS_MACHINE', 'MACOS_INSTALL_DIR')
 # Derived variables set by setup for the launcher, never by the operator.
-INTERNAL = ('QUALIFICATION_INPUT', 'ENGINE_IMAGE')
+INTERNAL = ('QUALIFICATION_INPUT',)
 # Derived variables that only provider mode reads; a profile without
 # authentication methods has no provider mode, so its help need not name them.
-PROVIDER_ONLY = ('NETWORK_PROFILE', 'NETWORK_POLICY', 'NETWORK_RUNTIME_DIR', 'EGRESS_IMAGE')
+PROVIDER_ONLY = ('NETWORK_PROFILE', 'NETWORK_POLICY')
 ENTRY_SOURCE = 'source "$wrapper_dir/launcher/core.sh" "$wrapper_dir/agent/launcher.sh" "$@"'
 # The thin PowerShell entry <name>.ps1: the same text in every wrapper.
 POWERSHELL_ENTRY = '''# Thin Windows entry: shared by every product. The shared shim

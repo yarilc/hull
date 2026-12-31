@@ -34,6 +34,8 @@ class WrapperTests(LauncherHarness, unittest.TestCase):
         self.assertIn(name('AGENTS_DIR'), result.stdout)
         self.assertIn('HULL_CACHE_DIR', result.stdout)
         self.assertIn('HULL_SCRATCH_DIR', result.stdout)
+        for suffix in ('ENGINE_IMAGE', 'NETWORK_RUNTIME_DIR', 'EGRESS_IMAGE'):
+            self.assertIn(name(suffix), result.stdout)
         self.assertIn('--hull-cache', result.stdout)
         self.assertIn('details: --hull-cache help', result.stdout)
         cache_help = subprocess.run(
@@ -42,6 +44,14 @@ class WrapperTests(LauncherHarness, unittest.TestCase):
             text=True, capture_output=True)
         self.assertEqual(cache_help.returncode, 0, cache_help.stderr)
         self.assertIn('Usage: <wrapper> --hull-cache', cache_help.stdout)
+        for command in ('acl', 'local', 'mirror'):
+            with self.subTest(command=command):
+                detailed = subprocess.run(
+                    ['/bin/bash', str(WRAPPER), f'--hull-{command}', 'help'],
+                    env=self.env | {'PATH': str(help_bin)},
+                    text=True, capture_output=True)
+                self.assertEqual(detailed.returncode, 0, detailed.stderr)
+                self.assertIn('audited', detailed.stdout)
         self.assertFalse(self.calls())
         self.assertFalse(self.state.exists())
 

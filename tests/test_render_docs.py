@@ -195,6 +195,171 @@ class RenderDocsTests(unittest.TestCase):
                 for method in profile.auth:
                     self.assertIn(f'`{method}`', guide)
 
+    def test_setup_auth_method_prompt_matches_profile(self):
+        base = self.ap.load(ROOT / 'tests/fixtures/agent/profile.json').value
+        cases = (
+            (False, 2, 'selects the default authentication method `account` automatically'),
+            (True, 2, 'Basic setup prompts for one of the declared authentication methods'),
+            (False, 1, 'selects the only declared authentication method `account` automatically'),
+            (True, 1, 'selects the only declared authentication method `account` automatically'),
+        )
+        for prompt, count, expected in cases:
+            with self.subTest(prompt=prompt, count=count):
+                value = json.loads(json.dumps(base))
+                value['prompt_for_provider'] = prompt
+                value['auth'] = dict(list(value['auth'].items())[:count])
+                profile = self.ap.Profile(value)
+                text = self.tool._setup_tokens(profile, {})['SETUP_AUTH_METHODS']
+                self.assertIn(expected, text)
+                self.assertIn('`--hull-advanced-setup`', text)
+                self.assertIn('`account`', text)
+                self.assertIn('for an API key.', text)
+                if prompt and count > 1:
+                    self.assertIn('A fresh install requires an explicit choice.', text)
+                    self.assertNotIn('selects the default authentication method', text)
+                else:
+                    self.assertIn('does not prompt', text)
+                    self.assertNotIn('Basic setup prompts', text)
+                if count == 2:
+                    self.assertIn('`api`', text)
+
+    def test_setup_auth_assistance_never_prompts_for_keys(self):
+        profile = self.ap.load(ROOT / 'tests/fixtures/agent/profile.json')
+        tokens = self.tool._setup_tokens(profile, {})
+        assistance = tokens['SETUP_AUTH_ASSISTANCE']
+        self.assertIn('Setup never prompts for or stores API keys', assistance)
+        self.assertIn('only prints instructions', assistance)
+        self.assertNotIn('unless', assistance)
+        self.assertIn('setup prints instructions', tokens['SETUP_WINDOWS_AUTH'])
+        self.assertNotIn('asks to set', tokens['SETUP_WINDOWS_AUTH'])
+        self.assertIn('selected login exited successfully', tokens['SETUP_READINESS_TABLE'])
+
+    def test_core_help_has_egress_settings_and_direct_modes(self):
+        profile = self.product_profile('hull-core')
+        main = self.tool.render_help(self.help_templates, profile)['help/main.txt']
+        self.assertIn('HULL_CORE_NETWORK_RUNTIME_DIR', main)
+        self.assertIn('HULL_CORE_EGRESS_IMAGE', main)
+        self.assertNotIn('HULL_CORE_NETWORK_PROFILE', main)
+        self.assertNotIn('HULL_CORE_NETWORK_POLICY', main)
+        direct = self.tool._direct_launch_section(profile)
+        self.assertIn('Direct `offline`, `mirror`, or `audited` launches', direct)
+        self.assertNotIn('`provider`', direct)
+        agent = self.ap.load(ROOT / 'tests/fixtures/agent/profile.json')
+        self.assertIn('`provider`', self.tool._direct_launch_section(agent))
+
+    def test_windows_forwarding_covers_profile_fields(self):
+        for name, prefix, exact, bypass in (
+                ('hull-quartz', 'PI_', 'ANTHROPIC_API_KEY', 'HULL_QUARTZ_YOLO'),
+                ('hull-slate', 'OPENCODE_', 'OPENAI_API_KEY', 'HULL_SLATE_YOLO')):
+            with self.subTest(product=name):
+                profile = self.product_profile(name)
+                text = self.tool.render_all(
+                    {'windows.md.tmpl': self.templates['windows.md.tmpl']}, profile)['docs/windows.md']
+                self.assertIn('exact application variables', text)
+                self.assertIn('application variable prefixes', text)
+                self.assertIn(f'`{prefix}`', text)
+                self.assertIn(f'`{exact}`', text)
+                self.assertIn(f'`{bypass}`', text)
+                self.assertNotIn('No other Windows environment variable is forwarded', text)
+        core = self.product_profile('hull-core')
+        text = self.tool.render_all(
+            {'windows.md.tmpl': self.templates['windows.md.tmpl']}, core)['docs/windows.md']
+        self.assertIn('declares no credential, additional application forwarding, or approval-bypass variables', text)
+        fixture = self.ap.load(ROOT / 'tests/fixtures/agent/profile.json')
+        self.assertIn('FIXTURE_API_KEY', self.tool._windows_forwarded_env(fixture))
+
+    def test_build_hosts_and_restricted_modes_match_product(self):
+        specific = {
+            'hull-cobalt': 'storage.googleapis.com',
+            'hull-opal': 'acli.atlassian.com',
+            'hull-slate': 'github.com',
+        }
+        for name in self.products:
+            with self.subTest(product=name):
+                profile = self.product_profile(name)
+                tokens = self.tool._tokens(profile, 'setup.md.tmpl')
+                hosts = tokens['BUILD_HTTPS_HOSTS']
+                for host in self.tool.COMMON_BUILD_HOSTS:
+                    self.assertIn(f'`{host}`', hosts)
+                self.assertEqual('`provider`' in tokens['RESTRICTED_MODES'], bool(profile.auth))
+                for product, host in specific.items():
+                    if product == name:
+                        self.assertIn(f'`{host}`', hosts)
+                    else:
+                        self.assertNotIn(f'`{host}`', hosts)
+                if name == 'hull-cobalt':
+                    self.assertNotIn('antigravity-cli-auto-updater', hosts)
+
+    def test_setup_storage_upgrade_and_verification_templates(self):
+        profile = self.product_profile('hull-core')
+        names = ('setup.md.tmpl', 'security.md.tmpl', 'mirrors.md.tmpl', 'toolchains.md.tmpl')
+        rendered = self.tool.render_all({name: self.templates[name] for name in names}, profile)
+        setup = rendered['docs/setup.md']
+        for needle in (
+                'shared/local/', 'WRAPPER_WINDOWS_SANDBOX_CONFIG',
+                'WRAPPER_WINDOWS_SANDBOX_STATE', 'WRAPPER_WINDOWS_SANDBOX_TRUSTED=1',
+                'caller-supplied transport markers', 'Use native guest paths for the release',
+                'ACLs, local endpoints, recipe snapshots and optional global skills stay on the',
+                'python3 -I tools/product-tests.py --product hull-core --mode setup',
+                'python3 -I tools/product-tests.py --product hull-core --mode runtime -k test_systemd_runs_in_nested_containers'):
+            self.assertIn(needle, setup)
+        for command in ('--hull-local list', '--hull-local remove <id>', '--hull-local add <endpoint>'):
+            self.assertIn(command, setup)
+        self.assertNotIn('bash tests/run-runtime.sh', setup)
+        self.assertNotIn('git rm -r -q --cached', setup)
+        security = rendered['docs/security.md']
+        self.assertIn('shared/local/', security)
+        self.assertIn('HULL_CORE_TRUST_HOST_CA', security)
+        self.assertIn('restricted modes (`offline`, `mirror`, or `audited`)', security)
+        mirrors = rendered['docs/mirrors.md']
+        self.assertIn('`NO_PROXY` and `no_proxy`', mirrors)
+        self.assertIn('shared local endpoint storage', mirrors)
+        self.assertIn('--hull-local remove <id>', mirrors)
+        toolchains = rendered['docs/toolchains.md']
+        self.assertIn('HULL_CORE_TRUST_HOST_CA', toolchains)
+        for command in ('--hull-mirror remove <name>', '--hull-acl remove <id>', '--hull-local remove <id>'):
+            self.assertIn(command, toolchains)
+
+    def test_platform_templates_use_current_product_tree_workflows(self):
+        profile = self.product_profile('hull-core')
+        names = ('windows.md.tmpl', 'macos.md.tmpl', 'linux.md.tmpl')
+        rendered = self.tool.render_all({name: self.templates[name] for name in names}, profile)
+        windows = rendered['docs/windows.md']
+        self.assertIn('project ACLs, local endpoints and optional global skills', windows)
+        self.assertIn('Running Directly from a Product Tree', windows)
+        self.assertNotIn('newer checkout', windows)
+        macos = rendered['docs/macos.md']
+        self.assertIn('project ACLs, local endpoints and optional global skills', macos)
+        self.assertIn('download and verify a newer release archive', macos)
+        self.assertIn('`offline`, `mirror` and `audited` qualification', macos)
+        linux = rendered['docs/linux.md']
+        self.assertIn('Restricted modes (`offline`, `mirror`, or `audited`)', linux)
+        self.assertIn('Managed `--hull-help` bypasses preferences and Python; managed detailed help loads', linux)
+        self.assertIn('CONTAINER_NAME', linux)
+        self.assertIn('no_proxy', linux)
+        self.assertIn('Mirror and audited sessions', linux)
+        for name in self.products:
+            with self.subTest(readme=name):
+                product = self.product_profile(name)
+                readme = self.tool.render_all(
+                    {'README.md.tmpl': self.templates['README.md.tmpl']}, product)['README.md']
+                self.assertLessEqual(len(readme.splitlines()), 160)
+                self.assertNotIn('clone this repository', readme)
+                self.assertIn('project ACLs, local endpoints, optional global skills', readme)
+                self.assertIn('never the monorepo root', readme)
+
+    def test_help_documents_engine_image_audited_and_product_trees(self):
+        for name in self.products:
+            with self.subTest(product=name):
+                profile = self.product_profile(name)
+                rendered = self.tool.render_help(self.help_templates, profile)
+                main = rendered['help/main.txt']
+                self.assertIn(profile.env('ENGINE_IMAGE'), main)
+                self.assertIn('assembled product tree or extracted release archive', main)
+                self.assertNotIn('Direct use from a checkout', main)
+                for rel in ('help/acl.txt', 'help/local.txt', 'help/mirror.txt'):
+                    self.assertIn('audited', rendered[rel], rel)
+
     def test_reference_guide_keeps_its_sections(self):
         profile = self.product_profile('hull-core')
         notes = (ROOT / 'products/hull-core/agent/setup-notes.md').read_text(encoding='utf-8')

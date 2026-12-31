@@ -5,8 +5,9 @@ The durable contract is [container-setup](../openspec/specs/container-setup/spec
 {{SETUP_NOTES_INTRO}}
 
 Setup is the mandatory first step for new users. Run
-`bash ./{{WRAPPER_SH}} --hull-setup` from a reviewed checkout,
-as the non-root Linux/WSL user who will use the sandbox. Podman and its rootless
+`bash ./{{WRAPPER_SH}} --hull-setup` from a reviewed assembled product tree or
+extracted release archive, never from the monorepo root, as the non-root
+Linux/WSL user who will use the sandbox. Podman and its rootless
 dependencies must already be installed. Host Python 3, Bash and GNU coreutils
 are also required. Setup needs terminal stdin/stdout; redirected answers and
 combinations with launch flags or shell arguments are rejected. Help is always
@@ -77,9 +78,9 @@ the directory from which setup was started. Ordinary launches refuse sensitive
 workspace roots such as `/`, your home, system directories and WSL drive roots
 unless exact `{{ENV_PREFIX}}_ALLOW_UNSAFE_WORKSPACE=1` is set.
 
-Operators can still invoke a manually prepared wrapper with explicit `offline`
-or `unrestricted` mode. All existing prerequisites, protected paths,
-qualification and authority checks apply. Image maintenance additionally
+Operators can still invoke a manually prepared wrapper with an explicit
+supported restricted mode ({{RESTRICTED_MODES}}) or `unrestricted` mode. All
+existing prerequisites, protected paths, qualification and authority checks apply. Image maintenance additionally
 requires exact `{{ENV_PREFIX}}_MAINTENANCE=1`; that consent alone does not
 select a mode. Help and standalone setup/qualification retain their own dispatch checks.
 Standalone `--hull-qualify` keeps its offline default when no mode is set
@@ -140,8 +141,8 @@ any opted-in host CA bundle as a private `0400` copy in a labeled temporary
 directory for `build-ca` image build secrets without relabeling the operator's
 CA file. It never lists or labels an operator workspace, and host-sandbox control
 directories (`machine.json`, `preferences.json`, `shared/mirrors/`, `shared/acl/`,
-`shared/toolchains/`, and `shared/.agents`) remain excluded from writable state
-mounts. `container_file_t` is a customizable
+`shared/local/`, `shared/toolchains/`, and `shared/.agents`) remain excluded from
+writable state mounts. `container_file_t` is a customizable
 type in the targeted policy, so a plain `restorecon` keeps the labels. Rerun
 setup after `restorecon -F` or a forced relabel of the operating system has
 reset them; launches stop with that guidance until then. Setup diagnoses missing
@@ -183,7 +184,7 @@ Only a complete passing result is published atomically under the release's
 private `qualification/` directory. A failed or interrupted candidate keeps the
 previous release selected. Authentication remains a separate status.
 
-Rerun setup from the updated checkout to deploy automatic qualification to an
+Rerun setup from the updated product tree to deploy automatic qualification to an
 existing installation. The installed command runs the gate when current evidence
 is missing, including after a guest reboot. That first launch can take longer and
 prints its progress before opening the session. `--hull-qualify` remains
@@ -219,9 +220,8 @@ and recompiling the guard where applicable. Advanced setup offers separate
 refresh and apply questions. Builds and pulls are
 host maintenance: their network traffic, including build-time package downloads,
 is outside runtime egress filtering even when the chosen session mode is offline.
-Preparation needs outbound HTTPS (443) to the container registry (`docker.io`),
-Debian (`deb.debian.org`), Alpine (`cdn.alpinelinux.org`) and npm
-(`registry.npmjs.org`); it does not need port 80. Debian packages are fetched
+Preparation needs outbound HTTPS (443) to {{BUILD_HTTPS_HOSTS}}, plus any
+redirect targets used by those artifact URLs; it does not need port 80. Debian packages are fetched
 over verified HTTPS, so hosts that block plain HTTP can still build. On networks
 that intercept TLS, answer yes to host CA trust and select a bundle containing the
 interception CA: setup passes it to the runtime image and guard toolchain builds
@@ -430,21 +430,15 @@ Default paths:
 
 Source may be on a Windows mount; installation, private state and executable
 guard output need permission-enforcing native storage with protected ancestors.
-Setup copies an explicit input manifest, never a whole checkout or credentials.
+Setup copies an explicit input manifest, never a whole product tree or credentials.
 
 Every manifest input must have LF line endings. Bash cannot run a script with
 CRLF line endings. Setup refuses an input that contains a carriage return,
-names the file, and creates no release. The repository's `.gitattributes`
-keeps scripts LF even when Git for Windows has `core.autocrlf=true`. However, a
-clone made before that file existed keeps its CRLF working files. In such a
-checkout without local changes, rewrite the files with LF:
-
-```bash
-git rm -r -q --cached . && git reset --hard
-```
-
-Cloning the repository again works too. `git add --renormalize .` does not
-help: it fixes the index, not the working files.
+names the file, and creates no release. The source repository's `.gitattributes`
+keeps scripts LF even when Git for Windows has `core.autocrlf=true`. If an older
+source checkout still has CRLF working files, re-extract the release archive or
+reassemble from a clean, reviewed source with LF files; do not run setup from
+those CRLF inputs.
 
 Group/other-writable ancestors, unsafe existing modes and paths overlapping the
 writable workspace/worktree/state are rejected without recursive repairs.
@@ -517,15 +511,16 @@ the command to be retired; unrelated files are never removed.
 Existing dispatchers from before this path-check protocol are upgraded
 atomically by setup. Such a dispatcher can still request help/setup, but normal
 launch against the new helper fails closed until the upgrade. Run setup from the
-updated checkout to install both matching components; no image refresh is needed.
+updated product tree to install both matching components; no image refresh is needed.
 Direct `{{WRAPPER_SH}}` retains its existing environment-based behavior and
-does not load a global configuration. Managed help bypasses preferences and
-Python, including when preferences are corrupt. Setup rerun uses saved choices;
+does not load a global configuration. Managed `--hull-help` bypasses preferences
+and Python, including when preferences are corrupt; managed detailed help reads
+the installed Python launcher and setup metadata. Setup rerun uses saved choices;
 to repair invalid JSON, first review/restore the affected file or use a reviewed
-checkout and a different installation root.
+product tree and a different installation root.
 
 Rerunning from the installed command reconfigures that installed source version.
-To install updated source, run setup from the reviewed updated checkout and
+To install updated source, run setup from the reviewed updated product tree and
 select the same installation root. Runtime images use distinct candidate tags;
 proxy, engine and toolchain references are immutable IDs. An explicitly
 authorized ordinary `--hull-build` still operates on the selected named runtime
@@ -534,9 +529,9 @@ image and is separate from setup's release transaction.
 Shared host stores are not guaranteed backward-compatible across Hull upgrades.
 All Hull wrappers on a host share the toolchain library (`hull-toolchains` and
 host-saved recipe snapshots on macOS/Windows), dependency mirror profiles
-(`hull-mirrors`), and project egress ACLs (`hull-acl`). Before upgrading Hull to
-a new version, remove existing entries from each shared store; after upgrading,
-reload them:
+(`hull-mirrors`), project egress ACLs (`hull-acl`), and local egress endpoints
+(`hull-local`). Before upgrading Hull to a new version, remove existing entries
+from each shared store; after upgrading, reload them:
 
 ```bash
 # Before upgrading Hull:
@@ -544,13 +539,16 @@ reload them:
 {{NAME}} --hull-toolchain remove <name>
 {{NAME}} --hull-mirror list
 {{NAME}} --hull-mirror remove <name>
+{{NAME}} --hull-local list
+{{NAME}} --hull-local remove <id>
 # In each project directory that defines ACLs:
 {{NAME}} --hull-acl list
 {{NAME}} --hull-acl remove <id>
 
-# After upgrading Hull (run setup from the reviewed updated checkout):
+# After upgrading Hull (run setup from the reviewed updated product tree):
 {{NAME}} --hull-toolchain add <recipe.json>
 {{NAME}} --hull-mirror add <profile.json>
+{{NAME}} --hull-local add <endpoint>
 # In each project directory that needs ACLs:
 {{NAME}} --hull-acl add <rule>
 ```
@@ -660,7 +658,7 @@ recreate a retired command or adapt an older launch helper's interface.
 
 ## Windows with Podman machine
 
-On Windows, setup runs from the checkout through the PowerShell entry, in an
+On Windows, setup runs from the product tree through the PowerShell entry, in an
 interactive window:
 
 ```powershell
@@ -691,9 +689,9 @@ machine if no other sandbox wrapper session is active.
 
 It then runs `bash {{WRAPPER_SH}} --hull-setup` inside that
 distribution as its user (`user`, or `{{ENV_PREFIX}}_WSL_USER`), starting in
-the checkout's drive mount, for example `/mnt/c/Work/{{NAME}}`.
+the product tree's drive mount, for example `/mnt/c/Work/{{NAME}}`.
 
-Setup runs through the checkout's `launcher/windows/enter.sh`. The machine runs
+Setup runs through the product tree's `launcher/windows/enter.sh`. The machine runs
 systemd, its user manager and the Podman service in PID and mount namespaces
 of their own; its login shells enter them with `/usr/local/bin/enterns`.
 The helper enters them the same way:
@@ -712,21 +710,26 @@ and the service check and the user manager work as on Linux.
 
 No Windows variable is forwarded to setup, except `WRAPPER_WINDOWS_SETUP=1`,
 `WRAPPER_HOST_CA_TRUST=0|1` (forwarding the host CA opt-in captured before
-machine start so guest setup does not ask a second time), and an optional
-`WRAPPER_WINDOWS_INSTALLATION`. That setup marker makes setup leave out the
-Linux `PATH` guidance and the managed-command lines, and print that the Windows
-entry starts sessions; the entry then prints the exact command. {{SETUP_WINDOWS_AUTH}}
+machine start so guest setup does not ask a second time), an optional
+`WRAPPER_WINDOWS_INSTALLATION`, and the entry-issued
+`WRAPPER_WINDOWS_SANDBOX_CONFIG`, `WRAPPER_WINDOWS_SANDBOX_STATE` and
+`WRAPPER_WINDOWS_SANDBOX_TRUSTED=1` values for the verified host sandbox root.
+The entry strips caller-supplied transport markers and sets the sandbox values
+only after host verification; `TRUSTED` is not a user preference. The setup
+marker makes setup leave out the Linux `PATH` guidance and managed-command
+lines, and print that the Windows entry starts sessions; the entry then prints
+the exact command. {{SETUP_WINDOWS_AUTH}}
 
 `.\{{WRAPPER_PS1}} --hull-install` runs the same checks, copies
-the checkout's setup inputs and Windows scripts into
+the product tree's setup inputs and Windows scripts into
 `%LOCALAPPDATA%\Programs\{{NAME}}`, adds that folder to the user
 `PATH`, and then runs setup from that copy. Later, `{{NAME}}
---hull-setup` also runs from the installed copy, so the checkout can be
+--hull-setup` also runs from the installed copy, so the product tree can be
 deleted.
 
 Setup then works as on Linux:
 
-- the checkout on drvfs is only the source; the installation and the command
+- the product tree on drvfs is only the source; the installation and the command
   stay in the distribution's native storage, at the default paths above, while
   configuration and state live on the Windows host under
   `%USERPROFILE%\.config\hull\` (see [Windows guide](windows.md));
@@ -760,7 +763,7 @@ from a Mac terminal. Setup creates the shared dedicated `hull` machine when it
 is missing and launches start and stop it automatically; the machine must
 expose the same absolute writable project path in its Linux guest. Verify the
 parent share as well when worktree mode is enabled. Keep the Mac launcher
-checkout and machine control files outside the effective workspace. Settings,
+product tree and machine control files outside the effective workspace. Settings,
 credentials, state, mirror profiles and recipe snapshots persist on the Mac
 under `~/.config/hull/`; the installation, the toolchain library and caches
 stay on guest storage (see [macOS guide](macos.md#host-persistence-confighull-vs-guest-storage)).
@@ -790,10 +793,13 @@ Setup from the macOS entry also installs the managed command on the Mac
 
 The host entry sends setup inputs to private staging in the guest. The guided
 workflow prepares and activates the release on Linux storage, with the usual
-review and rollback. Use native guest paths for settings, credentials, the
-mirror and toolchain libraries, CA bundles and launch policy. The guest uses
-its own rootless Podman service. macOS engine and SSH agent environment values
-are excluded by the entry.
+review and rollback. Use native guest paths for the release, `setup.json`,
+egress runtime assets, images, the extracted toolchain library, guest caches
+and scratch. Wrapper settings, credentials, state, mirror profiles, project
+ACLs, local endpoints, recipe snapshots and optional global skills stay on the
+Mac under `~/.config/hull/`; CA bundles and launch policy use the protected
+paths selected in setup. The guest uses its own rootless Podman service. macOS
+engine and SSH agent environment values are excluded by the entry.
 
 Add pinned Linux `aarch64` toolchain recipes and `aarch64` RPM or language
 mirror profiles from protected guest paths (for example from the standalone
@@ -812,15 +818,19 @@ cgroup manager for this check.
 sample=docker.io/rockylinux/rockylinux:9-ubi-init@sha256:583f3198533de8d7550f78a2670519af5c4f821441721fff4309da5283a6fc25
 podman pull "$sample"
 podman image inspect --format '{{.Os}}/{{.Architecture}}' "$sample"
-HULL_RUNTIME_TESTS=1 \
-  python3 -m unittest discover -s tests -p test_runtime.py -k test_systemd_runs_in_nested_containers
 ```
 
-Run the check from the reference checkout inside the guest with the runtime
-and session-engine images prepared. It builds the ARM64 sample offline from
-the local Rocky Linux image, starts a nested systemd container, and checks a
-unit and its journal. The platform and
-manifest digest are published in the [Rocky Linux ARM64 manifest](https://hub.docker.com/layers/rockylinux/rockylinux/9-ubi-init/images/sha256-583f3198533de8d7550f78a2670519af5c4f821441721fff4309da5283a6fc25).
+Return to the `hull` monorepo root on the Mac with the runtime and
+session-engine images prepared, then run:
+
+```bash
+python3 -I tools/product-tests.py --product {{NAME}} --mode runtime -k test_systemd_runs_in_nested_containers
+```
+
+The product runner assembles the test tree, builds the ARM64 sample offline
+from the local Rocky Linux image, starts a nested systemd container, and checks
+a unit and its journal. The platform and manifest digest are published in the
+[Rocky Linux ARM64 manifest](https://hub.docker.com/layers/rockylinux/rockylinux/9-ubi-init/images/sha256-583f3198533de8d7550f78a2670519af5c4f821441721fff4309da5283a6fc25).
 
 ## Readiness and authentication
 
@@ -856,13 +866,15 @@ their original Podman diagnostics instead of gaining a Python prerequisite.
 
 ## Verification
 
-Synthetic tests use fake engines, PTYs and disposable native state:
+Synthetic tests use fake engines, PTYs and disposable native state. Run them
+from the `hull` monorepo root:
 
 ```bash
-python3 -m unittest discover -s tests -p test_setup.py -v
-bash tests/run-runtime.sh --setup       # container-provided Python/native storage
-bash tests/run-runtime.sh --setup-runtime  # opt-in real rootless setup acceptance
-bash tests/run-runtime.sh --qualification  # installed-path gate and report checks
+python3 -B tools/parallel_tests.py test_setup
+python3 -I tools/product-tests.py --product {{NAME}}
+python3 -I tools/product-tests.py --product {{NAME}} --mode setup
+python3 -I tools/product-tests.py --product {{NAME}} --mode setup-runtime  # opt-in real rootless acceptance
+python3 -I tools/product-tests.py --product {{NAME}} --mode qualification
 ```
 
 Runtime checks use existing prepared images, disposable installation/state and
@@ -882,8 +894,8 @@ The `container-setup` requirement coverage is:
 | Installed host prerequisites only | Missing command, unsupported context/platform and strict failed/malformed engine-response tests |
 | User-scoped Podman service preparation | Synthetic accepted/declined/unavailable systemd and exact-endpoint tests; real existing-service reuse |
 | Reviewed setup mutations and maintenance | Declined plan has no filesystem/image mutation; scoped maintenance/environment tests |
-| Protected complete installation | Native manifest copy from Windows checkout; path/ancestor/overlap/state/privacy checks |
-| Installation inputs with carriage returns are refused | CRLF manifest input refused before a release exists, with the LF re-checkout command |
+| Protected complete installation | Native manifest copy from a Windows source tree; path/ancestor/overlap/state/privacy checks |
+| Installation inputs with carriage returns are refused | CRLF manifest input refused before a release exists, with LF source verification |
 | Mode-specific image and guard preparation | Inspection/recipe pin/build failure/guard preflight tests; real compilation and offline/unrestricted smoke |
 | Persistent non-secret managed launch preferences | Schema/privacy/secret rejection, empty overrides, argv/stdin/cwd/TTY/status/signal and future-mount tests |
 | Credential-preserving authentication assistance | Fixture-profile login success/failure/cancellation and absent-key cases; no-method profile skips authentication |
