@@ -265,7 +265,7 @@ permits `release-measured`; the shipped inventory is empty and the gate cannot
 grow it. Neither status proves real-provider authentication or all native/LSM
 combinations. Roll back by restoring the previous complete protected release.
 
-Run `python3 -I tools/product-tests.py --product hull-core --mode qualification`
+Run `python3 -I tools/product-tests.py --product <name> --mode qualification`
 on disposable native storage for contract and installed gate tests; run the
 existing guard/network/setup suites separately. The runner modes need an
 assembled product tree: `bash tests/run-runtime.sh --qualification` is the same
@@ -292,10 +292,10 @@ maintenance outside runtime egress enforcement. It installs no host packages and
 needs no credentials or delegated agent socket.
 
 Run the commands below from an assembled product tree (for example
-`python3 -I tools/assemble.py build hull-core --output <empty directory>`).
+`python3 -I tools/assemble.py build <name> --output <empty directory>`).
 `network/agent_profile.py` and `tests/run-runtime.sh` read `agent/profile.json`,
 so both refuse at the monorepo root. From the monorepo root,
-`python3 -I tools/product-tests.py --product hull-core --mode guard` prepares a
+`python3 -I tools/product-tests.py --product <name> --mode guard` prepares a
 test tree and runs the same guard suite.
 
 ```bash
@@ -424,7 +424,7 @@ EOF, malformed/incomplete frames, transport failure and cancellation still close
 it safely (cancellation here means the session/channel, not one tunnel).
 Actual channel loss requires a new session.
 
-Run `python3 -I tools/product-tests.py --product hull-core --mode guard-idle`
+Run `python3 -I tools/product-tests.py --product <name> --mode guard-idle`
 (`bash tests/run-runtime.sh --guard-idle` inside an assembled product tree) with
 the prepared runtime and immutable guard toolchain images for opt-in idle
 acceptance. It runs controlled verified
@@ -471,7 +471,7 @@ There is no TLS interception, application-content filtering, domain-fronting
 protection for matching SNI or control over provider-hosted remote tools and shared services.
 
 Run `python3 -m unittest discover -s tests -p test_mux.py -v` or
-`python3 -I tools/product-tests.py --product hull-core --mode mux` (or
+`python3 -I tools/product-tests.py --product <name> --mode mux` (or
 `bash tests/run-runtime.sh --mux` inside an assembled product tree) for
 framing/state/credit/cancellation and
 concurrency checks. The real `--guard` suite also runs 80 sequential controlled
