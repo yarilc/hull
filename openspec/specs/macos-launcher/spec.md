@@ -29,12 +29,12 @@ The macOS entry SHALL target the shared dedicated `hull` Podman Machine by defau
 - **AND** it does not query, initialize or start a machine or create state
 
 #### Scenario: Management command help on the Mac
-- **WHEN** the operator runs `--hull-toolchain help`, `--hull-mirror help`, `--hull-acl help`, `--hull-netlog help` or `--hull-cache help`, or the same with `--help`, from the checkout or the managed Mac command
+- **WHEN** the operator runs `--hull-toolchain help`, `--hull-mirror help`, `--hull-acl help`, `--hull-local help`, `--hull-netlog help` or `--hull-cache help`, or the same with `--help`, from the checkout or the managed Mac command
 - **THEN** the entry prints that command's detailed help from its checkout or installed copy with status 0
 - **AND** it does not query, initialize or start a machine or create state
 
 ### Requirement: Protected managed installation in the guest
-The macOS entry SHALL run setup and launches as the guest non-root user on the guest-local Podman engine. Releases, `setup.json`, egress assets, images, toolchains, guest caches (`~/.cache/hull/{projects,mirror}/`), and scratch (`~/.local/state/hull/scratch/`) SHALL stay on native guest storage. Wrapper state, `preferences.json`, shared dirs, mirrors, ACLs, recipes, and optional `.agents` SHALL default to host `~/.config/hull/`. Setup guidance SHALL name the Mac entry.
+The macOS entry SHALL run setup and launches as the guest non-root user on the guest-local Podman engine. Releases, `setup.json`, egress assets, images, toolchains, guest caches (`~/.cache/hull/{projects,mirror}/`), and scratch (`~/.local/state/hull/scratch/`) SHALL stay on native guest storage. Wrapper state, `preferences.json`, shared dirs, mirrors, ACLs, local endpoints, recipes, and `.agents` SHALL default to host `~/.config/hull/`. Setup guidance SHALL name the Mac entry.
 
 #### Scenario: First setup and ordinary launch
 - **WHEN** an eligible machine has no managed release and the operator runs `--hull-setup` from its checkout
@@ -43,7 +43,7 @@ The macOS entry SHALL run setup and launches as the guest non-root user on the g
 
 #### Scenario: Machine recreation preserves host sandbox data
 - **WHEN** the dedicated `hull` Podman Machine is removed and recreated by rerunning `--hull-setup` on the Mac
-- **THEN** wrapper configuration/state under `~/.config/hull/<wrapper>/`, shared directories, mirror profiles under `~/.config/hull/shared/mirrors/`, project ACLs under `~/.config/hull/shared/acl/`, optional global skills under `~/.config/hull/shared/.agents`, portable `preferences.json`, and saved toolchain recipes under `~/.config/hull/shared/toolchains/` remain intact on the Mac
+- **THEN** wrapper configuration/state under `~/.config/hull/<wrapper>/`, shared directories, mirror profiles under `~/.config/hull/shared/mirrors/`, project ACLs under `~/.config/hull/shared/acl/`, local endpoints under `~/.config/hull/shared/local/`, optional global skills under `~/.config/hull/shared/.agents`, portable `preferences.json`, and saved toolchain recipes under `~/.config/hull/shared/toolchains/` remain intact on the Mac
 - **AND** guest project caches, trusted mirror cache (`~/.cache/hull/mirror/`), and scratch directories are recreated clean inside the new machine
 - **AND** setup seeds defaults from `preferences.json` and offers to restore missing saved toolchains
 
@@ -72,7 +72,7 @@ The macOS entry SHALL run setup and launches as the guest non-root user on the g
 - **AND** a label refusal says to run its `chcon` command inside the machine
 
 ### Requirement: Workspace mapping and entry protection
-The macOS entry SHALL map the canonical project at the same absolute guest path (honoring worktree scope) while excluding protected guest assets, launch/machine control files, `~/.config/hull`, and session locks from workspace binds. Writable state binds under `~/.config/hull` SHALL exclude `machine.json`, `preferences.json`, `shared/{mirrors,toolchains,acl,.agents}`, and siblings. Share-probe files SHALL be removed before session start.
+The macOS entry SHALL map the canonical project at the same absolute guest path (honoring worktree scope) while excluding protected guest assets, launch/machine control files, `~/.config/hull`, and session locks from workspace binds. Writable state binds under `~/.config/hull` SHALL exclude `machine.json`, `preferences.json`, `shared/{mirrors,toolchains,acl,local,.agents}`, and siblings. Share-probe files SHALL be removed before session start.
 
 #### Scenario: Shared project and Git worktree
 - **WHEN** setup or launch runs from a shared project path containing spaces or Unicode and the required worktree parent is also shared
@@ -84,7 +84,7 @@ The macOS entry SHALL map the canonical project at the same absolute guest path 
 - **THEN** launch fails with workspace guidance before session creation
 
 #### Scenario: Writable mount reaches the entry or control files
-- **WHEN** any workspace bind would expose the host entry, an entry alias or its writable ancestor, machine connection state, `~/.config/hull`, shared session-lock state, or protected guest assets, or when a writable state bind would expose `machine.json`, `preferences.json`, `shared/mirrors/`, `shared/toolchains/`, `shared/acl/`, `shared/.agents`, or another wrapper's directory
+- **WHEN** any workspace bind would expose the host entry, an entry alias or its writable ancestor, machine connection state, `~/.config/hull`, shared session-lock state, or protected guest assets, or when a writable state bind would expose `machine.json`, `preferences.json`, `shared/mirrors/`, `shared/toolchains/`, `shared/acl/`, `shared/local/`, `shared/.agents`, or another wrapper's directory
 - **THEN** the entry or guest launcher refuses the launch, including when overlap is reached through a path alias or case-folded spelling
 
 #### Scenario: Share probe removed before agent starts

@@ -10,7 +10,7 @@ locations, and tunnel grants that open CONNECT tunnels to one named host on port
 ## Requirements
 
 ### Requirement: Host-managed project ACL storage
-Project ACLs SHALL be stored on the host in the shared hull data root (`acl/` next to `mirrors/`), one private file per project, outside every session-writable mount. The project key SHALL be the canonical absolute project path; a Git worktree SHALL resolve to its main repository. Storage SHALL use the same ownership, mode and symlink checks as the mirror library.
+Project ACLs SHALL be stored on the host in `${XDG_DATA_HOME:-~/.local/share}/hull-acl` on native Linux (next to `hull-mirrors`) and in `<host_root>/shared/acl` when a Podman Machine host data root is active, one private file per project, outside every session-writable mount. The project key SHALL be the canonical absolute project path; a Git worktree SHALL resolve to its main repository. Storage SHALL use the same ownership, mode and symlink checks as the mirror library.
 
 #### Scenario: ACL file is unreachable from the session
 - **WHEN** a session runs in a project with ACLs
@@ -55,8 +55,8 @@ An ACL rule SHALL name an `https` origin with an exact DNS hostname, optional po
 - **THEN** the command fails naming the violated rule and stores nothing
 
 #### Scenario: Prefix is matched on segment boundaries
-- **WHEN** an ACL grants `https://raw.githubusercontent.com/yarilc/hull-core/`
-- **THEN** a request under `/yarilc/hull-core-evil/` is denied
+- **WHEN** an ACL grants `https://raw.githubusercontent.com/yarilc/hull/`
+- **THEN** a request under `/yarilc/hull-evil/` is denied
 
 #### Scenario: Read ACL limit is independent of tunnel grants
 - **WHEN** a project holds 64 read ACLs
@@ -67,11 +67,11 @@ An ACL rule SHALL name an `https` origin with an exact DNS hostname, optional po
 A rule of the form `github.com/<owner>/<repo>` SHALL expand to read routes for that repository's raw files (`raw.githubusercontent.com/<owner>/<repo>/`) and archives (`github.com/<owner>/<repo>/archive/`, `codeload.github.com/<owner>/<repo>/`). No other GitHub path, host or API SHALL be granted by the preset.
 
 #### Scenario: Preset expansion
-- **WHEN** the operator adds `github.com/yarilc/hull-core`
+- **WHEN** the operator adds `github.com/yarilc/hull`
 - **THEN** exactly the three repository-scoped routes are stored and listed
 
 #### Scenario: Archive redirect stays inside the preset
-- **WHEN** a request for `github.com/yarilc/hull-core/archive/refs/heads/main.tar.gz` redirects to `codeload.github.com/yarilc/hull-core/...`
+- **WHEN** a request for `github.com/yarilc/hull/archive/refs/heads/main.tar.gz` redirects to `codeload.github.com/yarilc/hull/...`
 - **THEN** the redirect is followed and the archive is returned
 
 ### Requirement: ACL activation by network mode
@@ -98,7 +98,7 @@ Mirror-enabled launches SHALL print the active project ACLs after the active mir
 
 #### Scenario: Banner lists ACLs
 - **WHEN** a mirror session starts in a project with the GitHub preset ACL
-- **THEN** startup prints `github.com/yarilc/hull-core` with its 3 routes under the project ACL heading
+- **THEN** startup prints `github.com/yarilc/hull` with its 3 routes under the project ACL heading
 
 #### Scenario: Banner marks tunnel grants
 - **WHEN** a mirror session starts in a project with a tunnel grant for `github.com`
@@ -108,7 +108,7 @@ Mirror-enabled launches SHALL print the active project ACLs after the active mir
 The trusted mirror SHALL serve active ACL routes at the loopback endpoint under `/acl/<host>/<path>`. It SHALL accept only bodyless `GET`/`HEAD` within an active route, with no query string. It SHALL use the existing verified HTTPS, trusted resolution, address validation, header filtering and credential stripping. Redirects SHALL be followed only to another active ACL route.
 
 #### Scenario: Approved read
-- **WHEN** the session requests `http://127.0.0.1:18081/acl/raw.githubusercontent.com/yarilc/hull-core/main/README.md`
+- **WHEN** the session requests `http://127.0.0.1:18081/acl/raw.githubusercontent.com/yarilc/hull/main/README.md`
 - **THEN** the mirror fetches it over verified HTTPS and returns it without forwarding client credentials
 
 #### Scenario: Write method or unapproved path
@@ -123,7 +123,7 @@ The trusted mirror SHALL serve active ACL routes at the loopback endpoint under 
 Mirror-enabled sessions SHALL provide `hull-fetch <https-url> [curl options]` on `PATH`, which rewrites an HTTPS URL to its local ACL route and performs the read. A URL outside every active read ACL SHALL fail with a message naming `--hull-acl add` on the host, or, when its host has an active tunnel grant, with guidance to use the URL directly.
 
 #### Scenario: Helper reads an approved URL
-- **WHEN** the session runs `hull-fetch https://raw.githubusercontent.com/yarilc/hull-core/main/README.md`
+- **WHEN** the session runs `hull-fetch https://raw.githubusercontent.com/yarilc/hull/main/README.md`
 - **THEN** the file is printed through the gateway route
 
 #### Scenario: Helper refuses an unapproved URL
@@ -131,7 +131,7 @@ Mirror-enabled sessions SHALL provide `hull-fetch <https-url> [curl options]` on
 - **THEN** it exits non-zero with guidance to add an ACL on the host and makes no request
 
 #### Scenario: Helper and a tunnel-granted host
-- **WHEN** the session runs `hull-fetch https://github.com/yarilc/hull-core` with a tunnel grant for `github.com` and no read ACL covering the URL
+- **WHEN** the session runs `hull-fetch https://github.com/yarilc/hull` with a tunnel grant for `github.com` and no read ACL covering the URL
 - **THEN** it exits non-zero without a request and states that the host is reachable directly through the tunnel grant
 
 ### Requirement: Tunnel grant validation
@@ -159,8 +159,8 @@ A tunnel grant SHALL name one exact DNS hostname, normalized to lower case witho
 - **AND** adding a read ACL for that project still succeeds while the project holds fewer than 64 read ACLs
 
 #### Scenario: Launch snapshot accepts full limits of both kinds
-- **WHEN** a project holds 64 read ACLs (including entries written by a sibling wrapper at an earlier reference) and up to 64 tunnel grants
-- **THEN** mirror and provider launches accept the launch snapshot and activate all stored read ACLs and tunnel grants
+- **WHEN** a project holds 64 read ACLs (including entries written by an earlier Hull product version) and up to 64 tunnel grants
+- **THEN** mirror, audited and provider launches accept the launch snapshot and activate all stored read ACLs and tunnel grants
 
 ### Requirement: Tunnel grant enforcement
 In mirror-enabled sessions the trusted proxy SHALL admit a CONNECT to `<host>:443` when the session's launch snapshot holds a tunnel grant for that host. Such tunnels SHALL meet the `network-egress` requirements for provider tunnels: exact destination match, initial and retried TLS ClientHello server-name binding, rejection of ECH and non-TLS clients, trusted resolution and connection-time address validation. No local address exception SHALL apply.
