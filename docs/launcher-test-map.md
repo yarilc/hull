@@ -25,11 +25,13 @@ cases of the monorepo" on, and every `tests/test_*.py` module is listed under "O
 test files".
 
 The "Shared case" column names the current case that covers each "shared" and
-"shared (rewrite)" row: a case of `tests/test_launcher.py`, or of the file the cell names
-beside it (`tests/test_network_runtime.py`, `tests/common_runtime_cases.py` and
-`tests/test_setup_wrapper.py`). A "hook" row names the product case with its file under
-`tests/products/<name>/`. A cell that starts with "removed" names a case that left with
-its behavior. Many pre-rename tests no longer exist under their name, so every pointer
+"shared (rewrite)" row. A case without a file is in `tests/test_launcher.py`; a file in
+parentheses belongs only to the case written directly before it (for example
+`tests/test_network_runtime.py`, `tests/common_runtime_cases.py`,
+`tests/test_render_docs.py` or `tests/test_setup_wrapper.py`). A "hook" row names the
+product case with its file under `tests/products/<name>/`. A cell that starts with
+"partly" names the cases that cover part of the behavior and says what no case asserts.
+A cell that starts with "removed" names a case that left with its behavior. Many pre-rename tests no longer exist under their name, so every pointer
 was checked against the behavior of the case it names; a behavior that no shared case
 covers stays a product case in `tests/products/<name>/` and is listed in "Agent product
 cases" below.
@@ -158,8 +160,8 @@ first assertion.
 | C | `test_lifetime_notice_preserves_status` | 6 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_sensitive_workspaces_refused_before_engine` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_wsl_drive_roots_refused_but_subdirectories_accepted` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
-| C | `test_proxy_hardening_failure_never_starts_agent` | 5 | shared |  | `test_restricted_hardening_identity_and_proxy_readiness`, `test_bootstrap_failure_after_proxy_setup_cleans_owned_resources` (`tests/test_network_runtime.py`) |
-| C | `test_proxy_probe_timeout_and_interruption_clean_only_proxy` | 7 | shared |  | `test_stalled_proxy_cleanup_keeps_exit_status_and_deadline`, `test_interrupted_and_failed_creation_recovers_both_roles` (`tests/test_network_runtime.py`) |
+| C | `test_proxy_hardening_failure_never_starts_agent` | 5 | shared |  | `test_restricted_hardening_identity_and_proxy_readiness` (`tests/test_network_runtime.py`), `test_bootstrap_failure_after_proxy_setup_cleans_owned_resources` (`tests/test_network_runtime.py`) |
+| C | `test_proxy_probe_timeout_and_interruption_clean_only_proxy` | 7 | shared |  | `test_stalled_proxy_cleanup_keeps_exit_status_and_deadline` (`tests/test_network_runtime.py`), `test_interrupted_and_failed_creation_recovers_both_roles` (`tests/test_network_runtime.py`) |
 | C | `test_insecure_existing_state_rejected` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_tty_allocated_for_terminal` | 6 | shared (duplicate) | duplicate of S | as the duplicated case |
 | C | `test_socket_only_required_when_enabled` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
@@ -221,10 +223,10 @@ first assertion.
 | X | `test_verification_normal_terminators_and_socket_spaces` | 3-4 | shared |  | `test_verification_preserves_exact_record_boundaries_and_status` |
 | X | `test_extra_launch_records_are_not_trimmed` | 3-4 | shared |  | `test_engine_records_reject_carriage_returns_and_extra_records` |
 | X | `test_extra_delegation_records_are_not_trimmed` | 3-4 | shared |  | removed with host Podman delegation |
-| X | `test_failed_queries_with_valid_looking_raw_output` | 1-2 | shared |  | `test_launch_verification_fails_before_image_operations` |
+| X | `test_failed_queries_with_valid_looking_raw_output` | 1-2 | shared |  | `test_verification_preserves_exact_record_boundaries_and_status`, `test_launch_verification_fails_before_image_operations` |
 | X | `test_yolo_case_insensitive_and_delegation_independent` | 3-4 | hook |  | `test_yolo_case_insensitive_and_no_socket` (`tests/products/hull-jade/test_wrapper_agent.py`) |
-| X | `test_all_names_decimal_bounds_and_listing_error` | 6 | shared |  | `test_existing_names_and_collision_retry` |
-| X | `test_root_prefix_and_numeric_upper_bound` | 6 | shared |  | `test_existing_names_and_collision_retry`, `test_collision_exhaustion_and_diagnostic_cleanup` |
+| X | `test_all_names_decimal_bounds_and_listing_error` | 6 | shared |  | partly: `test_existing_names_and_collision_retry` (decimal ordering of the listed names); a failed name listing has no shared case |
+| X | `test_root_prefix_and_numeric_upper_bound` | 6 | shared |  | partly: `test_existing_names_and_collision_retry` (numeric suffixes of the listed names); the root prefix and the nine-digit bound have no shared case |
 | X | `test_collision_retries_and_exhaustion` | 6 | shared |  | `test_existing_names_and_collision_retry`, `test_collision_exhaustion_and_diagnostic_cleanup` |
 | X | `test_creation_and_collision_query_failures` | 6 | shared |  | `test_failed_existence_lookup_is_not_a_release`, `test_create_failure_preserved_without_cleanup_of_other_containers` |
 | X | `test_owned_name_is_not_a_collision` | 6 | shared |  | `test_owned_name_behind_a_failed_create_is_not_a_collision` |
@@ -240,10 +242,10 @@ first assertion.
 | X | `test_terminal_matrix` | 6 | shared |  | `test_tty_allocated_for_terminal` |
 | X | `test_pipe_and_file_input_reach_eof` | 6 | shared |  | `test_nonterminal_input_exit_status_and_pty` (`tests/common_runtime_cases.py`) |
 | X | `test_image_and_build_status_matrix` | 6 | shared |  | `test_image_freshness_and_build_arguments` |
-| X | `test_tmpfs_capacities_and_options` | 5 | shared (rewrite) | decision U7 | `test_agent_dev_layout_attaches_terminals_in_every_mode`, `test_agent_mounts_are_validated_and_applied` |
+| X | `test_tmpfs_capacities_and_options` | 5 | shared (rewrite) | decision U7 | `test_composition_and_independence_in_both_state_modes`, `test_profile_may_allow_executable_temporary_storage`, `test_agent_mounts_are_validated_and_applied` |
 | X | `test_state_overlapping_the_workspace_fails_without_engine` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | X | `test_private_state_creation_and_mask` | 6 | shared |  | `test_private_creation_does_not_change_host_command_umask` |
-| X | `test_existing_state_relative_symlink_and_spaces` | 3-4 | shared |  | `test_insecure_existing_state_rejected` |
+| X | `test_existing_state_relative_symlink_and_spaces` | 3-4 | shared |  | partly: `test_state_alias_and_configuration_escape`, `test_insecure_existing_state_rejected` (a symlinked alias and an insecure existing state) |
 | X | `test_invalid_state_before_image_operations` | 5 | shared |  | `test_state_paths_are_checked_before_the_engine` |
 | X | `test_inaccessible_state` | 3-4 | shared |  | `test_inaccessible_state_and_ignored_permissions` (extended in `fix-inaccessible-state-diagnostic`: every state directory, prefix and hint) |
 | X | `test_wrong_owner_controlled_fixture` | 3-4 | shared |  | `test_private_existing_configuration_and_wrong_owner` |
@@ -270,7 +272,7 @@ first assertion.
 | X | `test_sensitive_workspaces_refused_before_engine` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | X | `test_wsl_drive_roots` | 3-4 | shared |  | `test_wsl_drive_roots_refused_but_subdirectories_accepted` |
 | X | `test_unsafe_workspace_override_is_exact` | 3-4 | shared |  | `test_sensitive_workspaces_refused_before_engine` |
-| X | `test_help_documents_hardening` | 5 | shared |  | `test_help_composes_profile_provider_and_agent_parts` |
+| X | `test_help_documents_hardening` | 5 | shared |  | partly: `test_help_prints_the_rendered_file_with_builtins_only` (the launcher prints the rendered help); no case asserts the hardening paragraph itself |
 | X | `test_toolchain_command_dispatch` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | X | `test_toolchain_library_created_private_and_mounted_read_only` | 6 | shared (duplicate) | duplicate of S | as the duplicated case |
 | X | `test_unsafe_toolchain_library_stops_before_engine_operations` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
@@ -280,18 +282,18 @@ first assertion.
 | X | `test_restricted_sessions_declare_the_toolchain_mount` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | X | `test_missing_mode_stops_before_engine_state_and_other_checks` | 3-4 | shared (rewrite) | decision U1 | `test_missing_mode_precedes_options_prerequisites_and_other_configuration` |
 | X | `test_mode_and_delegation_rejections_precede_engine` | 3-4 | shared |  | `test_leftover_delegation_opt_in_is_refused`, `test_mode_values_follow_the_profile` |
-| X | `test_help_documents_modes_migration_and_provider_limits` | 5 | shared |  | `test_help_composes_profile_provider_and_agent_parts` |
+| X | `test_help_documents_modes_migration_and_provider_limits` | 5 | shared |  | partly: `test_help_composes_profile_provider_and_agent_parts`, `test_core_help_has_egress_settings_and_direct_modes` (`tests/test_render_docs.py`) (modes and provider limits); the migration paragraph is not asserted |
 | X | `test_maintenance_gates_every_build` | 5 | shared |  | `test_maintenance_is_separate_from_runtime_mode`, `test_build_location_refresh_and_missing_image` |
-| X | `test_proxy_image_acquisition_requires_maintenance_and_digest` | 5 | shared |  | `test_network_preflight_rejections_precede_image_operations`, `test_unsafe_policy_and_missing_proxy_image_fail_before_agent` (`tests/test_network_runtime.py`) |
+| X | `test_proxy_image_acquisition_requires_maintenance_and_digest` | 5 | shared |  | `test_maintenance_is_separate_from_runtime_mode`, `test_unsafe_policy_and_missing_proxy_image_fail_before_agent` (`tests/test_network_runtime.py`) |
 | X | `test_isolated_home_mounts_and_privacy` | 5 | shared |  | `test_isolated_children_are_contained_and_private` |
 | X | `test_host_ca_trust_modes` | 5 | shared |  | `test_runtime_build_receives_host_ca_only_when_trusted`, `test_ca_mount_and_security_policy` |
 | X | `test_offline_order_arguments_and_status` | 6 | shared |  | `test_restricted_environment_and_application`, `test_guarded_arguments_stdin_status_and_tty_both_state_modes` (`tests/test_network_runtime.py`) |
 | X | `test_provider_order_protected_overrides_and_api_key` | 5 | shared (rewrite) | decision U10 (protected overrides stay a hook test) | `test_provider_session_starts_and_stops_the_proxy_with_the_selected_credential`, `test_restricted_environment_and_application` |
 | X | `test_api_key_follows_the_policy_authentication_method` | 1-2 | shared (rewrite) | decision U10 | `test_provider_session_starts_and_stops_the_proxy_with_the_selected_credential` |
-| X | `test_failed_qualification_stops_before_session_resources` | 1-2 | shared |  | `test_restricted_unprotected_installation_fails_before_image_operations`, `test_provider_session_starts_and_stops_the_proxy_with_the_selected_credential` |
-| X | `test_interrupted_restricted_helpers_are_bounded_and_clean_owned_proxy` | 7 | shared |  | `test_interrupted_and_failed_creation_recovers_both_roles`, `test_stalled_proxy_cleanup_keeps_exit_status_and_deadline` (`tests/test_network_runtime.py`) |
+| X | `test_failed_qualification_stops_before_session_resources` | 1-2 | shared |  | `test_restricted_unprotected_installation_fails_before_image_operations` |
+| X | `test_interrupted_restricted_helpers_are_bounded_and_clean_owned_proxy` | 7 | shared |  | `test_interrupted_and_failed_creation_recovers_both_roles` (`tests/test_network_runtime.py`), `test_stalled_proxy_cleanup_keeps_exit_status_and_deadline` (`tests/test_network_runtime.py`) |
 | X | `test_setup_entry_point_is_dedicated_and_help_takes_precedence` | 1-2 | shared |  | `test_setup_entry_rejects_pipes_and_mixed_arguments_but_help_is_independent` (`tests/test_setup_wrapper.py`), `test_help_anywhere_wins_over_a_management_command` |
-| X | `test_client_stderr_passes_through_the_diagnostics_filter` | 6 | shared |  | `test_collision_exhaustion_and_diagnostic_cleanup` |
+| X | `test_client_stderr_passes_through_the_diagnostics_filter` | 6 | shared |  | `test_successful_restart_check_is_informational_and_real_errors_remain` |
 | X | `test_unrestricted_codex_keeps_its_own_sandbox` | 1-2 | hook |  | `test_unrestricted_codex_keeps_its_own_sandbox` (`tests/products/hull-jade/test_wrapper_agent.py`) |
 | X | `test_qualification_entry_points` | 1-2 | shared |  | `test_qualification_probe_mounts_its_scratch_state_without_label_checks`, `test_only_managed_restricted_sessions_select_bootstrap_qualification` |
 | A | `test_help_without_podman_or_side_effects` | 1-2 | shared (duplicate) | duplicate of S | as the duplicated case |
@@ -305,7 +307,7 @@ first assertion.
 | A | `test_state_preflight_failures_before_images` | 5 | shared |  | `test_state_paths_are_checked_before_the_engine` |
 | A | `test_private_state_symlink_and_scoped_umask` | 3-4 | shared |  | `test_private_creation_does_not_change_host_command_umask` |
 | A | `test_delegation_does_not_retarget_launch_connection` | 3-4 | shared |  | `test_host_launch_endpoint_is_not_forwarded` |
-| A | `test_explicit_temporary_mount_arguments` | 5 | shared |  | `test_tmpdir_with_delimiters_or_workspace_overlap_refused` |
+| A | `test_explicit_temporary_mount_arguments` | 5 | shared |  | `test_composition_and_independence_in_both_state_modes`, `test_explicit_temporary_mounts_and_lifecycle` (`tests/common_runtime_cases.py`) |
 | A | `test_device_and_secret_mounts_in_every_unrestricted_mode` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | A | `test_tty_allocated_for_terminal` | 6 | shared (duplicate) | duplicate of S | as the duplicated case |
 | A | `test_socket_only_required_when_enabled` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
@@ -325,8 +327,8 @@ first assertion.
 | A | `test_exit_status_and_owned_cleanup` | 7 | shared (duplicate) | duplicate of S | as the duplicated case |
 | A | `test_existing_names_and_collision_retry` | 6 | shared (duplicate) | duplicate of S | as the duplicated case |
 | A | `test_create_failure_preserved_without_cleanup_of_other_containers` | 7 | shared (duplicate) | duplicate of S | as the duplicated case |
-| A | `test_diagnostic_cleanup_all_exit_paths` | 7 | shared |  | `test_exit_status_and_owned_cleanup` |
-| A | `test_diagnostic_cleanup_on_startup_signals` | 7 | shared |  | `test_collision_exhaustion_and_diagnostic_cleanup` |
+| A | `test_diagnostic_cleanup_all_exit_paths` | 7 | shared |  | `test_exit_status_and_owned_cleanup`, `test_collision_exhaustion_and_diagnostic_cleanup`, `test_ignored_signals_force_owned_removal` |
+| A | `test_diagnostic_cleanup_on_startup_signals` | 7 | shared |  | `test_signal_matrix_is_bounded_in_creation_and_attachment` |
 | A | `test_private_cid_ownership_and_collision_errors` | 6 | shared |  | `test_owned_name_behind_a_failed_create_is_not_a_collision`, `test_creation_records_are_validated` |
 | A | `test_owned_name_is_not_a_collision` | 6 | shared (duplicate) | duplicate of X | as the duplicated case |
 | A | `test_interrupted_creation_is_recovered_by_label` | 7 | shared (duplicate) | duplicate of X | as the duplicated case |
@@ -360,10 +362,10 @@ first assertion.
 | A | `test_proxy_image_acquisition_requires_maintenance_and_digest` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | A | `test_state_choices_and_configuration_directory` | 3-4 | shared (rewrite) | decision U4 | `test_state_alias_and_configuration_escape` |
 | A | `test_host_ca_trust` | 5 | shared |  | `test_runtime_build_receives_host_ca_only_when_trusted` |
-| A | `test_offline_order_arguments_and_forwarding` | 7 | shared |  | `test_unrestricted_environment_order_forwarding_and_hooks` |
+| A | `test_offline_order_arguments_and_forwarding` | 7 | shared |  | `test_restricted_environment_and_application`, `test_unrestricted_environment_order_forwarding_and_hooks` |
 | A | `test_provider_order_and_profile_credentials` | 5 | shared (rewrite) | decision U10 (agent settings stay a hook test) | `test_provider_session_starts_and_stops_the_proxy_with_the_selected_credential`, `test_restricted_environment_and_application` |
 | A | `test_unrestricted_keeps_forwarding_without_bus` | 5 | shared (rewrite) | decision U10, U11 | `test_unrestricted_environment_order_forwarding_and_hooks` |
-| A | `test_failed_qualification_and_interrupted_helpers_clean_up` | 7 | shared |  | `test_bootstrap_failure_after_proxy_setup_cleans_owned_resources`, `test_interrupted_and_failed_creation_recovers_both_roles` (`tests/test_network_runtime.py`) |
+| A | `test_failed_qualification_and_interrupted_helpers_clean_up` | 7 | shared |  | `test_bootstrap_failure_after_proxy_setup_cleans_owned_resources` (`tests/test_network_runtime.py`), `test_interrupted_and_failed_creation_recovers_both_roles` (`tests/test_network_runtime.py`) |
 | A | `test_qualification_entry_points` | 1-2 | shared (duplicate) | duplicate of X | as the duplicated case |
 | A | `test_restricted_credentials_match_the_agent_profile` | 5 | shared |  | `test_provider_session_starts_and_stops_the_proxy_with_the_selected_credential`, `test_audited_agent_mode_uses_restricted_settings_without_provider_credentials` |
 | A | `test_toolchain_command_dispatch` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
@@ -382,18 +384,18 @@ first assertion.
 | O | `test_podman5_socket_url_is_reduced_to_its_path` | 3-4 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_socket_validation_and_precedence` | 3-4 | shared |  | removed with host Podman delegation |
 | O | `test_private_xdg_and_umask` | 5 | hook |  | `test_fixed_xdg_bases_and_unrestricted_layout` (`tests/products/hull-slate/test_wrapper_agent.py`), `test_private_creation_does_not_change_host_command_umask` |
-| O | `test_state_files_broken_links_and_resolution` | 3-4 | shared |  | `test_insecure_existing_state_rejected`, `test_state_alias_and_configuration_escape` |
+| O | `test_state_files_broken_links_and_resolution` | 3-4 | shared |  | partly: `test_insecure_existing_state_rejected`, `test_state_alias_and_configuration_escape` (an insecure existing state and links escaping the state) |
 | O | `test_host_xdg_variables_do_not_relocate_state` | 5 | hook |  | `test_fixed_xdg_bases_and_unrestricted_layout` (`tests/products/hull-slate/test_wrapper_agent.py`) |
 | O | `test_config_override_conflicts_with_isolated_state` | 3-4 | shared |  | `test_state_conflict_fails_without_engine` |
 | O | `test_mount_paths_and_boundaries` | 5 | shared |  | `test_read_only_identity_and_no_extra_host_mounts`, `test_guest_storage_refuses_host_shares_and_overlaps` |
 | O | `test_device_and_secret_mounts_in_every_unrestricted_mode` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
-| O | `test_tmpfs_and_named_environment` | 5 | hook |  | `test_native_variables_by_name`, `test_isolated_state_keeps_the_guest_cache_and_scratch_directories` (`tests/products/hull-slate/test_wrapper_agent.py`) |
+| O | `test_tmpfs_and_named_environment` | 5 | hook |  | `test_native_variables_by_name` (`tests/products/hull-slate/test_wrapper_agent.py`), `test_isolated_state_keeps_the_guest_cache_and_scratch_directories` (`tests/products/hull-slate/test_wrapper_agent.py`) |
 | O | `test_claude_state_is_never_mounted` | 5 | hook |  | `test_fixed_xdg_bases_and_unrestricted_layout` (`tests/products/hull-slate/test_wrapper_agent.py`) |
 | O | `test_integrations_require_exact_opt_in` | 5 | hook |  | `test_integrations_require_exact_opt_in` (`tests/products/hull-slate/test_wrapper_agent.py`) |
 | O | `test_missing_opted_in_integration_fails_early` | 5 | hook |  | `test_missing_integration_stops_before_engine` (`tests/products/hull-slate/test_wrapper_agent.py`) |
-| O | `test_provider_profiles` | 5 | hook |  | `test_provider_variable_sets_in_unrestricted_mode`, `test_provider_credentials_via_env_vars_and_provider_selector` (`tests/products/hull-slate/test_wrapper_agent.py`) |
-| O | `test_unsupported_provider_fails_early` | 5 | hook |  | `test_provider_variable_sets_in_unrestricted_mode`, `test_provider_selector_in_provider_mode_omits_openai_base_url` (`tests/products/hull-slate/test_wrapper_agent.py`) |
-| O | `test_unselected_provider_forwards_nothing_and_notifies` | 5 | hook |  | `test_offline_forwards_no_provider_variable`, `test_unrestricted_credentials_only_by_name` (`tests/products/hull-slate/test_wrapper_agent.py`) |
+| O | `test_provider_profiles` | 5 | hook |  | `test_provider_variable_sets_in_unrestricted_mode` (`tests/products/hull-slate/test_wrapper_agent.py`), `test_provider_credentials_via_env_vars_and_provider_selector` (`tests/products/hull-slate/test_wrapper_agent.py`) |
+| O | `test_unsupported_provider_fails_early` | 5 | hook |  | `test_provider_variable_sets_in_unrestricted_mode` (`tests/products/hull-slate/test_wrapper_agent.py`), `test_provider_selector_in_provider_mode_omits_openai_base_url` (`tests/products/hull-slate/test_wrapper_agent.py`) |
+| O | `test_unselected_provider_forwards_nothing_and_notifies` | 5 | hook |  | `test_offline_forwards_no_provider_variable` (`tests/products/hull-slate/test_wrapper_agent.py`), `test_unrestricted_credentials_only_by_name` (`tests/products/hull-slate/test_wrapper_agent.py`) |
 | O | `test_extra_environment_names` | 6 | shared (rewrite) | decision U5, U13 | `test_agent_environment_cannot_set_core_names` |
 | O | `test_home_layout` | 5 | shared |  | `test_shell_state_and_history_location`, `test_isolated_children_are_contained_and_private` |
 | O | `test_deprecated_shim` | 1-2 | obsolete |  | - |
@@ -401,7 +403,7 @@ first assertion.
 | O | `test_image_and_ignored_version_variables` | 5 | shared (rewrite) | decision IMAGE refusal kept, U2 notices removed | `test_image_freshness_and_build_arguments` |
 | O | `test_isolated_state_directory` | 3-4 | shared |  | `test_isolated_children_are_contained_and_private` |
 | O | `test_budgets` | 1-2 | shared |  | `test_hardening_and_budgets_in_every_mode` |
-| O | `test_budget_inspection_failures` | 6 | shared |  | `test_budgets_follow_delegated_controllers` |
+| O | `test_budget_inspection_failures` | 6 | shared |  | `test_ignored_budgets_stop_before_start_and_remove_owned_container` |
 | O | `test_budgets_follow_delegated_controllers` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | O | `test_unverifiable_controller_list_stops_before_state` | 3-4 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_unenforced_budget_present_or_enforced_budget_missing_stops` | 1-2 | shared (duplicate) | duplicate of X | as the duplicated case |
@@ -418,7 +420,7 @@ first assertion.
 | O | `test_owned_name_is_not_a_collision` | 6 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_names_failures_and_owned_records` | 6 | shared |  | `test_existing_names_and_collision_retry`, `test_creation_records_are_validated` |
 | O | `test_creation_signals` | 7 | shared |  | `test_signal_matrix_is_bounded_in_creation_and_attachment` |
-| O | `test_tty_and_mixed_streams` | 6 | shared |  | `test_tty_allocated_for_terminal` |
+| O | `test_tty_and_mixed_streams` | 6 | shared |  | `test_tty_allocated_for_terminal`, `test_nonterminal_input_exit_status_and_pty` (`tests/common_runtime_cases.py`) |
 | O | `test_toolchain_command_dispatch` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
 | O | `test_toolchain_library_created_private_and_mounted_read_only` | 6 | shared (duplicate) | duplicate of S | as the duplicated case |
 | O | `test_unsafe_toolchain_library_stops_before_engine_operations` | 5 | shared (duplicate) | duplicate of S | as the duplicated case |
@@ -435,7 +437,7 @@ first assertion.
 | O | `test_host_ca_trust_modes` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_offline_order_arguments_and_status` | 6 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_provider_order_credentials_and_protected_values` | 5 | shared (rewrite) | decision U10 (OpenCode flags stay a hook test) | `test_provider_session_starts_and_stops_the_proxy_with_the_selected_credential`, `test_restricted_environment_and_application` |
-| O | `test_restricted_modes_reserve_network_variables` | 1-2 | shared |  | `test_agent_environment_cannot_set_core_names` |
+| O | `test_restricted_modes_reserve_network_variables` | 1-2 | shared |  | `test_agent_environment_cannot_set_core_names`, `test_restricted_environment_and_application` |
 | O | `test_failed_qualification_stops_before_session_resources` | 1-2 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_interrupted_restricted_helpers_are_bounded_and_clean_owned_proxy` | 7 | shared (duplicate) | duplicate of X | as the duplicated case |
 | O | `test_qualification_entry_points` | 1-2 | shared (duplicate) | duplicate of X | as the duplicated case |
@@ -487,12 +489,12 @@ first assertion.
 | P | `test_exact_delegation_and_connection_forwarding` | 7 | shared |  | `test_leftover_delegation_opt_in_is_refused` |
 | P | `test_physical_state_both_directories_and_readonly` | 3-4 | shared |  | `test_composition_and_independence_in_both_state_modes`, `test_read_only_state_mounts_existing_directories_read_only` |
 | P | `test_workspace_parent_identity_tmpfs_and_controls` | 5 | shared |  | `test_workspace_worktree_and_symlink`, `test_hardening_and_budgets_in_every_mode` |
-| P | `test_hash_inspection_build_inputs_and_failures` | 5 | shared |  | `test_agent_build_inputs_join_the_hash` |
+| P | `test_hash_inspection_build_inputs_and_failures` | 5 | shared |  | `test_agent_build_inputs_join_the_hash`, `test_build_and_image_inspection_errors` |
 | P | `test_dedicated_home_layout` | 5 | shared |  | `test_shell_state_and_history_location`, `test_isolated_children_are_contained_and_private` |
 | P | `test_isolated_state_directory` | 3-4 | shared (duplicate) | duplicate of O | as the duplicated case |
-| P | `test_prefix_fallback_identity_records_and_attempt_environment` | 6 | shared |  | `test_each_attempt_names_itself_and_reads_no_stdin`, `test_verification_preserves_exact_record_boundaries_and_status` |
-| P | `test_build_cannot_consume_session_input` | 5 | shared |  | `test_build_only_operation_builds_and_exits` |
-| P | `test_missing_successful_cid_reports_unresolved` | 6 | shared |  | `test_creation_records_are_validated`, `test_failed_create_after_id_publication_is_cleaned` |
+| P | `test_prefix_fallback_identity_records_and_attempt_environment` | 6 | shared |  | partly: `test_each_attempt_names_itself_and_reads_no_stdin`, `test_creation_records_are_validated`; the prefix fallback has no shared case |
+| P | `test_build_cannot_consume_session_input` | 5 | shared |  | `test_healthy_build_and_session_outlive_shutdown_budget` |
+| P | `test_missing_successful_cid_reports_unresolved` | 6 | shared |  | partly: `test_owned_name_behind_a_failed_create_is_not_a_collision` (the unresolved outcome behind a failed create), `test_creation_records_are_validated` |
 | P | `test_runtime_runner_prerequisites_and_smoke_image_guard` | 5 | fake engine |  | - |
 | P | `test_retained_editors_gitconfig_and_secrets` | 5 | hook |  | `test_host_gitconfig_is_never_mounted` (`tests/products/hull-quartz/test_wrapper_agent.py`) |
 | P | `test_gitconfig_requires_exact_opt_in` | 5 | hook |  | `test_host_gitconfig_is_never_mounted` (`tests/products/hull-quartz/test_wrapper_agent.py`) |
@@ -506,7 +508,7 @@ first assertion.
 | P | `test_budgets_follow_delegated_controllers` | 3-4 | shared (duplicate) | duplicate of S | as the duplicated case |
 | P | `test_unverifiable_controller_list_stops_before_state` | 3-4 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_unenforced_budget_present_or_enforced_budget_missing_stops` | 1-2 | shared (duplicate) | duplicate of X | as the duplicated case |
-| P | `test_budget_inspection` | 6 | shared |  | `test_budgets_follow_delegated_controllers` |
+| P | `test_budget_inspection` | 6 | shared |  | `test_ignored_budgets_stop_before_start_and_remove_owned_container` |
 | P | `test_short_failure_across_a_second_boundary_has_no_lifetime_notice` | 6 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_lifetime_notice` | 6 | shared |  | `test_lifetime_notice_preserves_status` |
 | P | `test_sensitive_workspaces` | 3-4 | shared (duplicate) | duplicate of O | as the duplicated case |
@@ -524,7 +526,7 @@ first assertion.
 | P | `test_help_documents_modes_migration_and_provider_limits` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_maintenance_gates_every_build` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_builds_receive_the_host_ca_only_when_trusted` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
-| P | `test_invalid_ca_bundle_stops_build_only_before_image_operations` | 5 | shared |  | `test_runtime_build_receives_host_ca_only_when_trusted` |
+| P | `test_invalid_ca_bundle_stops_build_only_before_image_operations` | 5 | shared |  | `test_ca_mount_and_security_policy` |
 | P | `test_build_only_refresh` | 5 | shared |  | `test_build_only_operation_builds_and_exits` |
 | P | `test_proxy_image_acquisition_requires_maintenance_and_digest` | 5 | shared (duplicate) | duplicate of X | as the duplicated case |
 | P | `test_config_override_session_value_and_host_ca` | 5 | shared |  | `test_shared_state_default_and_override`, `test_ca_mount_and_security_policy` |
