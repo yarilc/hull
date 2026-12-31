@@ -109,8 +109,7 @@
       "unit": [
         "test_launcher",
         "test_wrapper",
-        "test_setup",
-        "test_alignment"
+        "test_setup"
       ],
       "modes": [
         "--wrapper",
@@ -258,7 +257,6 @@
       ],
       "unit": [
         "test_toolchains",
-        "test_alignment",
         "test_launcher",
         "test_setup"
       ],
@@ -713,6 +711,16 @@
       "name": "line-endings",
       "paths": [
         ".gitattributes"
+      ],
+      "unit": [
+        "test_alignment"
+      ]
+    },
+    {
+      "name": "alignment-inputs",
+      "paths": [
+        "products/*/agent/profile.json",
+        "tests/test_runtime.py"
       ],
       "unit": [
         "test_alignment"

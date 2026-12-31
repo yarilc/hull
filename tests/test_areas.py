@@ -184,6 +184,13 @@ class Library(unittest.TestCase):
         selection = areas.select(amap, self.root, self.files, ['core/util.py'])
         self.assertNotIn('--qualification', selection['modes'])
 
+    def test_shared_components_select_alignment(self):
+        for path in ('core/util.py', 'core/removed.txt'):
+            with self.subTest(path=path):
+                self.assertIn('test_alignment', self.select([path], shared_components=('core/',))['unit'])
+                self.assertNotIn('test_alignment', self.select([path])['unit'])
+        self.assertNotIn('test_alignment', self.select(['LICENSE'], shared_components=('LICENSE',))['unit'])
+
     def test_python_files_and_openspec_items(self):
         selection = self.select(['core/util.py', 'core/gone.py', 'openspec/changes/add-x/tasks.md',
                                  'openspec/changes/archive/2026-01-01-old/tasks.md', 'openspec/specs/cap/spec.md'])
@@ -226,6 +233,42 @@ def load_selector():
 
 
 selector = load_selector()
+
+
+class ScanReader(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix='scan-reader-', dir=os.environ.get('HULL_TEST_TMPDIR'))
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        (self.root / 'tests').mkdir()
+        self.path = self.root / 'tests/test_alignment.py'
+
+    def read(self, source):
+        self.path.write_text(source)
+        return selector.shared_components(self.root)
+
+    def test_literal_patterns_keep_order(self):
+        self.assertEqual(self.read("SHARED_DIRECTORIES = ('core', 'network')\n"
+                                   "SHARED_TESTS = ('tests/a.py', 'tests/b.py')\n"),
+                         ('core/', 'network/', 'tests/a.py', 'tests/b.py'))
+
+    def test_computed_constant_is_rejected(self):
+        with self.assertRaisesRegex(SystemExit, r'tests/test_alignment.py: SHARED_TESTS'):
+            self.read("SHARED_DIRECTORIES = ('core',)\nSHARED_TESTS = tuple(sorted(['tests/a.py']))\n")
+
+    def test_missing_constant_is_rejected(self):
+        with self.assertRaisesRegex(SystemExit, r'tests/test_alignment.py: missing SHARED_DIRECTORIES'):
+            self.read("SHARED_TESTS = ('tests/a.py',)\n")
+
+    def test_syntax_error_is_rejected(self):
+        with self.assertRaisesRegex(SystemExit, r'tests/test_alignment.py'):
+            self.read('SHARED_DIRECTORIES = (\n')
+
+    def test_missing_file_is_rejected(self):
+        with self.assertRaisesRegex(SystemExit, r'tests/test_alignment.py'):
+            selector.shared_components(self.root)
+
+
 SKIPPED_DIRECTORIES = {'.git', '__pycache__', '.test-state', 'openspec'}
 ENTRY_POINT = re.compile(r'python3 -I "?\$[a-z_]+/([\w/]+\.py)')
 RUNNER_MODE = re.compile(r'==\s*(--[a-z][a-z-]*)')
@@ -247,8 +290,8 @@ def repository_files(root=ROOT):
     return sorted(files)
 
 
-def guard_problems(amap, root, files, shared_code, select=None):
-    """Every way the map can be stale (design D6), each naming its item."""
+def guard_problems(amap, root, files, shared_code, shared_components, select=None):
+    """Every way the map or shared-component selection can be stale, naming its item."""
     problems = []
     for path in files:
         if path.startswith('openspec/'):
@@ -272,6 +315,12 @@ def guard_problems(amap, root, files, shared_code, select=None):
     for path in shared_code:
         if not path.startswith('network/bin/') and '--qualification' not in select([path])['modes']:
             problems.append(f'qualified file without --qualification: {path}')
+    directories = tuple(pattern for pattern in shared_components if pattern.endswith('/'))
+    listed = set(pattern for pattern in shared_components if not pattern.endswith('/'))
+    components = {path for path in files if any(areas.matches(pattern, path) for pattern in directories)} | listed
+    for path in sorted(components):
+        if 'test_alignment' not in select([path])['unit']:
+            problems.append(f'shared file without test_alignment: {path}')
     for path in sorted(set(ENTRY_POINT.findall((root / 'launcher/core.sh').read_text()))):
         if 'test_launcher' not in areas.select(amap, root, files, [path])['unit']:
             problems.append(f'launcher entry point without test_launcher: {path}')
@@ -295,14 +344,17 @@ class Guard(unittest.TestCase):
     def setUpClass(cls):
         cls.files = repository_files()
         cls.shared = selector.shared_code()
+        cls.components = selector.shared_components()
 
     def problems(self, amap=None, files=None, shared=None):
         return guard_problems(amap if amap is not None else MAP, ROOT, files if files is not None else self.files,
-                              self.shared if shared is None else shared)
+                              self.shared if shared is None else shared, self.components)
 
     def test_map_is_complete(self):
         self.assertEqual(self.problems(), [])
         self.assertIn('launcher/macos/guest.py', self.shared)
+        self.assertIn('network/', self.components)
+        self.assertIn('tests/test_mux.py', self.components)
 
     def test_mutations_are_named(self):
         def without(name, key, value):
@@ -332,6 +384,10 @@ class Guard(unittest.TestCase):
         # A selector that does not read SHARED_CODE leaves qualified files without the gate.
         with mock.patch.object(selector, 'shared_code', return_value=()):
             self.assertIn('qualified file without --qualification: launcher/macos/guest.py', self.problems())
+        with mock.patch.object(selector, 'shared_components', return_value=()):
+            problems = self.problems()
+            self.assertIn('shared file without test_alignment: network/README.md', problems)
+            self.assertIn('shared file without test_alignment: tests/test_mux.py', problems)
 
     def test_runner_mode_outside_the_map(self):
         amap = copy.deepcopy(MAP)
@@ -344,6 +400,25 @@ class Scenarios(unittest.TestCase):
 
     def select(self, changed, tier='default'):
         return selector.select_paths(changed, tier, MAP, repository_files())
+
+    def test_shared_documentation_in_default_and_tag(self):
+        for tier in ('default', 'tag'):
+            with self.subTest(tier=tier):
+                self.assertIn('test_alignment', self.select(['network/README.md'], tier)['unit'])
+
+    def test_shared_test_module_selects_itself_and_alignment(self):
+        self.assertLessEqual({'test_mux', 'test_alignment'}, set(self.select(['tests/test_mux.py'])['unit']))
+
+    def test_new_shared_file_selects_alignment(self):
+        self.assertIn('test_alignment', self.select(['setup/new_notes.md'])['unit'])
+
+    def test_other_alignment_inputs(self):
+        profiles = sorted(path for path in repository_files()
+                          if Path(path).match('products/*/agent/profile.json'))
+        self.assertTrue(profiles)
+        for path in profiles + ['tests/test_runtime.py']:
+            with self.subTest(path=path):
+                self.assertIn('test_alignment', self.select([path])['unit'])
 
     def test_file_executed_by_the_launcher(self):
         self.assertIn('test_launcher', self.select(['setup/toolchains.py'])['unit'])
@@ -423,14 +498,14 @@ class Scenarios(unittest.TestCase):
 
     def test_shared_engine_cases_change(self):
         selection = self.select(['tests/engine_runtime_cases.py'])
-        self.assertEqual(selection['unit'], ['test_runtime', 'test_update_check'])
+        self.assertEqual(selection['unit'], ['test_alignment', 'test_runtime', 'test_update_check'])
         self.assertEqual(selection['modes'], [''])
         self.assertEqual(selection['selections'], [])
         self.assertEqual(selection['prepare'], ['engine'])
 
     def test_shared_common_runtime_cases_change(self):
         selection = self.select(['tests/common_runtime_cases.py'])
-        self.assertEqual(selection['unit'], ['test_runtime'])
+        self.assertEqual(selection['unit'], ['test_alignment', 'test_runtime'])
         self.assertEqual(selection['modes'], [''])
         self.assertEqual(selection['selections'], [])
         self.assertEqual(selection['prepare'], [])
