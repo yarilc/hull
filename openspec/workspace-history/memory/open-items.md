@@ -118,17 +118,10 @@ no uncommitted or needed work is present.
   Under the update admission policy (no Beta admissions), `hull-opal` remains
   on `acli` `1.3.43-stable` until `rovo` reaches stable GA and a dedicated
   change evaluates the move.
-- **Kit OpenSpec specs still naming sibling `hull-core`:**
-  `openspec-toolchain/openspec/specs/openspec-toolchain/spec.md` (lines 37,
-  38, 41) and `bbrelay-toolchain/openspec/specs/bbrelay-toolchain/spec.md` (lines
-  110, 111, 114, 118, 163) still name the sibling `hull-core` directory while
-  their tests look for `hull` (`adopt-kit-ref-9-and-sync-hull-rename`). Update them
-  in dedicated kit OpenSpec changes (and optionally make
-  `toolchain-kit/test_reference_copy.py.in` skip when `git` is absent in a
-  future `kit-ref-N`).
 - **Low-priority non-blocking audit-remediation follow-ups:** resolving a
-  relative `HULL_REFERENCE_DIR` in kit unit tests; adding a Podman Machine
-  recreation note to `powershell-toolchain/README.md`; and dropping
-  Windows-only `--hull-install` from `node-toolchain`/`rust-toolchain` macOS
-  prerequisites. Record:
+  relative `HULL_REFERENCE_DIR` in kit unit tests; optionally making
+  `toolchain-kit/test_reference_copy.py.in` skip when `git` is absent in a
+  future `kit-ref-N`; and updating the 2-line `tools/release-run.sh` header
+  comment about pulling base images noted during
+  `align-hull-contracts-and-maintainer-docs`. Record:
   [Validation record](../../../docs/validation/archive/hull-core.md#audit-remediation-closure-and-shared-memory-sync-2026-12-27).
