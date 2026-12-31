@@ -37,8 +37,8 @@ Updating the shared `node:24-bookworm-slim` digest SHALL preserve verified HTTPS
 
 #### Scenario: Static image-pin and transport checks pass after base update
 
-- **WHEN** each repository's credential-free image-pin and alignment test suites run after updating the base digest
-- **THEN** every Hull repository passes without relaxing HTTPS transport, `WORKDIR`, or package-pinning assertions
+- **WHEN** the monorepo's credential-free image-pin and alignment suites and the host suites of every product test tree (`python3 -I tools/product-tests.py --product all`) run after updating the base digest
+- **THEN** they pass without relaxing HTTPS transport, `WORKDIR`, or package-pinning assertions
 - **AND** the OpenSpec toolchain and every agent CLI version remain at their prior pinned values
 
 ### Requirement: Base image updates follow explicit maintenance and validation recording

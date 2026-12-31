@@ -42,6 +42,8 @@ engine call, checked against the launcher source.
 | `--hull-git-worktree` | yes | yes | yes | yes | yes | yes | |
 | `--hull-toolchain` | yes | yes | yes | yes | yes | yes | must be first |
 | `--hull-help` | yes | yes | yes | yes | yes | yes | |
+| `--hull-version` | no | no | no | no | no | no | added by the monorepo, for every entry: it prints `<name> <version>` from the installation's `VERSION` file. In the core and the Windows shim `--hull-help` wins first, then `--hull-version`, then exact topic help; the macOS entry checks `--hull-help`, exact topic help, then `--hull-version`, all before its Apple Silicon and machine checks |
+| `--hull-local` | no | no | no | no | no | no | added by the monorepo, must be first: declares, lists and removes the local egress endpoints a restricted session may reach; its help topic is `local` (`help/local.txt`), and its data live in `shared/local/` on the host |
 | `--hull-qualify-probe` | yes | yes | yes | yes | yes | yes | internal, not in help |
 
 ### Common variables
@@ -136,11 +138,10 @@ authentication methods (none in S). The core reads these values through
 | Legacy names: `PI_*` aliases (`select_setting`), `PI_NETWORK`, `PI_PULL_ALWAYS`; O deprecated shim and `VERSION` notices | no | no | no | no | yes | yes | user (U2): removed, no compatibility hook | - |
 | Budgets and lifetime parsing and messages | identical | identical | identical | identical | identical | identical (via aliases) | same | - |
 
-Covering tests: `test_help_*`, `test_missing_mode_*`, `test_mode_*_rejections_precede_engine`,
+Covering tests: `test_help_*`, `test_missing_mode_*`, `test_mode_values_follow_the_profile`,
 `test_boolean_forms_and_invalid_values`, `test_budget_*`, `test_lifetime*`,
-`test_shell_does_not_receive_yolo_or_cli_arguments` (C, A), `test_yolo_*` (X, O, P),
-`test_provider_*` and `test_deprecated_shim` (O), `test_common_names_and_deprecated_aliases`
-and `test_gitconfig_deprecated_alias` (P).
+`test_shell_mode_skips_the_agent_arguments_and_bypass`, `test_yolo_*` (X, O, P)
+and `test_provider_*` (O).
 
 ### Decisions (user, 2026-11-16)
 
@@ -170,7 +171,7 @@ differs.
 | `CONTAINER_CONNECTION` refused; `CONTAINER_HOST` only absolute `unix://` beyond `/` | yes | yes | yes | yes | yes | yes | same | - |
 | Engine response capture | `capture_response`: keeps final LF, one record | as S | `capture_engine_info`: one LF stripped, CR refused | as X, also refuses several records | `capture_response` plus CR and record checks | as X, every query bounded by `timeout 10s` | union: one capture function that strips one final LF, refuses CR and extra records, and bounds every query with a timeout (P) | - |
 | Launch engine check (rootless, Linux, `ServiceIsRemote` true or false, remote only with explicit `unix://`) | whole-string compare | as S | field parse, extra field refused | regex | regex | field parse | same: field parse with extra fields refused (X, P) | - |
-| Cgroup controllers, budget flags, notices for unenforced budgets | yes | yes | yes | yes | yes | yes | same | - |
+| Cgroup controllers, budget flags, notices for unenforced budgets | yes | yes | yes | yes | yes | yes | same, with two rules added later: reported controllers count as delegated only with the `systemd` cgroup manager (`Host.CgroupManager`; a rootless `cgroupfs` engine reports controllers but applies no limits, so it delegates none), and the process budget alone falls back to a soft and hard process rlimit when the engine kernel (`Host.Kernel`) is Linux 5.14 or later, and is otherwise omitted with a notice | - |
 | Restricted modes: host Python, same-host service, backend, version, platform queries; probe needs restricted | yes | yes | yes | yes | yes | yes | same | - |
 | Podman delegation socket: override, `unix://` `CONTAINER_HOST`, XDG default; resolved; rootless and host path from the service | yes | yes | yes, clearer messages | yes, regex | yes | yes | removed with delegation (`replace-podman-delegation-with-session-engine`) | - |
 | `STATE_DIR` lexical check (absolute, no colon, CR or LF) before the engine | no | no | no | yes | yes | yes | union | - |
@@ -189,8 +190,8 @@ differs.
 Covering tests: `test_sensitive_workspaces_refused_before_engine`,
 `test_windows_system_and_profile_folders_refused_before_engine`, `test_state_*`,
 `test_*isolated*`, `test_timeout_prerequisite_*`, `test_response_validation*`,
-`test_leftover_delegation*`, `test_default_state_and_help_with_invalid_state` (X),
-`test_common_names_and_deprecated_aliases` (P).
+`test_leftover_delegation*` and
+`test_management_command_help_needs_no_python_engine_or_state`.
 
 ### Decisions (user, 2026-11-16)
 
@@ -261,7 +262,7 @@ deferred exit at checkpoints).
 
 | Behavior | S | C | X | A | O | P | Core decision | Hook |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Name prefix: sanitized workspace basename with a numeric suffix | fallback product tree name | as S | as S, computed in phase 3 | as S | `sanitize_name` (also strips `_`), fallback `workspace` | as S, truncated to 64 characters with `LC_ALL=C` | same: S, fallback `AGENT_NAME`, truncated to 64 characters (P) | - |
+| Name prefix: sanitized workspace basename with a numeric suffix | fallback product tree name | as S | as S, computed in phase 3 | as S | `sanitize_name` (also strips `_`), fallback `workspace` | as S, truncated to 64 characters with `LC_ALL=C` | same: S, fallback `AGENT_NAME`, with no truncation: the core keeps the whole sanitized basename (phase 6 sanitizes it with `sed` and falls back to `AGENT_NAME` when nothing is left); P's 64-character truncation was not carried over | - |
 | Ownership label `io.<wrapper>.session=<token>` on create | yes | yes | yes | yes | yes, plus `io.hull-slate.*` labels | yes | same; O's extra labels dropped (unused by any check) | - |
 | Private session directory (provider mode: inside `NETWORK_RUNTIME_DIR`) | `mktemp -d` | as X | yes | yes | yes | yes | same; on SELinux engines labeled `container_file_t:s0` while empty (`support-selinux-egress-sessions`) | - |
 | Private release stage `.<name>-session.XXXXXXXXXXXX` beside the release, for restricted launches (`support-enforcing-selinux-sessions`) | - | - | - | - | - | - | added: `mktemp -d`, passed to `session.py agent-args --stage`, removed at shutdown | - |
@@ -272,7 +273,7 @@ deferred exit at checkpoints).
 | Provider credential variable | n/a | `ANTHROPIC_API_KEY` | `OPENAI_API_KEY` for the API profiles | profile credential | profile credential | profile credential | U10: from `AGENT_CREDENTIALS`, keyed by policy profile | - |
 | Name reservation by `create`, up to 20 attempts; another session's name advances the index | yes | yes | yes | yes | yes | yes | same; a name the engine reports absent behind a failed create is created once more, and a second such failure is reported (`retry-released-container-names`) | - |
 | Create interruptible (background client, `wait`) | yes | yes | `wait_for_create` | yes | yes | `wait_for_create` | same | - |
-| Own container behind a failed create (name owned by this session) | reported, recovered by label at shutdown | as S | `owned_collision`, reported as unresolved if not recovered | as X | tested (`test_owned_name_is_not_a_collision`) | as X | union: never treated as a collision; removed, or reported as unresolved | - |
+| Own container behind a failed create (name owned by this session) | reported, recovered by label at shutdown | as S | `owned_collision`, reported as unresolved if not recovered | as X | tested (`test_owned_name_behind_a_failed_create_is_not_a_collision`) | as X | union: never treated as a collision; removed, or reported as unresolved | - |
 | CID record validation (64 hex, single record, no NUL) | regex on the file | as S | `recover_container_id` (NUL and LF aware) | as X | `read_cid` | as X | same: X | - |
 | Budget verification of the created configuration before start | yes | yes | yes | yes | yes | yes | same | - |
 | Start: `podman start --attach --interactive --sig-proxy=false`, stdin kept, optional diagnostics filter | yes | yes | yes | yes | yes | yes | same | - |
@@ -293,16 +294,16 @@ deferred exit at checkpoints).
 | Exit status: the application's, or the first signal's | yes | yes | yes | yes | yes | yes | same | - |
 
 Covering tests (both families): `test_exit_status_and_owned_cleanup`,
-`test_*collision*`, `test_owned_name_is_not_a_collision` (X, A, O, P),
+`test_*collision*`, `test_owned_name_behind_a_failed_create_is_not_a_collision` (X, A, O, P),
 the released-name cases `test_released_name_is_created_once_more`,
 `test_name_removed_between_the_lookups_is_released`,
 `test_name_released_twice_reports_the_failure` and
 `test_failed_existence_lookup_is_not_a_release` (reference),
 `test_container_under_a_pre_rename_prefix_is_left_untouched` (reference),
-`test_interrupted_creation_*`, `test_*signal*`, `test_stalled_creation_*`,
-`test_stubborn_application_and_stalled_cleanup_are_bounded` (X, P),
-`test_cleanup_failure_or_stall_preserves_application_status` (S, C),
-`test_interrupted_restricted_helpers_*` (X, O).
+`test_interrupted_creation_*`, `test_*signal*`, `test_stalled_*`,
+`test_cleanup_failure_or_stall_preserves_application_status`,
+`test_interrupted_start_group_is_terminated_and_stop_recovers_ownership` and
+`test_interrupted_and_failed_creation_recovers_both_roles` (restricted helpers).
 
 ### Decisions (user, 2026-11-16)
 
@@ -327,8 +328,8 @@ destination. Totals (488 cases):
 | P | 91 | 15 | 5 | 59 | 6 | 3 | 3 |
 
 The shared suite starts from the reference's 80 cases (family A) and adds the
-cases only family B or OpenCode cover, for example `test_owned_name_is_not_a_collision`,
-`test_extra_launch_records_are_not_trimmed`, `test_tmpfs_capacities_and_options`
+cases only family B or OpenCode cover, for example `test_owned_name_behind_a_failed_create_is_not_a_collision`,
+`test_engine_records_reject_carriage_returns_and_extra_records`, `test_agent_mounts_are_validated_and_applied`
 and Pi's image freshness and build-only cases. Same-named duplicates are merged;
 differently named duplicates are merged when the tests move.
 
@@ -346,8 +347,7 @@ shared test uses them. Only OpenCode (`FAKE_CREATE_WARNING`, `FAKE_NAME_OWNER_ST
 `FAKE_BUILD_READ_INPUT`, `FAKE_FAIL_WITH_CID`, `FAKE_LABEL_HASH`, `FAKE_ROOT`) have
 controls no other fake has. The shared fake is a separate file,
 `tests/fake_podman.py`, as in Antigravity and Pi, so tests and the runtime
-harness can import it; it rejects unknown commands (Pi's
-`test_fixture_rejects_unknown_and_preserves_records`).
+harness can import it; it rejects unknown commands (`test_unknown_command_fails`).
 
 ## Contract
 
@@ -355,20 +355,21 @@ harness can import it; it rejects unknown commands (Pi's
 
 | File | Owner | Content |
 | --- | --- | --- |
-| `<name>.sh` | product entry (identical in every product tree up to its name) | sets `set -Eeuo pipefail`, keeps the invoked path in `WRAPPER_INVOKED=${BASH_SOURCE[0]}`, resolves its own directory with GNU `readlink -f` or, when readlink is missing, with `${BASH_SOURCE[0]%/*}` (the core reports the missing tool later, in S's order; H-b), and runs `source "$dir/launcher/core.sh" "$dir/agent/launcher.sh" "$@"`; nothing else |
-| `launcher/core.sh` | shared, reference copy | the whole launcher: phases 1-7 of this document |
-| `agent/launcher.sh` | product tree | the profile data the core needs and the agent hooks |
-| `agent/help.txt`, `help/*.txt` | product tree | the static agent part of the help (replaces the removed `agent_help` hook) and the rendered help files that every entry prints; rendered by the reference's `tools/render_docs.py` from `docs/templates/help/`; both are in `MANIFEST` |
+| `<name>.sh` | product entry (the shared `entry/hull.sh`, which assembly writes into each product tree as `<name>.sh`) | sets `set -Eeuo pipefail` and keeps the invoked path in `WRAPPER_INVOKED=${BASH_SOURCE[0]}`; on a Darwin host (`/usr/bin/uname -s`) it hands over to `launcher/macos/entry.py` through `python3 -IB` and `runpy`, or exits 1 with a message when Python 3 is missing; otherwise it resolves its own directory with GNU `readlink -f` or, when readlink is missing or fails, from the invoked path (`${WRAPPER_INVOKED%/*}`, and `.` for a bare name; the core reports the missing tool later, in S's order; H-b), and runs `source "$wrapper_dir/launcher/core.sh" "$wrapper_dir/agent/launcher.sh" "$@"`; nothing else |
+| `launcher/core.sh` | shared | the whole launcher: phases 1-7 of this document |
+| `agent/launcher.sh` | generated at assembly | the profile data the core needs and the agent hooks, written by `tools/assemble.py` from `products/<name>/agent/profile.json`, `agent/policies/default.json` and the optional `agent/hooks.sh`; never committed at the monorepo root |
+| `agent/help.txt`, `help/*.txt` | `agent/help.txt` is product data; `help/*.txt` is generated at assembly | the static agent part of the help (replaces the removed `agent_help` hook, kept in `products/<name>/agent/help.txt`) and the rendered help files that every entry prints, which `tools/render_docs.py` renders from `docs/templates/help/` when `tools/assemble.py` builds a product tree; both are in `MANIFEST`, and neither is committed at the monorepo root |
 | `agent/profile.json` | product tree | unchanged role; fields `native.exec_tmp` (U7), `native.exec` (H2), `native.cache_dirs` and `native.scratch_dirs` (`storage-classes`); `install.runtime_build` removed (U8); validated by `network/agent_profile.py` |
 | `setup/common.py` `MANIFEST` | shared | adds `launcher/core.sh` and `agent/launcher.sh`, so installations contain the core (H1) |
 | `network/qualification_records.py` `code_files` | shared | binds `launcher/core.sh` (in `SHARED_CODE`) and `agent/launcher.sh`, so a core or agent-part change invalidates qualification (H1) |
 | `network/control.py` preflight, `setup/launch.py` trust checks | shared | also require `launcher/core.sh` and `agent/launcher.sh` to be protected files (H-e) |
-| `network/qualify.py`, `network/qualification_records.py`, `setup/common.py` | shared | derive a missing `<P>_NETWORK` from the profile (`provider` with authentication methods, otherwise `offline`); the core also exports the resolved mode to every Python helper it starts (H-a) |
-| `network/agent_profile.py` `SUFFIXES`, `setup/common.py` `runtime_environment` | shared | know `ENV_VARS`, `READONLY_STATE`, and `AGENTS_DIR`; setup and smoke runs drop host values of them (M3) |
+| `network/qualify.py`, `network/qualification_records.py`, `setup/common.py` | shared | derive a missing `<P>_NETWORK` from the profile (`provider` with authentication methods, otherwise `offline`) each on its own; the core exports no resolved mode: it passes `--mode` to `session.py`, and `qualify.py` and the other helpers derive the mode themselves (H-a) |
+| `network/agent_profile.py` `SUFFIXES`, `setup/common.py` `runtime_environment` | shared | know `ENV_VARS`, `READONLY_STATE`, `AGENTS_DIR`, `ENGINE`, `ENGINE_IMAGE`, `MACOS_MACHINE` and `MACOS_INSTALL_DIR`; setup and smoke runs (`runtime_environment` without overrides) drop the host values of the variables setup selects, of `CONTAINER_CONNECTION`, `MAINTENANCE`, `ENV_VARS`, `READONLY_STATE`, `AGENTS_DIR` and `ENGINE`, and of the profile's credential variables (M3) |
 | `tests/test_alignment.py`, `tests/test_setup.py`, `tests/test_agent_profile.py` | shared | follow the thin entry script, `agent/launcher.sh`, the new profile fields and the removed `runtime_build` (see `docs/launcher-test-map.md`) |
 | `tests/fake_podman.py` | shared | the fake engine |
 | `tests/test_launcher.py` | shared | the shared launcher tests, run with a fixture `agent/launcher.sh` |
-| `tests/test_wrapper.py` | product tree | hook and agent data tests only |
+| `tests/test_wrapper.py` | shared | the profile-driven wrapper cases, which run in every product's test tree |
+| `tests/products/<name>/test_wrapper_agent.py` | product | that product's hook and agent data tests, copied into its test tree by `tools/product-tests.py` |
 
 The entry script keeps its name, so `setup/launch.py`, the managed launchers
 and every documented command are unchanged.
@@ -398,6 +399,8 @@ ShellCheck cannot see when it checks the file alone
 | `AGENT_APPROVAL_BYPASS_ENV` | `native.approval_bypass_env` (empty when absent) |
 | `AGENT_EXEC_TMP` | `native.exec_tmp` (U7) |
 | `AGENT_CREDENTIALS` (array of `policy_profile=credential_env`, empty value for account methods) | every policy profile in `agent/policies/default.json`, through its `authentication` method's `credential_env` (X `openai-api-docs` included) |
+| `AGENT_INSTALL_FILES` (array) | `install.files`: the product's own files that the installation carries beyond the shared manifest; the core adds them to the build inputs of `build-inputs-hash` |
+| `AGENT_POLICY_HOSTS` (array of `policy_profile=host host...`, sorted) | each authentication method's `policy_profile` and `hosts`; the alignment test compares it with the profile, and the core does not read it |
 
 Fixed agent settings come from the optional `native.environment` profile object;
 when the field is absent every list is empty. Each list holds at most 16 unique
@@ -407,7 +410,7 @@ entries, and no entry may name a variable the core sets, the profile's
 | Variable | Profile field and meaning |
 | --- | --- |
 | `AGENT_SESSION_ENV` (array `NAME=VALUE`) | `native.environment.session`: fixed agent settings for every session |
-| `AGENT_RESTRICTED_ENV` (array `NAME=VALUE`) | `native.environment.restricted`: fixed agent settings for offline and provider sessions |
+| `AGENT_RESTRICTED_ENV` (array `NAME=VALUE`) | `native.environment.restricted`: fixed agent settings for every restricted session, that is in `offline`, `mirror`, `audited` and `provider` (every mode but `unrestricted`) |
 | `AGENT_PROVIDER_ENV` (array `NAME=VALUE`) | `native.environment.provider`: fixed agent settings for provider sessions only (C, M2) |
 | `AGENT_UNSET_ENV` (array) | `native.environment.unset`: variables removed from every session (A: `DBUS_SESSION_BUS_ADDRESS`) |
 | `AGENT_RESERVED_ENV` (array) | `native.environment.reserved`: names the agent part sets; `<P>_ENV_VARS` skips them (U5) |
@@ -440,15 +443,19 @@ may read the core state listed below and must not change any other variable.
 | Hook | Called | Inputs | Output | Core refuses | Default |
 | --- | --- | --- | --- | --- | --- |
 | `agent_validate` | after the common settings, before any engine or state operation (phase 2) | mode | none; may print notices or `die` | - | nothing |
-| `agent_approval_bypass` | when `AGENT_APPROVAL_BYPASS_ENV` is enabled, not in shell mode | mode | `agent_bypass_args`, `agent_bypass_env` | `NAME` reserved by the core | bypass ignored with a notice |
+| `agent_approval_bypass` | when `AGENT_APPROVAL_BYPASS_ENV` is enabled, not in shell mode | mode | `agent_bypass_args`, `agent_bypass_env` | an `agent_bypass_env` entry that is not `NAME=VALUE`, or whose `NAME` is reserved (`reserved_name`, as for `agent_environment`) | bypass ignored with a notice |
 | `agent_command_args` | when the application command is built, not in shell mode | mode | `agent_mode_args`, placed before the user's arguments | - | none |
-| `agent_environment` | when the session environment is built (phase 5) | mode | `agent_env` (`NAME` or `NAME=VALUE`) | names the core sets (`HOME`, `USER`, `TERM`, `EDITOR`, `VISUAL`, `PATH`, `HULL_CACHE_DIR`, `HULL_SCRATCH_DIR`, the CA variables, `CONTAINER_HOST`, `CONTAINER_NAME`, the config variable); the proxy variables in restricted modes (U11); another method's credential in provider mode (U13) | none |
-| `agent_mounts` | after the state mounts (phase 5) | mode, home | `agent_mount_specs` entries `ro:<source>:<destination>` or `tmpfs:<destination>:<size>` | writable binds; relative paths; colon, CR or LF; a destination equal to, containing, or inside `/tmp`, `/var/tmp`, `/run`, `/hull-cache`, `/hull-scratch`, `<home>/.agents`, declared profile `cache_dirs` or `scratch_dirs` destinations, isolated `.cache`/`.npm`, the workspace, `/toolchains`, the CA file or another mount, or equal to/containing the home (other destinations below the home are allowed, M7); a missing source; a size not matching `[1-9][0-9]{0,5}[kmgKMG]` | none |
-| `agent_build_args` | before every build and before the freshness check (U8) | - | `agent_build_args` (`NAME=VALUE`), `agent_build_inputs` (files inside the installation, added to `build-inputs-hash`) | values with CR or LF; inputs outside the installation | none |
+| `agent_environment` | when the session environment is built (phase 5) | mode | `agent_env` (`NAME` or `NAME=VALUE`) | a name that `reserved_name` reports: the names the core sets in every mode, `unrestricted` included (`HOME`, `USER`, `TERM`, `COLORTERM`, `LANG`, `LC_ALL`, `EDITOR`, `VISUAL`, `PATH`, `HULL_CACHE_DIR`, `HULL_SCRATCH_DIR`, the four CA variables, `CONTAINER_HOST`, `DOCKER_HOST`, `CONTAINER_NAME`, `CONTAINER_CONNECTION`, the config variable) and every `AGENT_UNSET_ENV` name; in restricted modes also the proxy variables (U11) and the names of `AGENT_RESTRICTED_ENV` and `AGENT_PROVIDER_ENV`; in provider mode another method's credential (U13). A name of `AGENT_RESERVED_ENV` is accepted only as `NAME=VALUE` | none |
+| `agent_mounts` | after the state mounts (phase 5) | mode, home | `agent_mount_specs` entries `ro:<source>:<destination>` or `tmpfs:<destination>:<size>` | writable binds; relative paths; colon, CR or LF; a destination equal to, containing, or inside `/tmp`, `/var/tmp`, `/run`, `/hull-cache`, `/hull-scratch`, `<home>/.agents`, declared profile `cache_dirs` or `scratch_dirs` destinations, isolated `.cache`/`.npm`, the workspace, `/toolchains`, `<home>/ca` (the whole tree, not only the bundle) or another mount, or equal to/containing the home (other destinations below the home are allowed, M7); a missing source; a size not matching `[1-9][0-9]{0,5}[kmgKMG]` | none |
+| `agent_build_args` | before every build and before the freshness check (U8) | - | `agent_build_args` (`NAME=VALUE`), `agent_build_inputs` (files inside the installation, added to `build-inputs-hash`) | an `agent_build_args` entry that is not `NAME=VALUE` (a name of letters, digits and `_`, a value without CR or LF); a build input that is not a file inside the installation (absolute, containing `..` or missing) | none |
 
-Core state a hook may read: `network_mode`, `network_profile` (selected policy profile, empty outside provider mode), `shell_mode`, `restricted`, `podman_access`, `qualification_probe`,
+Core state a hook may read: `network_mode`, `network_profile` (selected policy profile, empty outside provider mode), `shell_mode`, `restricted`, `qualification_probe`,
 `workspace`, `workspace_mount`, `state_dir` (empty in shared mode),
-`script_dir`, `caller_uid`, `caller_gid`, every `AGENT_*` value, and any host variable that is not a core `<P>_*` setting (for example `HULL_QUARTZ_NPM_CACHE_SIZE`, `OPENCODE_PERMISSION`).
+`script_dir`, `caller_uid`, `caller_gid`, `args` (the user's arguments),
+every `AGENT_*` value, and any host variable that is not a core `<P>_*` setting (for example `HULL_QUARTZ_PROVIDER`, `OPENCODE_CONFIG_CONTENT`). The core no longer offers `podman_access`: host Podman delegation was removed.
+`agent_command_args` may shorten `args`: `hull-opal` consumes an explicit
+leading `run` after it adds the `rovodev [run]` prefix, and `hull-slate` only
+reads `args` to decide whether to add `--standalone`.
 
 Agent tmpfs mounts get `rw,noexec,nosuid,nodev,mode=0700,U` and the given
 size.
@@ -457,21 +464,26 @@ size.
 
 - **Ordering (M6).** Application arguments: `agent_mode_args`, then
   `agent_bypass_args`, then the user's arguments. Environment, where the last
-  value wins: toolchain variables; core forwarding (`TERM`, `COLORTERM`,
-  `LANG`, `LC_ALL`, and the proxy variables in unrestricted mode, U11);
-  `agent_env`; `<P>_ENV_VARS`; `agent_bypass_env`; core-set variables (`HOME`,
-  `USER`, `EDITOR`, `VISUAL`, the config variable, the CA variables,
-  `CONTAINER_NAME`, `CONTAINER_HOST`); fixed agent settings (session, then
-  restricted, then provider); finally `--unsetenv` for `AGENT_UNSET_ENV`,
-  `CONTAINER_CONNECTION` and, without a session container engine, `CONTAINER_HOST`. The output
-  of `session.py agent-args` (its proxy `--unsetenv`, provider proxy values and
-  guard `--entrypoint`) follows every core engine argument; the core adds no
-  `--entrypoint` in restricted modes.
-- **Reserved names for `<P>_ENV_VARS` (M5, U13).** Always: every name the core
-  sets, `AGENT_RESERVED_ENV`, `AGENT_UNSET_ENV`. Restricted modes: also the
-  proxy and CA variables and the names in `AGENT_RESTRICTED_ENV` and
-  `AGENT_PROVIDER_ENV`. Provider mode: also every `credential_env` other than
-  the selected profile's. Each skipped name gets one notice.
+  value wins (`core_session_environment`): toolchain variables, which are set
+  earlier; core forwarding (`TERM`, `COLORTERM`, `LANG`, `LC_ALL`, and the
+  proxy variables in unrestricted mode, U11); in provider mode the selected
+  policy profile's credential; `agent_env`; `<P>_ENV_VARS`; `agent_bypass_env`;
+  core-set variables (`HOME`, `USER`, `EDITOR`, `VISUAL`, `HULL_CACHE_DIR`,
+  `HULL_SCRATCH_DIR`, the config variable); the CA variables when host CA
+  trust is on; fixed agent settings (session, then restricted, then provider);
+  then `--unsetenv` for `AGENT_UNSET_ENV` and `CONTAINER_CONNECTION`; and last
+  `CONTAINER_HOST` and `DOCKER_HOST`, set to the session container engine's
+  loopback endpoint or, without an engine, unset. The output of `session.py
+  agent-args` (its proxy `--unsetenv`, provider proxy values and guard
+  `--entrypoint`) follows every core engine argument, and each `podman create`
+  adds `--env CONTAINER_NAME=<name>` after it; the core adds no `--entrypoint`
+  in restricted modes.
+- **Reserved names for `<P>_ENV_VARS` (M5, U13).** Always, `unrestricted`
+  included: every name the core sets (the four CA variables among them),
+  `AGENT_RESERVED_ENV` and `AGENT_UNSET_ENV`. Restricted modes: also the proxy
+  variables and the names in `AGENT_RESTRICTED_ENV` and `AGENT_PROVIDER_ENV`.
+  Provider mode: also every `credential_env` other than the selected profile's.
+  Each skipped name gets one notice.
 - **Credentials (U10, H3).** Provider mode forwards the selected policy
   profile's `credential_env` by name when set. Offline and unrestricted forward
   no credential; `<P>_ENV_VARS` may name one in unrestricted mode.
@@ -497,19 +509,26 @@ size.
 - **Build hash (M12).** `build-inputs-hash` is the SHA-256 of the lines
   `<relative path> <sha256 of content>` for each input, in the order above,
   each path once.
-- **Probe (M1).** `--hull-qualify-probe` follows the restricted session
-  path without the toolchain library, the qualification check, the application
-  command, `agent_command_args`, `agent_approval_bypass` and `<P>_ENV_VARS`;
-  every other core step and hook applies.
+- **Probe (M1).** `--hull-qualify-probe` requires restricted networking and
+  follows the restricted session path without the toolchain library, the
+  qualification check, the application command (the shared helper supplies the
+  fixed probe command), `agent_command_args`, `agent_approval_bypass`,
+  `<P>_ENV_VARS`, the session container engine, the trusted mirror cache and
+  the mirror, project ACL and local endpoint snapshots, and the inactive-ACL
+  and inactive-endpoint notices of an `offline` launch. It puts no container
+  labels on its directories, which are the gate's own fresh scratch state.
+  Every other core step and hook applies.
 - **Variable syntax (U18).** `<P>_ENV_VARS` is split on whitespace; a name that
   is not `[A-Za-z_][A-Za-z0-9_]*` stops the launch; unset or empty variables are
   not forwarded. `<P>_READONLY_STATE` is a `boolean()`. U11's proxy set is
   `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` and their lowercase
   forms.
-- **Help (M8).** Help is rendered text, never composed at run time. The
-  reference's `tools/render_docs.py` renders `docs/templates/help/<topic>.txt.tmpl`
-  for each product tree into the committed files `help/main.txt` and
-  `help/<topic>.txt` (topics `toolchain`, `mirror`, `acl`, `netlog`, `cache`). The main
+- **Help (M8).** Help is rendered text, never composed at run time.
+  `tools/assemble.py` has `tools/render_docs.py` render
+  `docs/templates/help/<topic>.txt.tmpl` for each product tree into the
+  generated files `help/main.txt` and `help/<topic>.txt` (topics `toolchain`,
+  `mirror`, `acl`, `local`, `netlog`, `cache`), which are never committed at
+  the monorepo root. The main
   help holds the usage line from `AGENT_WRAPPER`, a description from
   `AGENT_DISPLAY_NAME`, the grouped options, the common variables, the
   provider disclosure with each base policy profile's hosts, and the agent part
@@ -529,8 +548,7 @@ size.
   requires an existing file or directory (as O and P do).
 - **Messages.** A missing `podman` uses `die` (O's exit 127 ends); cleanup
   warnings name the proxy ID when one exists (C); an unresolvable `HOME` falls
-  back to its lexical path (S, not P's stop); `PI_DEBUG` output is dropped
-  except what `agent_validate` prints.
+  back to its lexical path (S, not P's stop).
 - **Reported delegation socket (`verify-delegated-socket-path`).**
   Removed with host Podman delegation (`replace-podman-delegation-with-session-engine`):
   no session receives a Podman socket, so no reported path is bound.
@@ -577,7 +595,7 @@ size.
   and Windows sandbox symlink safety before any engine query without creating the
   directory. Non-egress `session_dir` resides at `<scratch>/session`, while egress
   `session_dir` stays under `<P>_NETWORK_RUNTIME_DIR` and `release_stage` stays
-  beside the installation. Outside qualification probes (`--probe`), mirror- and
+  beside the installation. Outside qualification probes (`--probe`), mirror-, audited- and
   provider-mode launches also prepare `${XDG_CACHE_HOME:-$HOME/.cache}/hull/mirror`
   on native guest storage (`0700`, symlink-free, validated by `control.py` outside all
   agent-writable and protected paths, and bound into `/config/manifest.json` as
@@ -603,11 +621,17 @@ size.
   `--no-engine`, and `launch-env` then neither checks nor initializes the
   store, and prints no `store` line. Phase 6 starts the engine before the
   session, and a restricted launch passes `--engine` to the qualification
-  check: it reconciles engines whose launcher no longer runs
-  (`hull-engine.owner=<pid>-<start time>`), derives the seccomp profile when
-  the release has none, takes the session's `--network=` options, applies the
-  session budgets and verifies them, and waits until the engine answers as a
-  rootless engine. The engine's first process is its startup program
+  check (`qualify.py check --engine`; a managed launch, which setup's launch
+  code has validated, runs `qualify.py bootstrap --engine` instead): the
+  launcher reconciles engines whose launcher no longer runs
+  (`hull-engine.owner=<pid>-<start time>[-<pidns>]`, with the pid namespace
+  added when it can be read), derives the seccomp profile when the release has
+  none, takes the session's `--network=` options, gives the engine budgets
+  derived from the session's and verifies them, and waits until the engine
+  answers as a rootless engine. The engine gets the session's CPU budget, its
+  memory minus 2 GiB, floored at the smaller of the session memory and
+  512 MiB, and nine tenths of its process budget, floored at 128; a notice
+  names each floor that applies. The engine's first process is its startup program
   (`/usr/local/bin/hull-engine-start`, no `--init`), which sets the process
   rlimit, delegates the engine's cgroup subtree when eligible and hands over to
   the engine user; on the rlimit fallback the launcher reads that limit from
@@ -660,7 +684,7 @@ size.
   on the filesystem where the guard probe ran, because a rootless bind mount
   keeps its source's `noexec`. The launcher passes it to `session.py agent-args`
   with `--stage`. The helper mounts the staged copies of the guard, the resolver
-  configuration and, in mirror and provider modes, the relay modules `ro,Z`.
+  configuration and, in mirror, audited and provider modes, the relay modules `ro,Z`.
   Phase 7 removes the stage after the session directory.
 - **Leftover delegation opt-in.** Host Podman delegation was removed: an exact
   `<P>_PODMAN=1` stops every launch and build-only operation in phase 1-2, and
@@ -704,19 +728,21 @@ the paths again and refuses two toolchains whose state overlaps.
 | Helper today | Destination |
 | --- | --- |
 | O `add_bind`, `valid_bind_path` | core bind builder (every mount, phase 5) |
-| O `opt_in_integration` (`AGENTS_DIR`, `SYSTEM_CONFIG`) | `agent_validate` and `agent_mounts` |
+| O `opt_in_integration` (`AGENTS_DIR`, `SYSTEM_CONFIG`) | `AGENTS_DIR` moved to the core's read-only `<P>_AGENTS_DIR=1` opt-in; `SYSTEM_CONFIG` stays an agent hook (`agent_validate` and `agent_mounts` of `hull-slate`) |
 | O `shared_state` | core shared state from `AGENT_SHARED_DIRS` and `AGENT_PRIVATE_SHARED_DIRS` |
 | O `build_current_image` | core build |
-| O `PROVIDER`, `ENV_VARS` reserved names, `OPENCODE_PERMISSION` check, XDG variables | `agent_validate`, `agent_environment`, `AGENT_RESERVED_ENV`; `ENV_VARS` itself is core (U5) |
+| O `PROVIDER`, `ENV_VARS` reserved names, `OPENCODE_PERMISSION` check, XDG variables | `agent_validate`, `agent_environment`, `AGENT_RESERVED_ENV`; `ENV_VARS` itself is core (U5); `OPENCODE_PERMISSION` became `OPENCODE_CONFIG_CONTENT`, which `hull-slate`'s `agent_validate` checks against `HULL_SLATE_YOLO` |
 | P `select_ca_bundle` | core CA selection, done before the build-only exit |
 | P `build_runtime_image` | core build plus `agent_build_args` (`PI_VERSION` from `.version`, which is a build input) |
 | P `select_setting` | removed (U2) |
 | O native-variable allowlist | `agent_environment` (H-g) |
 | O toolchain-environment filter | dropped: redundant with `setup/toolchains.py` protected names |
-| P `debug` (`PI_DEBUG`) | `agent_validate` |
-| P `~/.npm` tmpfs (`HULL_QUARTZ_NPM_CACHE_SIZE`), `GITCONFIG` | `agent_validate` and `agent_mounts` |
+| P `debug` (`PI_DEBUG`) | removed: `hull-quartz` has no `PI_DEBUG` handling |
+| P `~/.npm` tmpfs (`HULL_QUARTZ_NPM_CACHE_SIZE`), `GITCONFIG` | removed: `hull-quartz` has no `NPM_CACHE_SIZE` or `GITCONFIG` handling; its hooks handle `HULL_QUARTZ_PROVIDER` in `agent_validate` and `agent_environment`, the Pi version in `agent_build_args`, and the approval notice in `agent_approval_bypass` |
 | X protected `-c` overrides, `--no-daemon` | `agent_command_args` |
-| C, A `--dangerously-skip-permissions`; X `--yolo`; O `OPENCODE_PERMISSION`; P notice | `agent_approval_bypass` |
+| O `rovodev [run]` prefix (`hull-opal`) | `agent_command_args`, which also reads `args` and consumes an explicit leading `run` |
+| OpenCode `--standalone` (`hull-slate`) | `agent_command_args`, which reads `args` to omit the flag when the caller selects `--standalone` or `--server` or runs a subcommand that rejects it |
+| C, A `--dangerously-skip-permissions`; X `--yolo`; O `OPENCODE_PERMISSION` (now `OPENCODE_CONFIG_CONTENT`); P notice | `agent_approval_bypass` |
 
 Hooks never run during shutdown, never see the session token or container
 ID, and cannot add engine flags other than those their outputs describe.
@@ -836,7 +862,7 @@ decisions U10-U14 on the findings that needed one:
 | H2 Antigravity runs its entrypoint script | `AGENT_EXEC` (`native.exec`); unrestricted agent sessions use the image `ENTRYPOINT`; phase 6 row corrected |
 | H3 credential cells and model | U10; `AGENT_CREDENTIALS` keyed by every policy profile; phase 5 and 6 rows corrected |
 | H4 unrestricted proxy and locale forwarding | U11; `agent_environment` refuses proxy names only in restricted modes; `TERM` row corrected |
-| H5 Pi features with no hook | U12; `podman_access` readable by hooks |
+| H5 Pi features with no hook | U12; `podman_access` readable by hooks (superseded: `replace-podman-delegation-with-session-engine` removed `podman_access` with host Podman delegation, and no hook can read it) |
 | H6 `build-inputs-hash` input set | Core rules: Build |
 | M1 shutdown slicing | U9 text and Shutdown budget row: min(2 s, time left) |
 | M2 Claude provider-only settings | `AGENT_PROVIDER_ENV` |
@@ -877,7 +903,7 @@ found 7 high, 14 medium and 13 low findings. The user decided:
 
 | Finding | Resolution |
 | --- | --- |
-| H-a missing mode is offline in the Python helpers | Files: Python helpers derive the mode from the profile; the core exports the resolved mode; delta |
+| H-a missing mode is offline in the Python helpers | Files: Python helpers derive the mode from the profile; the core exports the resolved mode; delta (superseded: the core no longer exports the resolved mode; it passes `--mode` to `session.py`, and each helper derives the mode itself, see Files) |
 | H-b entry script without readlink | Files: entry falls back to `${BASH_SOURCE[0]%/*}`; the core keeps S's diagnosis order |
 | H-c reference command | shell profiles are always in shell mode and run `/bin/<command>` |
 | H-d build-only versus tests | U16, U17; tests marked "shared (rewrite)" |
@@ -929,11 +955,13 @@ unset. The shim then handles the call in this order:
    `hull`), then `help\main.txt` of the checkout or installed copy. It
    runs no `podman.exe` or `wsl.exe`, reports no machine state and exits 0
    without initializing or starting any machine, whatever the machine state.
-   When the only arguments are `--hull-toolchain`, `--hull-mirror`,
-   `--hull-acl`, `--hull-netlog` or `--hull-cache` followed by exactly `help`
-   or `--help`, it
-   prints that command's `help\<topic>.txt` the same way. Any other argument
-   list takes the following steps.
+   Without `--hull-help`, `--hull-version` anywhere in the arguments comes
+   next: the shim prints `<name> <version>` from the checkout's `VERSION`
+   file the same way, with no machine access. When the only arguments are
+   `--hull-toolchain`, `--hull-mirror`, `--hull-acl`, `--hull-local`,
+   `--hull-netlog` or `--hull-cache` followed by exactly `help` or `--help`,
+   it prints that command's `help\<topic>.txt` the same way. Any other
+   argument list takes the following steps.
 2. It refuses with status 1, before running `podman.exe` or `wsl.exe`:
    - pipeline input. Windows PowerShell 5.1 also reports standard input that
      `cmd.exe` redirects to `powershell -File <name>.ps1` as pipeline input;
@@ -941,9 +969,11 @@ unset. The shim then handles the call in this order:
      runs the entry itself with `-File`, which no PowerShell pipeline can feed;
    - an argument that is a PowerShell list, from an unquoted comma, or that
      contains NUL;
-   - an invalid `<P>_WINDOWS_MACHINE`, `<P>_WSL_DISTRO`, `<P>_WSL_USER`
-     (letters, digits, `.`, `_` and `-`) or `<P>_WSL_INSTALLATION` (an absolute
-     path of the same characters and `/`);
+   - an invalid `<P>_WINDOWS_MACHINE`, `<P>_WSL_DISTRO` or `<P>_WSL_USER` (a
+     name that starts with a letter or digit, holds only letters, digits, `.`,
+     `_` and `-`, and does not contain `..`) or `<P>_WSL_INSTALLATION` (a
+     native Linux absolute path of letters, digits, `.`, `_`, `-` and `/`,
+     without `..`, not under `/mnt` and without a trailing `/`);
    - `--hull-setup` or `--hull-advanced-setup` with other arguments;
    - `<P>_PODMAN=1`: refused with the launcher's migration message; delegation was removed.
      `<P>_NETWORK` and `--hull-qualify` reach the launcher, which checks
@@ -973,8 +1003,11 @@ unset. The shim then handles the call in this order:
    start the machine, resolve its WSL distribution and user via `podman machine
    inspect`, verify `/run/user/<uid>` is writable, and run
    `wsl.exe -d <distro> -u <user> --cd <entry directory> --exec /bin/bash launcher/windows/enter.sh <name> /bin/bash <entry>.sh <option>`,
-   forwarding `WRAPPER_WINDOWS_SETUP=1`, `WRAPPER_HOST_CA_TRUST=0|1` and
-   optional `WRAPPER_WINDOWS_INSTALLATION` in `WSLENV`, then release the lock
+   forwarding `WRAPPER_WINDOWS_SETUP=1`, `WRAPPER_HOST_CA_TRUST=0|1`,
+   optional `WRAPPER_WINDOWS_INSTALLATION` and the sandbox variables below
+   (`WRAPPER_WINDOWS_SANDBOX_CONFIG`, `WRAPPER_WINDOWS_SANDBOX_TRUSTED` and
+   `WRAPPER_WINDOWS_SANDBOX_STATE`, each when its Windows path is known) in
+   `WSLENV`, then release the lock
    and stop the machine on exit if no other product tree session is active.
    The entry directory must be a folder on a Windows drive.
 5. An ordinary launch refuses a location outside the FileSystem provider or
@@ -985,9 +1018,11 @@ unset. The shim then handles the call in this order:
    distribution and user, checks that the distribution is registered and
    running, and runs
    `wsl.exe -d <distro> -u <user> --exec /bin/sh -c 'cd && exec /bin/bash <bootstrap>'`
-   (also forwarding `WRAPPER_WINDOWS_SANDBOX_CONFIG` and
-   `WRAPPER_WINDOWS_SANDBOX_STATE` so `setup/common.py` blocks saved-worktree
-   overlap), releasing the lock and stopping the machine in `finally` when last.
+   (also forwarding `WRAPPER_WINDOWS_SANDBOX_CONFIG`,
+   `WRAPPER_WINDOWS_SANDBOX_TRUSTED`, which is `1` when the configuration
+   directory exists on Windows, and `WRAPPER_WINDOWS_SANDBOX_STATE` so
+   `setup/common.py` blocks saved-worktree overlap), releasing the lock and
+   stopping the machine in `finally` when last.
    The bootstrap path is `.local/lib/<name>/current/launcher/windows/bootstrap.sh`
    relative to the user's home, or `<P>_WSL_INSTALLATION/current/...`.
 6. After a failure, exit code -1 or 255 leads to a user probe
@@ -1119,6 +1154,9 @@ Inputs, all in the environment:
 | `WRAPPER_WINDOWS_ARGS` | base64 of the UTF-8 arguments, each followed by NUL; unset or empty when there are none |
 | `WRAPPER_WINDOWS_CWD` | raw Windows path of the PowerShell location |
 | `WRAPPER_WINDOWS_ENTRY` | raw Windows path of the entry's directory |
+| `WRAPPER_WINDOWS_SANDBOX_CONFIG` | optional: raw Windows path of the host sandbox configuration directory; the bootstrap translates it, exports it and `WRAPPER_HOST_SANDBOX_DIR`, and unsets both when it is absent |
+| `WRAPPER_WINDOWS_SANDBOX_TRUSTED` | optional: `1` when the shim found that directory on Windows (or runs off Windows); the bootstrap exports `WRAPPER_HOST_SANDBOX_DRVFS=1` for it, then removes this variable |
+| `WRAPPER_WINDOWS_SANDBOX_STATE` | optional: raw Windows path of the host sandbox state directory; the bootstrap translates it and exports it |
 
 The bootstrap reads two values from its own release: the profile name, used
 as the prefix of its messages, and the managed command, from `setup.json`. It
@@ -1314,7 +1352,8 @@ keep `~/.config/<wrapper>`, the profile's shared directories,
     `shared/.config/hull-toolchain-state/` (toolchain state, see
     [Toolchain state](#toolchain-state)), `shared/mirrors/` (operator mirror
     profiles), `shared/acl/` (project read ACLs and, in `tunnel/`, tunnel
-    grants), `shared/.agents/` (optional read-only global skills directory),
+    grants), `shared/local/` (the local egress endpoints that `--hull-local`
+    manages), `shared/.agents/` (optional read-only global skills directory),
     and `shared/toolchains/` (normalized toolchain recipe
     snapshots, schema 2 or schema 3 with `state`).
   - **Native guest Linux storage:** `~/.local/lib/<wrapper>/` (releases, guard,
@@ -1344,7 +1383,7 @@ keep `~/.config/<wrapper>`, the profile's shared directories,
     `${HOME}/.config/hull/` must stay strictly inside
     `<host_root>/<wrapper>/` (excluding `preferences.json`) or strictly inside
     `<host_root>/shared/` (excluding `shared/mirrors`, `shared/toolchains`,
-    `shared/acl` and `shared/.agents`), isolating `machine.json`,
+    `shared/acl`, `shared/local` and `shared/.agents`), isolating `machine.json`,
     `preferences.json`, shared libraries, and sibling product trees.
 
 Covering tests: `tests/test_setup.py`, `tests/test_launcher.py`,

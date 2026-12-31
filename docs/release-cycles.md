@@ -96,8 +96,8 @@ A product release needs no OpenSpec change.
 
    The helper packages `--product all`, verifies `SHA256SUMS` and the archive
    self-checks, extracts each selected product and runs its guided setup,
-   `<name> --hull-version` and an offline `<name> --hull-shell -c true`
-   session. On macOS, the work directory is created under `$HOME/.cache` unless
+   `<name> --hull-version` and a `<name> --hull-shell -c true` session in the
+   mode that setup saved. On macOS, the work directory is created under `$HOME/.cache` unless
    `TMPDIR` is under `$HOME/` or `/Volumes/`, so the Podman Machine can reach
    it. It records each run in `release-smoke.json` as it finishes; use
    `--product NAME` for one product, `--product all` for every product, and
@@ -155,13 +155,14 @@ A product release needs no OpenSpec change.
    [record policy](validation/README.md). Name the update check, the
    monorepo candidate commit, the smoke runs on `x86_64` and `aarch64`, the CI
    run, the tag and release, the published-asset check, and the pinned
-   components extracted from `CHANGELOG.md`. Record every host check as
+   components that the packager reads from `Containerfile.base`,
+   `products/<name>/Containerfile.agent` and `products/<name>/.version`. Record every host check as
    pending, then add its result by host. See
    [the validation records](validation/README.md) for the record layout.
 
 ### Host runs and patch releases
 
-After the `vX.Y.Z` tags, run host verification once on WSL (`x86_64`) and
+After the `vX.Y.Z` tag, run host verification once on WSL (`x86_64`) and
 once on the macOS Podman Machine (`aarch64`, SELinux enforcing). The runner
 takes the release tag and runs every entry of
 `python3 -I tools/select-tests.py --full`, with every product's runner modes
@@ -180,11 +181,11 @@ The runner refuses, with exit status 2 and before it writes anything, unless
   1 GiB is free in the home or temporary directory;
 - prepares every product's test tree in a private directory and builds every
   product's runtime image from its assembled tree with `--hull-build` under
-  maintenance, the guard toolchain image from
-  `network/guard-build.Containerfile`, and the engine image from the
-  checklist's preparation command, without pulling base images, recording each
-  image ID; a failed product build skips only that product's modes, while a
-  failed guard or engine build runs no entry;
+  maintenance, which pulls an exact base only when it is absent, the guard
+  toolchain image from `network/guard-build.Containerfile` and the engine image
+  from the checklist's preparation command, both with `--pull=never`, recording
+  each image ID; a failed product build skips only that product's modes, while
+  a failed guard or engine build runs no entry;
 - runs the unit tests with `HULL_TEST_TMPDIR` on a private directory: on the
   host's Python when it is 3.11 or later, otherwise in the runtime image it
   built;
@@ -218,12 +219,15 @@ release when the user asks.
 
 #### Pull the pinned images
 
-The runner builds without pulling base images, so each host first pulls the
-digest-pinned bases of the checked-out recipes and the test samples of its
-architecture, `x86_64` or `aarch64` as `uname -m` reports it. The recipes
+The runner pulls a product base only when it is absent and never pulls for the
+guard toolchain and engine builds, so each host first pulls the digest-pinned
+bases of the checked-out recipes and the test samples of its architecture, `x86_64` or `aarch64` as `uname -m` reports it. The recipes
 cover the runtime base, guard toolchain, session engine, proxy, PowerShell
 lint image and the architecture's systemd sample. The Alpine sample comes
-from `tests/engine_runtime_cases.py`. Without the systemd sample,
+from `tests/engine_runtime_cases.py`. The ShellCheck and actionlint images are
+not in this list: `tools/shellcheck.sh` and the actionlint check run them with
+`podman run`, which pulls a missing image on demand and reuses a present one.
+Without the systemd sample,
 `test_systemd_runs_in_nested_containers` skips as `NOT PREPARED` and the run
 fails. Write the pull script once on each host, beside the clones and outside
 the monorepo clone, because the release runner refuses a clone with untracked

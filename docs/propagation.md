@@ -94,6 +94,13 @@ before `kit-ref-9` look for `hull-core`). The
 file, change it here, tag the result `kit-ref-N+1`, and update each kit's copy
 and manifest in the same kit commit. Never edit a kit's copy directly.
 
+Make that update with `python3 -I tools/propagate_kit.py [--apply] <kit-dir> kit-ref-N`,
+where `<kit-dir>` is the kit's checkout. Without `--apply` it prints what would
+change. With it, the kit's `.github/` becomes the tag's `toolchain-kit/.github/`
+tree, and `tests/test_reference_copy.py` is rendered from the tag's
+`toolchain-kit/test_reference_copy.py.in` with the tag, its commit and the
+SHA-256 of every copied file. The kit tree must be clean.
+
 Each kit keeps two files of its own at its root:
 
 - `release.json`: the archive name, extra `include`/`exclude` paths, the
@@ -112,9 +119,10 @@ directory. A build script that needs data from a repository record must move
 that input to a file eligible for the payload.
 
 The dry-run checks the actual tar and ZIP members and generates the final
-notes in memory. An untagged product build can use a development version
-without a matching changelog section. Tagged releases require complete
-notes. The smoke check prints the architecture and confirmed commit.
+notes in memory. Only the product packager `package_release.py` lets an untagged
+build use a development version without a matching changelog section;
+`package_kit.py` always requires the changelog section of the kit's `VERSION`.
+Tagged releases require complete notes. The smoke check prints the architecture and confirmed commit.
 
 A kit release follows these steps:
 
@@ -131,6 +139,12 @@ A kit release follows these steps:
    packages, attests and publishes.
 5. Download the assets, run `sha256sum -c SHA256SUMS`, and verify the
    attestations with `gh attestation verify <file> --repo <owner>/<kit>`.
+   Or run `python3 -I tools/verify-published-release.py --kit vX.Y.Z <kit>...`
+   from this checkout: for each kit it requires exactly the `.tar.gz`, `.zip`
+   and `SHA256SUMS` assets, downloads them into a new directory, verifies the
+   checksums and the build provenance attestations, and compares the two
+   archive formats. It needs `gh` with network access and a login, and it exits
+   non-zero unless every kit passed.
 
 ## Updating pinned upstream inputs
 
@@ -140,7 +154,7 @@ a kit selects such software:
 
 - the agent CLI of each product definition (`products/<name>/Containerfile.agent`
   or `.version`);
-- every base image, and the auxiliary images of `hull-core`: the proxy, the
+- every base image, and the auxiliary images of the monorepo `hull`: the proxy, the
   guard compiler, the session engine, ShellCheck, PowerShell and the test
   samples;
 - the components and base images of each kit's recipes and `Containerfile`;
@@ -362,9 +376,9 @@ supported line through its own change, under this policy.
 ### Recording a check
 
 Record each check in the release record `docs/validation/vX.Y.md` (see
-[the record policy](validation/README.md)). A family-wide check goes in the
-current release record; a product-specific check may go in its product's
-archived record under `docs/validation/archive/`. Start the record from the
+[the record policy](validation/README.md)), which holds the update-check
+admission tables. The archived product records under `docs/validation/archive/`
+are history and receive no check. Start the record from the
 draft that `tools/update-check.py check` prints (see "Running a check").
 Each record holds the check time in UTC, the SHA-256 of
 `tools/update-inputs.json` and the monorepo commit that the draft names,
@@ -459,8 +473,8 @@ guesses an answer. Make that query by hand, with a script under
 
 A check needs direct HTTPS access to the registries and the vendors' sites.
 In an offline or mirror session it is unavailable. The dependency mirror
-also refuses npm metadata larger than its 4 MiB index limit, such as that of
-`@openai/codex` and `opencode-ai`. The unauthenticated GitHub API allows 60
+also refuses rewritten npm metadata larger than its 64 MiB index limit and any
+other index larger than 8 MiB. The unauthenticated GitHub API allows 60
 requests an hour, and one run of each group takes about a dozen. Retry a
 refused query later instead of guessing its answer. Remove the scratch
 directory once the check is recorded.

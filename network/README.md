@@ -17,8 +17,9 @@ A profile may declare no authentication method (`"auth": {}`) and no
 `native.approval_bypass_env`, as the reference shell does. Its policy file then
 declares no profiles (`"profiles": {}`); an empty policy is still rejected for a
 profile with methods. Such a profile has no provider mode: `session.py`
-(`prepare --mode provider`, any provider input, `start`), qualification and
-setup refuse it before any image, proxy or container operation with
+refuses `--mode provider` and any `--policy` input (its other operations and the
+`mirror` and `audited` modes work), and qualification and setup refuse
+provider mode, before any image, proxy or container operation, with
 `provider mode is unavailable: the agent profile declares no authentication
 method`. Setup then offers offline, mirror, audited and unrestricted networking,
 defaults to offline, and asks no authentication or permission-bypass question.
@@ -228,7 +229,8 @@ with a separate exact fixture policy and certificate, matching TLS/SNI, mismatch
 SNI with zero upstream bytes, denied authority and owned proxy loss. The fixed
 fixture entrypoint exists only in the dedicated internal probe operation; it
 does not add a production DNS/address/SNI bypass or change the selected policy.
-The agent always enters through the production guard/relay and N18 hardening.
+The agent always enters through the production guard/relay and the restricted
+container hardening of the archived change `harden-restricted-containers`.
 The probe exception accepts no application command or writable program input.
 `audited` has its own mode-bound checks and fixture: the qualification proxy maps
 only `qualification.invalid:443` to the controlled peer through a fixture-only
@@ -263,13 +265,18 @@ permits `release-measured`; the shipped inventory is empty and the gate cannot
 grow it. Neither status proves real-provider authentication or all native/LSM
 combinations. Roll back by restoring the previous complete protected release.
 
-Run `bash tests/run-runtime.sh --qualification` on disposable native storage for
-contract and installed gate tests; run the existing guard/network/setup suites
-separately. See `docs/validation/README.md` for actual environments and unavailable checks.
+Run `python3 -I tools/product-tests.py --product hull-core --mode qualification`
+on disposable native storage for contract and installed gate tests; run the
+existing guard/network/setup suites separately. The runner modes need an
+assembled product tree: `bash tests/run-runtime.sh --qualification` is the same
+runner inside one, and it refuses the monorepo root, which has no
+`agent/profile.json`. See `docs/validation/README.md` for actual environments and unavailable checks.
 
 ## Operator build inputs
 
-The [interactive setup](../docs/setup.md) can orchestrate these existing recipes,
+The interactive setup (`docs/setup.md` of an assembled product tree, rendered
+from the template `docs/templates/setup.md.tmpl`; the monorepo root has no
+`docs/setup.md`) can orchestrate these existing recipes,
 image inspection and guard packaging after explicit maintenance consent. It
 reuses valid artifacts and resolves the provider proxy to an immutable ID. No
 host compiler/package installation is performed; compilation remains network
@@ -283,6 +290,13 @@ rootless container from a digest-pinned Alpine image and explicitly pinned GCC,
 musl development headers and binutils. Building that toolchain is operator
 maintenance outside runtime egress enforcement. It installs no host packages and
 needs no credentials or delegated agent socket.
+
+Run the commands below from an assembled product tree (for example
+`python3 -I tools/assemble.py build hull-core --output <empty directory>`).
+`network/agent_profile.py` and `tests/run-runtime.sh` read `agent/profile.json`,
+so both refuse at the monorepo root. From the monorepo root,
+`python3 -I tools/product-tests.py --product hull-core --mode guard` prepares a
+test tree and runs the same guard suite.
 
 ```bash
 tag=$(python3 -I network/agent_profile.py image toolchain development)
@@ -318,8 +332,9 @@ No compiled binary is committed or installed outside disposable test storage by 
 
 Create a private native `network/bin` directory inside the protected installation,
 then run `<PREFIX>_MAINTENANCE=1 bash network/build-guard.sh /absolute/installed/network/bin`, where
-`<PREFIX>` is the profile's `env_prefix` (`python3 -I network/agent_profile.py env MAINTENANCE`
-prints the exact name).
+`<PREFIX>` is the profile's `env_prefix` (in an assembled product tree,
+`python3 -I network/agent_profile.py env MAINTENANCE` prints the exact name; it
+refuses at the monorepo root).
 The script uses the prepared immutable toolchain without network, atomically
 installs the static executable and writes its SHA-256 manifest. Startup validates
 trusted ownership/ancestors, digest, executable mode and static ELF layout for the verified native architecture:
@@ -337,14 +352,15 @@ status preservation can be tested on ABI 3. They are not linked into the product
 artifact and provide no confinement. Never install the mock executable or count
 its success as a real kernel enforcement pass.
 
-The suite checks the production ELF has no dynamic/interpreter segment or mock
-configuration, repeat builds are byte-identical, injected loader hooks cannot run
+The suite checks the production ELF has no interpreter segment (a static-PIE
+keeps its `PT_DYNAMIC` segment) and no mock configuration, repeat builds are byte-identical, injected loader hooks cannot run
 before rejection, and setup failures never execute a sentinel. Real rootless tests
 on the target WSL ABI-3 kernel cover new-socket denial, compat/x32 and async syscall
 denial, pair retargeting/explicit sends/naming/FD transfer, ordinary file REFER,
 Node/Python subprocesses, the agent's `--version` and the sole provider preconnection.
 These are component results, not complete IP/IPC/lifecycle or authenticated agent
-acceptance. See docs/validation/README.md and tasks 1.6–1.8 and 4–7.
+acceptance. See `docs/validation/README.md` and tasks 1.6–1.8 and 4–7 of the
+archived change `add-enforced-network-egress`.
 
 ## Multiplex data protocol v3
 
@@ -408,8 +424,10 @@ EOF, malformed/incomplete frames, transport failure and cancellation still close
 it safely (cancellation here means the session/channel, not one tunnel).
 Actual channel loss requires a new session.
 
-Run `bash tests/run-runtime.sh --guard-idle` with the prepared runtime and immutable
-guard toolchain images for opt-in idle acceptance. It runs controlled verified
+Run `python3 -I tools/product-tests.py --product hull-core --mode guard-idle`
+(`bash tests/run-runtime.sh --guard-idle` inside an assembled product tree) with
+the prepared runtime and immutable guard toolchain images for opt-in idle
+acceptance. It runs controlled verified
 TLS requests and the existing TLS rejection controls through the production
 guard, relay and proxy, pauses for 305 seconds without application requests,
 then opens a fresh tunnel in the same session. Production timeout constants stay
@@ -453,7 +471,9 @@ There is no TLS interception, application-content filtering, domain-fronting
 protection for matching SNI or control over provider-hosted remote tools and shared services.
 
 Run `python3 -m unittest discover -s tests -p test_mux.py -v` or
-`bash tests/run-runtime.sh --mux` for framing/state/credit/cancellation and
+`python3 -I tools/product-tests.py --product hull-core --mode mux` (or
+`bash tests/run-runtime.sh --mux` inside an assembled product tree) for
+framing/state/credit/cancellation and
 concurrency checks. The real `--guard` suite also runs 80 sequential controlled
 TLS requests, concurrent streaming, WebSocket and certificate/destination-denial
 checks through the production static guard and confined relay. These are
@@ -522,7 +542,7 @@ Run `python3 -m unittest discover -s tests -p test_tls_proxy.py -v` for proxy/re
 zero-byte rejection, concurrent inspection, deadline and channel-death checks.
 
 Provider manifests and readiness require `tls-clienthello-sni-v2` in addition to
-policy, guard digest and mux v1 identities. Rebuild and select the immutable proxy
+policy, guard digest and mux v3 identities. Rebuild and select the immutable proxy
 image together with the matching protected release; an old proxy fails before
 agent startup. Setup packages the parser and smoke-checks the candidate before
 activation. Rollback to historical code/images removes the new guarantee; use

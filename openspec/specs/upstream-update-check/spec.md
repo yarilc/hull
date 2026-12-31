@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Give every update check of the Hull family the same starting point. A reference tool keeps the inventory of pinned upstream inputs, reads the current pins, applies the mechanical conditions of the update admission policy and drafts the record. The judgments of the review stay with the agent.
+Give every update check of the Hull family the same starting point. A monorepo tool keeps the inventory of pinned upstream inputs, reads the current pins, applies the mechanical conditions of the update admission policy and drafts the record. The judgments of the review stay with the agent.
 
 ## Requirements
 

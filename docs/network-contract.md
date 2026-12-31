@@ -152,8 +152,9 @@ and domain fronting with a matching server name stay out of reach, with the same
 limits as provider tunnels. `hull-fetch` stays the read ACL helper: for a URL
 outside every read ACL whose host has a tunnel grant it fails without a request
 and says to use the URL directly. `--hull-netlog --denied` summarizes the denials
-of a log and prints `--hull-acl add --tunnel <host>` for each CONNECT denied by
-policy on port 443; it never adds a grant.
+of a log and prints `<name> --hull-acl add --tunnel <host>`, with the product
+command first, for each CONNECT denied by policy on port 443; it never adds a
+grant.
 
 The trusted proxy also writes a session traffic log, `traffic.jsonl`, in its
 private log directory: one record per mirror or ACL request, per plain-HTTP
@@ -191,12 +192,13 @@ snapshots the store into the session directory, `control.py` revalidates it,
 copies it read-only into `config/local.json` and binds its SHA-256 into the
 manifest and the readiness identity as `local=<sha256>`. The proxy readiness
 line is
-`<policy identity> guard=<sha256> mux=3 tls=tls-clienthello-sni-v2 filter=<id>`,
-preceded by the mirror/ACL fields and ` local=<sha256>` when the snapshot is
-present. An `audited` line starts `audited mirror=<sha256> mode=audited
-ca=<sha256>`, with ` acl=<sha256>` when the project has ACLs and ` local=<sha256>`
-when the snapshot is present; a mirror line has the same fields with `mirror`
-mode and prefix. Probes take no local snapshot. An `offline` launch prints an
+`<base policy identity> mirror=<sha256> mode=<mode> ca=<sha256> acl=<sha256> local=<sha256> guard=<sha256> mux=3 tls=tls-clienthello-sni-v2 filter=<id>`:
+the mirror, ACL and local fields follow the base policy identity and come
+before ` guard=`. The base policy identity is `mirror` or `audited` in those
+modes and the policy revision in `provider` mode, so an `audited` line starts
+`audited mirror=<sha256> mode=audited ca=<sha256>`. Every non-probe launch in
+an egress mode writes the mirror, ACL and local snapshots, so a line from such
+a launch holds all three fields. Probes take no local snapshot. An `offline` launch prints an
 inactive notice for stored endpoints; `unrestricted` reads none.
 
 The local address class is a fixed allowlist (`10.0.0.0/8`, `172.16.0.0/12`,
@@ -257,14 +259,19 @@ network namespace, so its containers inherit the boundary of the mode.
 
 New users first run a product tree with `--hull-setup`, then use its managed
 launcher, which supplies validated saved preferences. Explicit operator modes
-remain supported for manual installations and maintenance. In the agent
-products a missing/empty ordinary mode stops before runtime checks, engine
-queries and state creation, and a managed empty override is preserved and
-refused; the reference shell applies `offline` instead and refuses `provider`
-because its profile declares no authentication method. No working-directory
-configuration is discovered. Offline sessions have no external network.
-Standalone qualification retains its offline default and fixed protected controls;
-it cannot launch an arbitrary command. Maintenance consent never selects a mode.
+remain supported for manual installations and maintenance. An unset or empty
+`<P>_NETWORK` selects the profile's default mode: `provider` for a profile
+that declares authentication methods, and `offline` for the reference shell
+`hull-core`, which refuses `provider` because its profile declares no
+authentication method. A default `provider` launch without the settings that
+setup saves stops with setup guidance before runtime checks, engine queries
+and state creation. A managed launch keeps an explicit empty override, which
+selects that same profile default and never the saved mode. No
+working-directory configuration is discovered. Offline sessions have no
+external network. Standalone qualification takes the same profile default
+(`selected_mode` in `network/qualification_records.py`) and keeps its fixed
+protected controls; it cannot launch an arbitrary command. Maintenance consent
+never selects a mode.
 
 Unknown modes fail before image operations. Restricted setup errors never retry
 with unrestricted networking. Operator configuration selects the outer policy;
@@ -296,7 +303,7 @@ container, through a fixed `/bin/sh` step or the engine's startup program, and t
 engine applies no process rlimit: one applied at creation counts every
 container of the user. `podman exec` processes get the engine's default
 limits; only trusted host-side checks start them. With the fallback, the
-machine as a whole is bounded only by the user's own process limit. Provider
+machine as a whole is bounded only by the user's own process limit. Egress-mode
 startup verifies configured and effective cgroup v2 limits, or under the
 fallback the proxy's step and its effective process rlimit, plus actual proxy
 hardening before agent execution: an enforced limit must be exact and an
@@ -306,8 +313,9 @@ leaves outbound access closed and retains bounded owned cleanup and primary
 application/signal status. Per-session budgets do not replace multiplex/TLS
 inspection bounds.
 
-Both restricted modes require a protected static native bootstrap before any
-application, interpreter, relay or shell initialization. Native Linux and WSL2
+All four restricted modes (`offline`, `mirror`, `audited` and `provider`) require a
+protected static native bootstrap before any application, interpreter, relay or
+shell initialization. Native Linux and WSL2
 x86_64 and Linux aarch64 on Apple Silicon Podman Machine require a matching
 guard, usable Landlock ABI >= 3, rootless same-host Unix Netavark/Podman
 >= 4.9, standard OCI seccomp and the complete local qualification gate. Exact
@@ -327,13 +335,15 @@ and pidfd_getfd. A failed rule/filter installation stops before agent code.
 Never replace/weaken the OCI profile or retry unrestricted automatically.
 The bootstrap also rejects every nested mount below the private `/tmp`, `/run`
 and `/var/tmp` roots, except the engine's `/run/.containerenv` file, the
-provider's verified `/run/hull-egress`, and `/run/secrets` only as a
+verified `/run/hull-egress` of an egress mode (`mirror`, `audited` or `provider`),
+and `/run/secrets` only as a
 read-only tmpfs. The launcher, proxy and qualification gate mount that empty read-only tmpfs at
 `/run/secrets` so engine default mounts there (RHEL `mounts.conf` subscription
 secrets) are skipped; a writable `/run/secrets` still stops startup.
 
-Provider mode retains exactly one bootstrap-verified preconnected data channel
-to its protected session proxy; offline retains none. A versioned bounded
+A session in an egress mode (`mirror`, `audited` or `provider`) retains exactly one
+bootstrap-verified preconnected data channel to its protected session proxy;
+`offline` retains none. A versioned bounded
 multiplex protocol supports repeated/concurrent independently authorized tunnels.
 The relay is confined. The relay worker is non-dumpable and a child of the
 guard, not of the application, so the application can neither list its
@@ -483,8 +493,9 @@ boundary:
   cgroup of its own. The engine's delegation state (`delegated`, or `ineligible:
   <reason>`, which is no failure) is recorded in the report. The report binds the
   engine image ID and the seccomp profile digest, and a launch that starts an
-  engine runs `qualify.py check --engine`, which refuses an installation without
-  them.
+  engine runs `qualify.py check --engine` (`qualify.py bootstrap --engine` in a
+  managed launch whose installation setup validated), which refuses an
+  installation without them.
 
 | Check | Tests |
 | --- | --- |

@@ -118,10 +118,6 @@ no uncommitted or needed work is present.
   Under the update admission policy (no Beta admissions), `hull-opal` remains
   on `acli` `1.3.43-stable` until `rovo` reaches stable GA and a dedicated
   change evaluates the move.
-- **`project-egress-acl` main-spec examples still using `hull-core`:** the
-  product policy source is corrected in `align-hull-user-docs-and-specs`; the
-  main-spec examples are resolved by that change's delta and remain until the
-  requested spec sync and archive (`align-hull-repo-rename` D9).
 - **Kit OpenSpec specs still naming sibling `hull-core`:**
   `openspec-toolchain/openspec/specs/openspec-toolchain/spec.md` (lines 37,
   38, 41) and `bbrelay-toolchain/openspec/specs/bbrelay-toolchain/spec.md` (lines
