@@ -26,7 +26,7 @@ Run a family release's host verification on WSL and the macOS Podman Machine aft
 - **THEN** the runner exits nonzero, naming the `vX.Y.Z` form it needs, and runs nothing
 
 ### Requirement: Images built from the tag
-Before any entry, the runner SHALL build from the checkout: every product's runtime image, from its assembled tree with `--hull-build` under maintenance; the guard toolchain image from `network/guard-build.Containerfile`; and the engine image from the checklist's preparation command. It SHALL build without pulling base images and record each image's ID. A failed product build SHALL skip only that product's modes.
+Before any entry, the runner SHALL build from the checkout: every product's runtime image, from its assembled tree with `--hull-build` under maintenance; the guard toolchain image from `network/guard-build.Containerfile`; and the engine image from the checklist's preparation command. It SHALL record each image's ID. The guard and engine builds SHALL NOT pull; a product build SHALL pull only an absent exact base. A failed product build SHALL skip only that product's modes.
 
 #### Scenario: Guard base image missing
 - **WHEN** the pinned base image of `network/guard-build.Containerfile` is absent and the guard toolchain build fails
@@ -39,6 +39,10 @@ Before any entry, the runner SHALL build from the checkout: every product's runt
 #### Scenario: One product image fails
 - **WHEN** the build of `hull-cobalt`'s image fails
 - **THEN** the summary names that build and its log, every `hull-cobalt` mode is listed as not run, the other entries run, and the runner exits nonzero
+
+#### Scenario: Product base image missing
+- **WHEN** the digest-pinned base of `Containerfile.base` is absent from the host's image store
+- **THEN** the first product build pulls that exact base by digest before it builds, and the guard toolchain and engine builds still run with `--pull=never`
 
 ### Requirement: Preflight before the builds
 Before the builds, the runner SHALL record the checkout's commit and tag, the kernel, the Podman version, the cgroup manager and controllers, the OCI runtime and the free space of the home and temporary directories. When less than 1 GiB is free in either, it SHALL build nothing, run nothing, and still write the summary and the archive.
@@ -70,7 +74,7 @@ Each entry SHALL write its full output to its own log, and a failed entry SHALL 
 - **THEN** the runner does not run it, the summary lists it as a workspace check not run, and it does not change the exit status
 
 ### Requirement: One archive per run
-Each run SHALL write a new log directory and one archive in the home directory. Their names SHALL name `hull`, the tag, the host and the start time, and no repository name. The run SHALL record the image list before the builds and after the entries, and the image tags around each `--setup-runtime` mode with their difference.
+Each run SHALL write a new log directory and one archive in the home directory. Their names SHALL start with `hull-`, then name the tag, the host and the start time, and SHALL name no product. The run SHALL record the image list before the builds and after the entries, and the image tags around each `--setup-runtime` mode with their difference.
 
 #### Scenario: Second run of the same release
 - **WHEN** the operator runs the runner twice for `v1.3.0` on one host

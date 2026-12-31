@@ -15,7 +15,7 @@ The shared release packager SHALL derive the runtime payload from `setup/common.
 
 #### Scenario: A wrapper README links to a user-facing guide
 
-- **WHEN** the packager builds a reference or wrapper release whose README links to a common or product-specific user guide
+- **WHEN** the packager builds a product release whose README links to a common or product-specific user guide
 - **THEN** both archive formats contain that guide at the documented path and the archived README links to it locally
 - **AND** both archive formats carry identical documentation bytes
 
@@ -232,7 +232,7 @@ The monorepo SHALL keep `release-smoke.json` outside every archive, with `schema
 - **WHEN** an operator smoke-tests one product's candidate on one architecture
 - **THEN** `setup` passes when guided setup from the extracted archive completes, including its sandbox smoke check
 - **AND** `version` passes when the managed command prints the product's name and the archive's version
-- **AND** `session` passes when the managed command opens an offline session with `--hull-shell -c true` that exits 0
+- **AND** `session` passes when the managed command opens a session with `--hull-shell -c true`, in the network mode that setup saved, and that session exits 0
 
 #### Scenario: Deterministic layout
 - **WHEN** the Linux, macOS or Windows helper writes the record for the same runs
@@ -335,6 +335,11 @@ The monorepo SHALL keep `release-smoke.json` outside every archive, with `schema
 #### Scenario: Earlier installation refreshed
 - **WHEN** the managed `hull-slate` command of an earlier candidate is already installed
 - **THEN** the setup check's `--hull-install` replaces it before the `version` check, which reports the candidate's version
+
+#### Scenario: Work directory on Windows
+- **WHEN** the operator runs the helper on Windows without `-WorkDir`
+- **THEN** it extracts each archive and creates each session workspace in a new `%USERPROFILE%\hull-smoke-<id>` directory, never under `AppData`, which the launcher refuses as a workspace
+- **AND** with `-WorkDir DIR` the helper creates `DIR` when it is absent and puts the new `hull-smoke-<id>` directory in it
 
 ### Requirement: Packaging every product from its definition
 In the monorepo, the packager SHALL accept `--product <name|all>` with `--output-dir` and assemble each selected product into private staging. It SHALL apply the payload, link, import, privacy and determinism rules to each product. It SHALL write both archives of each product and one `SHA256SUMS` listing all of them, sorted. Without `--product`, it SHALL work only on a product tree given with `--root`.

@@ -48,7 +48,7 @@ Work that changes the behavior a requirement states SHALL be a planned change: a
 A requirement can name the release it pins, or the release on which it was measured. When a maintenance update moves that pin without changing the behavior the requirement states, the update SHALL change that version in the main spec in place, with no OpenSpec change. Its commit message SHALL name each spec line it changed.
 
 #### Scenario: Measured hosts unchanged
-- **WHEN** Antigravity moves from `1.5.25` to `1.6.1`, and the static inventory finds the same hosts that `network-egress` lists for `agy` `1.5.25`
+- **WHEN** Antigravity moves from `1.5.25` to `1.6.1`, and the static inventory finds the same hosts that `agent-hull-cobalt` lists for `agy` `1.5.25`
 - **THEN** the maintenance update changes `1.5.25` to `1.6.1` in those lines of the main spec, and its commit message names them
 
 #### Scenario: Recorded image expectation
@@ -109,7 +109,7 @@ A `vX.Y.Z` tag SHALL be pushed only for a candidate that passes the `verify` job
 - **THEN** only `hull-amber` needs new smoke runs for `v1.3.1`, and the runs of the other products stay valid
 
 ### Requirement: Version checks read the pin
-A wrapper test that checks the agent CLI's version SHALL read the expected version from the wrapper's pin, instead of a literal. The pin is the `Containerfile` build argument or `.version`. A pin update SHALL then need no test edit.
+A wrapper test that checks the agent CLI's version SHALL read the expected version from the wrapper's pin, instead of a literal. The pin is the build argument in `products/<name>/Containerfile.agent` or the file `products/<name>/.version`. A pin update SHALL then need no test edit.
 
 #### Scenario: Agent CLI bump
 - **WHEN** a maintenance update changes only the agent CLI pin, its checksums and the policy's `tested` metadata
@@ -150,20 +150,20 @@ The unit tests of the monorepo and the runner modes of every product tree SHALL 
 - **AND** the test then runs its guarded half
 
 #### Scenario: Runner under SELinux
-- **WHEN** `bash tests/run-runtime.sh --wrapper` runs on an engine that reports SELinux enabled
+- **WHEN** `python3 -I tools/product-tests.py --product hull-core --mode wrapper` runs the tree's `tests/run-runtime.sh --wrapper` on an engine that reports SELinux enabled
 - **THEN** the runner container runs with `label=disable` and reaches the engine socket
 - **AND** every container that the tests start keeps its SELinux labels
 
 #### Scenario: Engine without SELinux
-- **WHEN** `bash tests/run-runtime.sh` runs on an engine that reports SELinux disabled
+- **WHEN** a product tree's `tests/run-runtime.sh` runs, through `tools/product-tests.py` or inside the assembled tree, on an engine that reports SELinux disabled
 - **THEN** the runner container gets no `label` option
 
 #### Scenario: Sample override
-- **WHEN** the operator sets `HULL_TEST_SYSTEMD_SAMPLE` and runs `bash tests/run-runtime.sh`
+- **WHEN** the operator sets `HULL_TEST_SYSTEMD_SAMPLE` and runs a runner mode with `tools/product-tests.py`, or `bash tests/run-runtime.sh` inside an assembled product tree
 - **THEN** the tests in the runner container use that image
 
 #### Scenario: Report that is not reusable
-- **WHEN** `bash tests/run-runtime.sh --setup-runtime` runs where qualification reports are not reusable
+- **WHEN** the `--setup-runtime` mode (`python3 -I tools/product-tests.py --product hull-core --mode setup-runtime`) runs where qualification reports are not reusable
 - **THEN** the test checks that the first release's report keeps its identity, fingerprint and checks, and accepts a new measurement time
 
 #### Scenario: Fake engine on aarch64
