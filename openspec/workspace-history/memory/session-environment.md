@@ -172,6 +172,11 @@ What an agent session in a Hull product or the Hull monorepo looks like, and its
 - **`HULL_REFERENCE_DIR` in kit tests:** pass an **absolute** path to
   `hull`, because recipe-check subprocesses run from temporary working
   directories where a relative path such as `../hull` fails to resolve.
+- **`docgen-toolchain` live build tests offline:** running
+  `docgen-toolchain/tests/host/test_build.py` (live image builds, outside
+  `release.json`'s `unit` list) in an offline session fails on network access
+  and leaves dangling intermediate images in the Podman engine. Run the
+  `release.json` `unit` list offline instead.
 
 ## Known failures that are not regressions
 
