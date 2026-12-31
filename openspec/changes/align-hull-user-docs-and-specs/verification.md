@@ -148,3 +148,62 @@ Map SHA-256: `ad168a492b0c59dbeba282222234532eb7fd87e8c9a4d72945666e9cd393bd13`.
 
 - The stray workspace-root `release-smoke.json` was removed only after it compared byte-identical with the tracked canonical file. `hull/release-smoke.json` remains unchanged, and the empty `hull/.scratch/import-hull-wrappers-into-monorepo/tmp/` directory was removed with `rmdir`.
 - Scratch directories are removed before the done report.
+
+## Round 1 re-verification (2026-12-31)
+
+The verifier of `3c20a76b` found no critical issue, no test regression against `main` and all 26 requirements implemented. It reported three documentation and memory warnings (W1–W3) and three polish items (S1, S3, S6). The fixes are in commit `fa94c02`.
+
+### Fixes
+
+| Item | Fix |
+| --- | --- |
+| W1 | `docs/validation/v1.3.md` again names the Windows PowerShell 5.1 `tests/build_ps1_tests.ps1` of the applicable aligned toolchain kit checkouts (not in `hull`), as `openspec/workspace-history/memory/open-items.md` does, instead of narrowing it to `rust-toolchain`. |
+| W2 | The "Runner modes" entry of `openspec/workspace-history/memory/session-environment.md` has the actionable `--user 1000:1000` workaround again, adapted to the monorepo: prepare the test tree with `tools/product-tests.py --product <name> --prepare <dir>`, then run a scratch copy of that tree's `tests/run-runtime.sh` with `project_root` set to the tree and the engine user. |
+| W3 | `docs/templates/setup.md.tmpl` keeps the Git CRLF renormalization step (`git rm -r -q --cached . && git reset --hard`) for source checkouts beside the reassemble and re-extract guidance, and its coverage row reads "CRLF manifest input refused before a release exists, with the LF re-checkout command". Both match `setup/setup.py:684-686` and `tests/test_setup.py:1219`. `tests/test_render_docs.py` now asserts the command, the `git add --renormalize .` warning, the reassemble and re-extract guidance and the coverage row instead of asserting the command is absent. |
+| S1 | The empty `hull/.scratch/import-hull-wrappers-into-monorepo/` and `hull/.scratch/` directories were removed with `rmdir`; no `.scratch/` remains in `hull`. |
+| S3 | The `openspec-toolchain` spec entry of `open-items.md` lists lines 37, 38 and 41; line 37 is the requirement heading that names `hull-core`. |
+| S6 | `products/hull-opal/agent/setup-notes.md` says setup prints the next authentication action for `provider`, `audited` and `unrestricted` modes, as `setup/setup.py` does. |
+
+### Test selector (working tree before the commit)
+
+```text
+6 changed paths since HEAD (working tree), tier default
+Unit tests:
+  python3 -B tools/parallel_tests.py test_assemble test_products test_render_docs test_update_check
+Lint:
+  compile with Python 3.9 (Rocky 9 image): tests/test_render_docs.py
+Checks:
+  git diff --check
+  python3 -I tools/render_docs.py --check
+  python3 -I tools/assemble.py check
+  python3 -I tools/legacy-names.py
+  python3 -I tools/product-tests.py --product hull-opal
+map sha256 ad168a492b0c59dbeba282222234532eb7fd87e8c9a4d72945666e9cd393bd13
+```
+
+Map SHA-256: `ad168a492b0c59dbeba282222234532eb7fd87e8c9a4d72945666e9cd393bd13`, unchanged. The selection holds no runner mode and no manual step, so none ran.
+
+### Method
+
+Independent checks ran in parallel as prepared scripts on a faster model, each with its own scratch directory and log under `.scratch/align-r1/`, with `/usr/local/bin` removed from `PATH` and a private `0700` `HULL_TEST_TMPDIR` for unit runs. Every report was checked against its log. One report showed `&&` as an HTML entity; the log and the rendered files hold the literal characters. At most one container ran at a time. The scratch directory was removed after this record.
+
+### Results
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| `python3 -B tools/parallel_tests.py test_render_docs test_products test_assemble test_alignment test_release_packaging` | PASS: 154 tests (20, 34, 21, 32 and 47 per module), 0 failures, 0 skips, including the changed `test_setup_storage_upgrade_and_verification_templates` | `units-a/run.log` |
+| `python3 -B tools/parallel_tests.py test_update_check` | PASS: 61 tests | `units-b/run.log` |
+| Python 3.9 compile of `tests/test_render_docs.py` (Rocky Linux 9, Python 3.9.25) | PASS: `PY39_COMPILE_OK 1` | `py39/run.log` |
+| `git diff --check` | PASS | `static/run.log` |
+| `python3 -I tools/render_docs.py --check` | PASS | `static/run.log` |
+| `python3 -I tools/assemble.py check` | PASS | `static/run.log` |
+| `python3 -I tools/legacy-names.py .` | PASS | `static/run.log` |
+| `python3 -I tools/parity.py check block` | PASS: `block: aligned`, `claude: aligned` | `static/run.log` |
+| `python3 -I tools/update-check.py inventory` | PASS: zero gaps and zero differing copies | `static/run.log` |
+| `openspec validate align-hull-user-docs-and-specs --strict` | PASS | `static/run.log` |
+| `python3 -I tools/product-tests.py --product hull-opal` | Host suite: 122 tests, 2 failures, 47 skips. Both failures are `ProviderTests` (`test_account_profile_is_exact_and_carries_no_credentials`, `test_audited_runs_acli_rovodev_behind_mirror_relay`) that stop at `socket.socket(AF_UNIX)` with `PermissionError: [Errno 1]` in this session, the same two cases as in the first record. The focused `ProviderTests` rerun in `localhost/docgen:1.1.0` with a native `0700` tmpfs passed 6/6, including both. A first rerun attempt stopped with exit 125 because its script mounted session-native `/hull-scratch`, which the engine cannot resolve; that was a script defect, not a test result | `opal/run.log`, `opal-docgen/run.log` |
+| Rendered README line counts | PASS: amber 135, cobalt 146, core 113, jade 141, opal 146, quartz 158, slate 123; every product is at or below 160 lines | `readmes/run.log` |
+| Rendered `docs/setup.md` of all seven products | PASS: each holds the renormalization command once and the "LF re-checkout command" coverage row once; the `hull-opal` guide lists `provider`, `audited` and `unrestricted` in its readiness note | `readmes/run.log` |
+| Local links and anchors of `docs/validation/v1.3.md` and the five shared-memory documents | PASS: 24 and 24 local links, 0 bad | `links/run.log` |
+| `python3 -I -B .github/scripts/privacy.py staged` | PASS, exit 0 (fix commit and this record) | session output |
+| `python3 -I .github/scripts/privacy.py check --ref HEAD` | PASS, exit 0 on the fix commit `fa94c02` | session output |
