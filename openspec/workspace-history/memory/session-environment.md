@@ -1,8 +1,8 @@
 # Session environment
 
-Updated: 2026-12-30
+Updated: 2026-12-31
 
-What an agent session inside a Hull wrapper looks like, and its traps.
+What an agent session in a Hull product or the Hull monorepo looks like, and its traps.
 
 ## Shape
 
@@ -67,12 +67,8 @@ What an agent session inside a Hull wrapper looks like, and its traps.
     refuses an installation path under the world-writable `/tmp`. With it,
     `localhost/docgen:1.1.0` ran the Unix socket case of `test_setup_wrapper`
     on 2026-12-23.
-  - `hull-slate`'s and `hull-quartz`'s `tests/run-runtime.sh` look only for a
-    Unix Podman socket. On 2026-12-19 their scratch copies set it to the
-    engine's own `/run/user/1000/podman/podman.sock`, as the other runners do
-    for a TCP engine.
-  - On the `x86_64` host they bind, and `tests.test_wrapper` passed on the
-    session host, `ProviderTests` included.
+  - On the `x86_64` host these sockets bind, and `tests.test_wrapper` passed on
+    the session host, `ProviderTests` included.
 - **Git clone on `virtiofs`.** On the macOS session workspace, a clone's
   `.git/config` can become invisible by path in less than a second. Git may
   then report a missing identity or configuration read error, or omit the
@@ -92,38 +88,25 @@ What an agent session inside a Hull wrapper looks like, and its traps.
     `/hull-scratch` instead). Run `test_launcher` and `test_wrapper` with
     `TMPDIR` under `/hull-scratch/<topic>/`, and `test_render_docs` with
     `TMPDIR` under `.scratch/<topic>/`.
-- **Runner modes:** without network access the wrapper runtime images are
+- **Runner modes:** without network access the product runtime images are
   absent, so the modes exit 125 (image pull refused) or 1 ("Build the image
-  first"), and are recorded as unavailable. Wrappers also refuse the TCP
-  engine for `--hull-build`.
-  - On the `x86_64` host, `hull-core` `tests/run-runtime.sh` works on the
-    session engine once its images exist. On 2026-12-18 both images were
-    built there in about 3 minutes, with `--secret
-    id=build-ca,src=/hull-home/ca/bundle.pem`:
-    - the guard toolchain, as `network/README.md` describes;
-    - `localhost/hull-core:latest`, with `podman build` from the
-      `Containerfile`, because `--hull-build` refuses the TCP engine.
-  - `--guard` then ran without the three `test_guarded_multiplex_*` cases,
-    which need a proxy image and a third container. Record:
-    "Change `fix-non-dumpable-guard-tests`".
-  - On the `aarch64` host with network access (2026-12-19), the same builds
-    worked. `tests/run-runtime.sh` runs its runner as the session UID 501,
-    which cannot write the engine-owned test volume.
-    - How to apply: run a copy of it under `.scratch/<topic>/` with
-      `--user 1000:1000` (the engine user) and `project_root` set to the
-      checkout. Most modes need three containers in full; run case selections
-      that fit two, and record the full modes as unavailable. Record: "Release
-      `hull-ref-20`".
-    - The six wrapper images built the same way, with the launcher's
-      `build-inputs-hash` label. `--qualification` fits two containers with
-      `-k QualificationContracts` and two runtime cases. Records: each
-      wrapper's "Adoption of `hull-ref-20`".
-    - From `hull-ref-21` every session starts its container engine, which
-      the session engine cannot start (`newuidmap`). `--setup-runtime`
-      therefore fails at the smoke session in every product, and
-      `SessionEngineTests` stay unavailable. Test harnesses keep
-      `<P>_ENGINE=0` by default. Records: "Release `hull-ref-21`" and each
-      wrapper's "Adoption of `hull-ref-21`".
+  first"), and are recorded as unavailable. Direct product builds also refuse
+  the TCP engine for `--hull-build`.
+  - How to apply: from the `hull` checkout, assemble with
+    `python3 -I tools/assemble.py build <name> --output <dir>` and run modes
+    through `python3 -I tools/product-tests.py --product <name> --mode <mode>`.
+    The latter prepares the assembled test tree; never invoke
+    `tests/run-runtime.sh` from the monorepo root. Build product images from
+    the assembled tree's `Containerfile` and prepare the guard toolchain as
+    `network/README.md` describes, using the documented `build-ca` secret on
+    TLS-intercepting networks.
+  - Run at most two containers at once. Most full modes need three; run case
+    selections that fit two, record the full modes as unavailable, and name
+    any engine shared by the checks.
+  - The session engine cannot start a nested engine (`newuidmap`), so
+    `SessionEngineTests` and the `--setup-runtime` smoke session stay
+    unavailable. Test harnesses keep `<P>_ENGINE=0` by default. Ensure the
+    runner UID can write the engine-owned test volume and record any mismatch.
 - **Fixture path length:** the `AF_UNIX` sockets of the setup tests stop with
   `AF_UNIX path too long` under a long `HULL_TEST_TMPDIR`.
   - How to apply: use a short directory such as `.scratch/<topic>/u-<name>`.
@@ -197,12 +180,10 @@ What an agent session inside a Hull wrapper looks like, and its traps.
   unguarded positive control on current engines, in sessions and on the
   release hosts: the standard OCI seccomp profile denies `AF_VSOCK` sockets
   with `EPERM`, even without the guard ("Windows Podman Machine `--guard`
-  run (2026-12-23)"). `drop-unguarded-vsock-control` dropped that step in
-  `hull-core`, and `hull-ref-23` carried it to all six wrappers, which
-  adopted it on 2026-12-24.
-  - How to apply: on a wrapper before `hull-ref-23`, expect the same failure
-    and record it as caused by the engine's profile; wrappers at `hull-ref-23`
-    or newer run the control without that step.
+  run (2026-12-23)"). `drop-unguarded-vsock-control` removed that step;
+  current product trees run the control without it.
+  - How to apply: if the removed step fails, record the engine-profile cause;
+    do not restore it.
 - **`hull-core` guard fixture on `aarch64`:** since
   `host-runs-on-wsl-and-macos`, the fixture of
   `test_production_filter_and_landlock_on_real_rootless_kernel` follows the

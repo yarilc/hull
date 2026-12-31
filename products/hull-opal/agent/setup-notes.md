@@ -12,9 +12,10 @@ profile, whose exact destinations are `as.atlassian.com:443`,
 `acli.atlassian.com:443` (the Rovo Dev plugin download). Setup never asks for
 credentials and does not perform real-account checks. Basic setup enables
 `HULL_OPAL_YOLO`, which adds `--yolo` to ordinary `run` sessions;
-`--hull-advanced-setup` chooses the network, state, workspace, paths, Podman
-endpoint, approval preference, CA, lifetime and maintenance, and reruns propose
-saved choices.
+`--hull-advanced-setup` chooses the network (`offline`, `mirror`, `audited`,
+`provider` or `unrestricted`), state, workspace, paths, Podman endpoint,
+approval preference, CA, lifetime and maintenance, and reruns propose saved
+choices.
 
 Shared state uses `~/.rovodev` on native Linux (override with
 `HULL_OPAL_CONFIG_DIR`) and `.config/acli` as a private additional shared
@@ -31,15 +32,19 @@ launch before engine queries, and the launcher never creates it. Repository
 The protected egress runtime state is `~/.local/state/hull-opal-egress`.
 
 <!-- setup-notes: readiness -->
-For provider mode (`rovodev-account`), setup offers optional login assistance
-through the activated wrapper (`hull-opal auth login`, which runs
+For `provider` and `audited` modes (`rovodev-account`), setup prints the next
+authentication action; only `--hull-advanced-setup` offers optional login through
+the activated wrapper (`hull-opal auth login`, which runs
 `acli rovodev auth login`) after the sandbox smoke passes. Setup never prompts
-for or stores credentials itself; postponing, cancelling or failing login
-leaves the sandbox ready and reports authentication pending. On Windows run
-`hull-opal.ps1 auth login` (or the managed command) before the first provider
-session. Real-account Rovo Dev checks remain separately authorized operator
-verification, and setup makes no model request.
+for or stores credentials itself; postponing, cancelling or failing login leaves
+the sandbox ready and reports authentication pending. On Windows run
+`hull-opal.ps1 auth login` (or the managed command) before the first session that
+needs the account. Real-account checks of the pre-monorepo wrapper passed on
+2026-12-23; checks of the assembled product remain operator follow-up, and setup
+makes no model request.
 
-Completion reports authentication complete after the login session exits
-normally, authentication pending when login is postponed, cancelled or fails,
-and authentication not applicable for `offline` or `mirror` mode.
+Completion reports `Authentication: verified (Rovo Dev account login succeeded;
+no model request tested)` after the login command exits normally,
+`Authentication: pending` when login is postponed, cancelled or fails, and
+`Authentication: not applicable` for `offline` or `mirror` mode. "Verified" records only the login command's exit status, not a model request or
+assembled-product operator verification.

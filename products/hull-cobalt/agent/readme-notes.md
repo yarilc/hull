@@ -2,15 +2,17 @@
 
 `agy` sends telemetry to `play.googleapis.com`, even with
 `telemetryEnabled: false`. The `google-account` profile admits that host, so
-account-mode telemetry reaches Google. `gemini-api`, offline and mirror
-sessions deny it, and unrestricted sessions do not filter it.
+account-mode telemetry reaches Google. The `gemini-api` profile denies it, as do
+`offline` and `mirror` sessions; `audited` sessions admit and log it, and
+`unrestricted` sessions do not filter it.
 
 In restricted sessions `agy` can use only own-loopback TCP, pipes, connected
-socket pairs and the hosts and mirror routes that the mode admits.
-Extensions, MCP servers, remote connectors and plugin installs that need
-another host fail there, and so do tools that need a named Unix socket or a
-host service. The session and its restrictions stay unchanged. No session has
-a D-Bus bus or a host Podman socket.
+socket pairs and the destinations and mirror/local routes that the mode admits;
+`audited` also admits and logs public HTTPS on port 443. Extensions, MCP
+servers, remote connectors and plugin installs fail when they need a destination
+outside those rules, and tools that need a named Unix socket or a host service
+fail under the guard. The session and its restrictions stay unchanged. No
+session has a D-Bus bus or a host Podman socket.
 
 More details are in [docs/antigravity.md](docs/antigravity.md):
 

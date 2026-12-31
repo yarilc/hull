@@ -1043,6 +1043,18 @@ class InventoryGuardTests(unittest.TestCase):
                                     and not loc.get('owner') for loc in entry['locations']))
                 self.assertEqual({loc['repo'] for loc in entry['locations']}, {'hull'})
 
+    def test_antigravity_cli_tracks_both_architecture_urls(self):
+        entry = next(entry for entry in self.data['inputs'] if entry['id'] == 'antigravity-cli')
+        for arch in ('AMD64', 'ARM64'):
+            with self.subTest(arch=arch):
+                locations = [loc for loc in entry['locations']
+                             if loc['repo'] == 'hull'
+                             and loc['path'] == 'products/hull-cobalt/Containerfile.agent'
+                             and loc['pattern'].startswith(f'^ARG AGY_URL_{arch}=')]
+                self.assertEqual(
+                    [(loc['form'], loc.get('owner', False)) for loc in locations],
+                    [('version', False)])
+
     @unittest.skipUnless(shutil.which('git') and (ROOT / '.git').exists(), 'needs this checkout and git')
     def test_this_checkout_is_covered(self):
         tmp = tempfile.TemporaryDirectory(prefix='update-guard-', dir=test_setting('TEST_TMPDIR'))

@@ -8,12 +8,15 @@
 | `openai-account` | `auth.openai.com:443`, `chatgpt.com:443`, `developers.openai.com:443` | ChatGPT sign-in stored in `CODEX_HOME` |
 | `openai-api-docs` | `api.openai.com:443`, `developers.openai.com:443` | `OPENAI_API_KEY` |
 
-- Offline and mirror sessions cannot reach the OpenAI API. Use `provider`
-  for a Codex session that also needs dependencies.
-- A host `OPENAI_API_KEY` is forwarded by name only with `openai-api` or
-  `openai-api-docs`, never with `openai-account`. Offline and unrestricted
-  sessions get no key unless `HULL_JADE_ENV_VARS` lists it in
-  unrestricted mode. No key is copied into the image or the policy.
+- Offline and mirror sessions cannot reach the OpenAI API. `audited` also
+  serves the dependency mirror and admits public DNS names on HTTPS port 443
+  through the recorded proxy, so it can reach OpenAI and public dependency
+  hosts without inspecting tunnel contents. Use `provider` for
+  profile-restricted provider access or `audited` for broader recorded access.
+- Outside provider mode, no `OPENAI_API_KEY` is forwarded automatically:
+  `offline`, `mirror`, `audited` and `unrestricted` sessions forward a set host
+  key by name only when `HULL_JADE_ENV_VARS` lists it. Provider forwarding is
+  detailed below. No key is copied into the image or the policy.
 - `developers.openai.com` serves the OpenAI documentation MCP server
   (`codex mcp add openaiDeveloperDocs --url https://developers.openai.com/mcp`).
   `openai-account` includes it. For the API key, setup proposes `openai-api`.
@@ -42,8 +45,8 @@ Codex's command sandbox cannot run under the guard: its Bubblewrap path needs
 a Netlink socket that the guard denies, and its Landlock-only path refuses to
 run without Bubblewrap. Every Codex launch, `unrestricted` included, adds a
 protected `--no-daemon` before your arguments, so Codex always runs embedded,
-without its background server. In `offline`, `mirror` and `provider` the
-wrapper also adds a protected `-c sandbox_mode="danger-full-access"`, so
+without its background server. In `offline`, `mirror`, `audited` and `provider`
+the wrapper also adds a protected `-c sandbox_mode="danger-full-access"`, so
 commands run without Codex's inner sandbox; the guard stays the enforced
 boundary. A `--sandbox` or `-c sandbox_mode=...` you pass after it wins, and an
 inner sandbox selected that way fails before the command. `--hull-shell` gets
@@ -101,21 +104,32 @@ keeps working here without that variable, with a warning.
 ## Image
 
 The image pins the `node:24-bookworm-slim` base by digest and Codex CLI by
-`CODEX_VERSION`; `tests/test_image_pins.py` rejects floating tags, `@latest`
-and version ranges, and asserts that the image installs no OpenSpec CLI.
-OpenSpec comes from the operator-managed toolchain library instead. Codex
-cannot update itself inside a session, because the image root is read-only.
+`CODEX_VERSION`; from the monorepo root,
+`python3 -I tools/product-tests.py --product hull-jade` runs the checks that
+reject floating tags, `@latest` and version ranges and assert that the image
+installs no OpenSpec CLI. OpenSpec comes from the operator-managed toolchain
+library instead. Codex cannot update itself inside a session, because the image
+root is read-only.
 
 ## Updating pinned image inputs
 
-1. Change `CODEX_VERSION` or the base digest in `Containerfile`; resolve a new
-   digest with `podman pull docker.io/library/node:24-bookworm-slim` and
-   `podman image inspect --format '{{.Digest}}'`.
-2. Rebuild explicitly with
-   `HULL_JADE_NETWORK=unrestricted HULL_JADE_MAINTENANCE=1 ./hull-jade.sh --hull-build`.
-3. Check `codex --version` in the image and that `openspec` is absent, then
-   rerun `tests/test_image_pins.py` and the adoption checklist's runner modes.
-4. Record the tested version, digest and results with the date in
+1. In the monorepo, change `CODEX_VERSION` in
+   `products/hull-jade/Containerfile.agent` and update the matching `tested.cli`
+   and review evidence in `products/hull-jade/agent/policies/default.json`.
+   Change the shared Node base digest only in `Containerfile.base`; never edit
+   the generated `Containerfile` in an assembled tree. Resolve and verify a new
+   base digest using the `RepoDigests` procedure in `hull`
+   `docs/propagation.md`.
+2. From the monorepo root, assemble and rebuild with
+   `python3 -I tools/product-tests.py --product hull-jade --build`, then run
+   `python3 -I tools/product-tests.py --product hull-jade`.
+3. Check `codex --version` in the image and that `openspec` is absent, then run
+   the selected runner modes with
+   `python3 -I tools/product-tests.py --product hull-jade --mode <mode>`.
+4. Record the admission check, tested version, digest and results in the
+   appropriate release record under `docs/validation/`; record change
+   verification in the change's `verification.md` or maintenance-update
+   verification in the commit message, as directed by
    `docs/validation/README.md`.
 
 ## Network profile
@@ -136,10 +150,12 @@ provider-only overrides.
 | `openai-account` | `auth.openai.com:443`, `chatgpt.com:443`, `developers.openai.com:443` | Static inventory and documentation MCP revalidated with Codex 0.173.0 (2026-12-06; previously 0.169.0 on 2026-11-18); static inventory rechecked with 0.179.0 (2026-12-20) and 0.180.0 (2026-12-27). Account sign-in, request and refresh await operator verification. |
 | `openai-api-docs` | `api.openai.com:443`, `developers.openai.com:443` | Extension of `openai-api`; same documentation MCP measurement |
 
-In provider mode only `openai-api` and `openai-api-docs` forward
-`OPENAI_API_KEY`. `openai-account` and operator profiles withhold it; when
-`HULL_JADE_ENV_VARS` lists it, the launcher skips it with a notice. Offline,
-mirror and unrestricted sessions forward it, by name, only when
+In provider mode, a set `OPENAI_API_KEY` is forwarded automatically by name only
+for default-policy profiles whose authentication method declares it—currently
+`openai-api` and `openai-api-docs`. `openai-account` and operator profiles absent
+from the default policy do not receive it. `HULL_JADE_ENV_VARS` cannot override
+these provider reservations; reserved names are skipped with a notice. Offline,
+mirror, audited and unrestricted sessions forward it, by name, only when
 `HULL_JADE_ENV_VARS` lists it.
 
 Base profiles are exact (the shared policy code refuses added hosts): the
@@ -164,14 +180,18 @@ keeps Codex from printing its embedded-mode notice.
 The Codex product definition carries the profile values (`hull-jade`, prefix
 `HULL_JADE`, labels `io.hull-jade.*`, images `localhost/hull-jade`,
 `localhost/hull-jade-egress`, `localhost/hull-jade-guard-toolchain`, home
-`/hull-home`, command `codex`, `CODEX_HOME`, `HULL_JADE_YOLO`, no shared host
-directories), the policy (`openai-api`, `openai-account` and the
-`openai-api-docs` extension, revision `openai-2026-11-11-v1`), the hooks
-(`HULL_JADE_YOLO` adds `--yolo`; protected `--no-daemon`, restricted sandbox
-override and provider optional-traffic overrides; `OPENAI_API_KEY` for
-`openai-api` and `openai-api-docs`; no executable temporary storage), and the
-Codex image entrypoint and copies of `network/relay.py`, `network/mux.py` and
-`network/revisions.py`.
+`/hull-home`, command `codex`, `CODEX_HOME`, the approval variable
+`HULL_JADE_YOLO`, no shared host directories, and no executable temporary
+storage by default), the policy (`openai-api`, `openai-account` and the
+`openai-api-docs` extension, revision `openai-2026-11-11-v1`), and the hooks
+(`agent_command_args` adds protected `--no-daemon`, the restricted sandbox
+override and provider optional-traffic overrides; `agent_approval_bypass` adds
+`--yolo` when the profile-declared `HULL_JADE_YOLO` is enabled). Credential
+forwarding is derived from the profile and default policy into
+`AGENT_CREDENTIALS` and applied by the shared launcher, not by
+`agent/hooks.sh`: currently `OPENAI_API_KEY` for `openai-api` and
+`openai-api-docs`. The Codex image has its entrypoint and copies of
+`network/relay.py`, `network/mux.py` and `network/revisions.py`.
 
 The shared suites, wrapper integration, restricted runtime and setup acceptance
 are recorded in the validation record; authenticated OpenAI checks remain

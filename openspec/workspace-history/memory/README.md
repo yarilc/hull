@@ -1,6 +1,6 @@
 # Shared agent memory
 
-Updated: 2026-12-30
+Updated: 2026-12-31
 
 What every agent of the Hull family should know about this workspace that no
 repository records: where the family stands, open follow-ups, how the user
@@ -32,14 +32,14 @@ update it: Claude, Codex, OpenCode, Pi, Rovo Dev, Antigravity or another.
 ## Index
 
 - [status.md](status.md): monorepo layout, cutover state, release model,
-  hosts and next steps. Updated 2026-12-30.
+  hosts and next steps. Updated 2026-12-31.
 - [open-items.md](open-items.md): the v1.3.0 host runs, operator cutover
   steps, bbrelay and bbrelay-toolchain follow-ups, update checks and watches,
-  and candidate changes, with links to their records. Updated 2026-12-30.
+  and candidate changes, with links to their records. Updated 2026-12-31.
 - [working-practices.md](working-practices.md): how the user wants work done,
   beyond the `AGENTS.md` block: scope, limits, runner modes in change
   sessions, subagent runs, OpenSpec, releases, smoke tests and records, kits.
   Updated 2026-12-30.
 - [session-environment.md](session-environment.md): what an agent session in a
-  Hull wrapper looks like on each host, its traps and their workarounds.
-  Updated 2026-12-30.
+  Hull product or the Hull monorepo looks like on each host, its traps and
+  their workarounds. Updated 2026-12-31.

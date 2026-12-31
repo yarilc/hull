@@ -6,6 +6,8 @@ opencode_system_config=''
 # The variables one HULL_SLATE_PROVIDER value forwards (the provider
 # metadata of the pinned OpenCode release; see docs/providers.md).
 # Pass mode as $2; OPENAI_BASE_URL is only forwarded in audited and unrestricted modes.
+# When updating pins, compare this function with native.forwarded_env and
+# agent/policies/default.json as docs/opencode.md describes.
 opencode_provider_names() {
     local provider=$1 mode=${2:-unrestricted}
     case "$provider" in

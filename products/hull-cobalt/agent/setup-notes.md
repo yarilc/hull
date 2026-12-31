@@ -13,8 +13,8 @@ no sign-in.
 
 Fresh advanced setup proposes provider mode with the `account` method, shared
 state, permission bypass off, the current workspace only and CA trust off. A
-rerun offers saved choices, including a previously saved offline or mirror
-mode. Shared state mounts the selected configuration at `/hull-home/.gemini`
+rerun offers saved choices, including a previously saved `offline`, `mirror`,
+`audited` or `unrestricted` mode. Shared state mounts the selected configuration at `/hull-home/.gemini`
 below an ephemeral home; native Linux defaults to `~/.gemini`, which other
 Gemini tools may share. Use `HULL_COBALT_CONFIG_DIR` for another shared
 directory or select isolated state (native Linux proposes
@@ -45,8 +45,8 @@ host-network exception.
 For the `gemini` method setup ends with `Authentication pending. Supply
 GEMINI_API_KEY`. It never collects or saves the key. Provider launches forward
 it by name only with the `gemini-api` profile; select `modelProvider: gemini`
-in the Antigravity settings. Offline, mirror and unrestricted sessions forward
-no key unless `HULL_COBALT_ENV_VARS=GEMINI_API_KEY` lists it. On Windows set
+in the Antigravity settings. Offline, mirror, audited and unrestricted sessions
+forward no key unless `HULL_COBALT_ENV_VARS=GEMINI_API_KEY` lists it. On Windows set
 `$env:GEMINI_API_KEY` before launching for the saved `gemini` method, or sign in
 inside `agy` for `account`.
 

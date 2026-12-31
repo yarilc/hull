@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-30
+Updated: 2026-12-31
 
 - **Monorepo cutover complete:** Phases 1, 2 and 3 merged onto `main`
   (`13637ce0`), pushed and verified at `4171d540`. Phase 3,
@@ -28,6 +28,10 @@ Updated: 2026-12-30
   product-specific cases. The six wrapper repositories no longer release;
   their shared code, tests, docs and history are in this repository
   ([archived records](../../../docs/validation/archive/hull-core.md)).
+- **Active documentation alignment:**
+  [align-hull-user-docs-and-specs](../../changes/align-hull-user-docs-and-specs/tasks.md)
+  aligns product guides, rendered documentation and family specifications with
+  monorepo behavior. Spec sync and archive remain explicit follow-up steps.
 - **Release model:** continuous-cycle work merges on `main`; a product release
   is one annotated `vX.Y.Z` tag in `hull`, with `VERSION` and
   `CHANGELOG.md` at `X.Y.Z`, a candidate smoke record in `release-smoke.json`,

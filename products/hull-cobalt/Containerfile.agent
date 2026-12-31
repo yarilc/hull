@@ -1,5 +1,6 @@
 # Image inputs are pinned. Update them only through the maintenance procedure in
-# docs/antigravity.md ("Updating pinned image inputs") and record the result in docs/validation/README.md.
+# docs/antigravity.md ("Updating pinned image inputs") and record evidence in the
+# location assigned by the monorepo's docs/validation/README.md.
 
 # Official agy release artifacts and SHA-512 values, as listed on 2026-12-07 by
 # https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_<arch>.json
@@ -12,9 +13,11 @@ ARG AGY_SHA512_ARM64=4ccca64dd7eb8aafcc0513350f4d7f3b46c71c2a71751eca329a0c492b4
 ENV AGY_CLI_DISABLE_AUTO_UPDATE=true
 
 # Install the recorded official artifact for this architecture after verifying
-# its SHA-512. Explicit wrapper rebuilds disable the build cache. The download
-# verifies TLS against the image roots plus the optional build-ca secret (host CA
-# trust); the combined bundle lives in /tmp/agy and is removed with it.
+# its SHA-512. Explicit wrapper rebuilds keep the build cache (no --no-cache);
+# a changed recorded version or checksum invalidates the download layer. The
+# download verifies TLS against the image roots plus the optional build-ca
+# secret (host CA trust); the combined bundle lives in /tmp/agy and is removed
+# with it.
 RUN --mount=type=secret,id=build-ca,required=false \
     dpkg-query -W -f='${db:Status-Status}\n' gzip libc6 libgcc-s1 libstdc++6 openssl \
     | awk 'BEGIN { n = 0; ok = 1 } { n++; if ($0 != "installed") ok = 0 } END { if (n != 5 || !ok) exit 1 }' \

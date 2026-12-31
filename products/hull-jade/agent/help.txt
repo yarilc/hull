@@ -1,4 +1,6 @@
   HULL_JADE_YOLO              enable Codex --yolo: 1, true or yes (case-insensitive)
                           (default: disabled; never applied in shell mode)
-  OPENAI_API_KEY          forwarded by name only to provider sessions using
-                          openai-api or openai-api-docs
+  OPENAI_API_KEY          automatically forwarded by name only in provider mode
+                          with openai-api or openai-api-docs; offline, mirror,
+                          audited and unrestricted modes forward it only when
+                          HULL_JADE_ENV_VARS lists it
