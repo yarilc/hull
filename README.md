@@ -16,12 +16,12 @@ product unless you use every product.
 | Product | Display name | Harness | Archives (`vX.Y.Z`) |
 | --- | --- | --- | --- |
 | `hull-core` | Hull core | Bash shell | `hull-core-vX.Y.Z.tar.gz`, `hull-core-vX.Y.Z.zip` |
-| `hull-amber` | Claude | Claude Code | `hull-amber-vX.Y.Z.tar.gz`, `hull-amber-vX.Y.Z.zip` |
-| `hull-cobalt` | Antigravity | Antigravity CLI | `hull-cobalt-vX.Y.Z.tar.gz`, `hull-cobalt-vX.Y.Z.zip` |
-| `hull-jade` | Codex | Codex CLI | `hull-jade-vX.Y.Z.tar.gz`, `hull-jade-vX.Y.Z.zip` |
-| `hull-opal` | Rovo Dev | Rovo Dev CLI | `hull-opal-vX.Y.Z.tar.gz`, `hull-opal-vX.Y.Z.zip` |
-| `hull-quartz` | Pi | Pi Coding Agent | `hull-quartz-vX.Y.Z.tar.gz`, `hull-quartz-vX.Y.Z.zip` |
-| `hull-slate` | OpenCode | OpenCode | `hull-slate-vX.Y.Z.tar.gz`, `hull-slate-vX.Y.Z.zip` |
+| [hull-amber](products/hull-amber/docs/claude.md) | Claude | Claude Code | `hull-amber-vX.Y.Z.tar.gz`, `hull-amber-vX.Y.Z.zip` |
+| [hull-cobalt](products/hull-cobalt/docs/antigravity.md) | Antigravity | Antigravity CLI | `hull-cobalt-vX.Y.Z.tar.gz`, `hull-cobalt-vX.Y.Z.zip` |
+| [hull-jade](products/hull-jade/docs/codex.md) | Codex | Codex CLI | `hull-jade-vX.Y.Z.tar.gz`, `hull-jade-vX.Y.Z.zip` |
+| [hull-opal](products/hull-opal/docs/rovo-dev.md) | Rovo Dev | Rovo Dev CLI | `hull-opal-vX.Y.Z.tar.gz`, `hull-opal-vX.Y.Z.zip` |
+| [hull-quartz](products/hull-quartz/docs/providers.md) | Pi | Pi Coding Agent | `hull-quartz-vX.Y.Z.tar.gz`, `hull-quartz-vX.Y.Z.zip` |
+| [hull-slate](products/hull-slate/docs/opencode.md) | OpenCode | OpenCode | `hull-slate-vX.Y.Z.tar.gz`, `hull-slate-vX.Y.Z.zip` |
 
 Every product reports the same family version. The reference shell, `hull-core`,
 is the source of the shared components; each agent product runs its agent CLI
