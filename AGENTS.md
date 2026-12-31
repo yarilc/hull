@@ -185,11 +185,11 @@ Never restore the superseded IP-only path.
 
 Restricted modes require a verified same-host Unix launch service with
 rootless Netavark/Podman >= 4.9, host Python 3, and protected installed code
-outside all session-writable mounts. Provider mode requires a protected
-versioned policy/profile, private native host-path runtime directory and
-immutable proxy image ID/digest; shared tests exercise it with the fixture
-profile. Never silently broaden support or fall back to unrestricted
-networking. Exact maintenance opt-in is separate from runtime policy and does
+outside all session-writable mounts. The `mirror` and `audited` modes require
+a private native host-path runtime directory and an immutable egress image
+ID/digest; `provider` mode also requires a protected versioned policy/profile.
+Shared tests exercise provider mode with the fixture profile. Never silently
+broaden support or fall back to unrestricted networking. Exact maintenance opt-in is separate from runtime policy and does
 not constrain host image pulls or build RUN traffic. Native Linux and WSL2
 x86_64 and Apple Silicon Podman Machine Linux aarch64 require a matching guard,
 usable Landlock ABI >= 3 and current protected local enforcement qualification.
@@ -266,7 +266,7 @@ installation or with the operator belong to the follow-up after closure.
   as plain bullets under "Follow-up after closure", never as checkboxes. The
   next release record under `docs/validation/` lists them as pending, then
   their results. Host runs use `tools/release-run.sh vX.Y.Z` once per product
-  release, after its tags; mirror validation uses a product tree or
+  release, after its `vX.Y.Z` tag; mirror validation uses a product tree or
   `tools/mirror-validate.sh --product <name>`. Fix a defect from these runs
   through the continuous cycle; it ships in a patch release when the user
   asks.
@@ -355,8 +355,10 @@ cases cover the provider lifecycle every product shares;
 follow-up. Installations the runtime tests build copy every path of the
 qualified shared code (`SHARED_CODE`), never a hand-written list.
 
-`--guard` builds and tests the static native bootstrap using a prepared
-immutable toolchain image; see `network/README.md`. Link-time syscall mocks are
+The `guard` runner mode (`python3 -I tools/product-tests.py --product <name>
+--mode guard`, or `bash tests/run-runtime.sh --guard` inside an assembled tree)
+builds and tests the static native bootstrap using a prepared immutable
+toolchain image; see `network/README.md`. Link-time syscall mocks are
 component instrumentation only and must never enter a shipped guard. The
 recorded initial measured target is WSL 6.6.87.2 x86_64 with usable ABI 3;
 other eligible installations pass their own local gate. The guard adds a
@@ -366,9 +368,11 @@ cannot listen, retarget or publish in host binds. Production guard checks and
 mocked component checks are separate. Preserve per-launch enforcement even with
 a matching qualification report.
 
-`--setup` and `--setup-runtime` cover synthetic setup/PTY checks and opt-in
-real rootless installation checks. They must not enable real user services,
-read real credentials or send model requests. Record real systemd
+The `setup` and `setup-runtime` runner modes (`tools/product-tests.py --mode`,
+or `tests/run-runtime.sh --setup` and `--setup-runtime` inside an assembled
+tree) cover synthetic setup/PTY checks and opt-in real rootless installation
+checks. They must not enable real user services, read real credentials or send
+model requests. Record real systemd
 activation/login as unavailable unless explicitly exercised. Keep help
 independent of setup preferences, strict declarative JSON outside all writable
 mounts, exact maintenance consent and last-working-release rollback.
@@ -394,11 +398,12 @@ changes.
 
 ## Security & Configuration
 
-Treat the shell configuration directory (`~/.config/<product>`, with the Bash
-history) and the launch service as sensitive. Do not copy credentials into an
-image, broaden mounts unnecessarily, or add `--privileged`. Preserve the host
+Treat the reference shell's configuration directory (`~/.config/hull-core`,
+which holds the Bash history), each agent product's configuration directory as
+its profile declares it, and the launch service as sensitive. Do not copy
+credentials into an image, broaden mounts unnecessarily, or add `--privileged`. Preserve the host
 workspace's absolute path so containers launched by the host Podman service
-can resolve child bind mounts correctly. The configuration directory is
+can resolve child bind mounts correctly. A configuration directory is
 intentionally writable because it holds session history.
 
 Never expose the host Podman API socket to a session. The session container

@@ -1,8 +1,10 @@
 # Rovo Dev diagnostic spike
 
-`tools/spike-rovo-dev.sh` is a portable, credential-free tool for collecting
-evidence about the official Atlassian ACLI and its `rovodev` command before the
-`hull-opal` runtime contract is finalized. It runs on a disposable Linux
+`tools/spike-rovo-dev.sh` is a portable, credential-free diagnostic for new
+releases of the official Atlassian ACLI and its `rovodev` command, which the
+shipped `hull-opal` product runs. It collects evidence about a release when its
+behavior needs a closer look; it is not a step before the `hull-opal` runtime
+contract, which the product already ships. It runs on a disposable Linux
 account and does not require Podman or a container wrapper.
 
 ## Prerequisites

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Run a reference release's host verification on WSL and the macOS Podman Machine after the release tag. Each run builds the images from the tag and runs every entry of the full test tier, with full logs, a summary and one archive for the maintainer.
+Run a family release's host verification on WSL and the macOS Podman Machine after the release tag. Each run builds every product's images from the tag and runs every entry of the full test tier, with full logs, a summary and one archive for the maintainer.
 
 ## Requirements
 

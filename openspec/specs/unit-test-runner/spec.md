@@ -1,7 +1,7 @@
 # unit-test-runner Specification
 
 ## Purpose
-Run the reference's unit test modules in parallel worker processes, with the same tests and the same verdict as a serial `unittest` run, so a change's unit checks take a fraction of the serial time.
+Run the monorepo's unit test modules in parallel worker processes, with the same tests and the same verdict as a serial `unittest` run, so a change's unit checks take a fraction of the serial time.
 
 ## Requirements
 

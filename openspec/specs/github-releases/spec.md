@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines per-repository product versioning, deterministic release archive packaging, SHA-pinned GitHub Actions CI and release workflows with build provenance attestations, and release hygiene across every Hull repository.
+Defines the single family version of the Hull monorepo, deterministic release archive packaging of every product, SHA-pinned GitHub Actions CI and release workflows with build provenance attestations, and family release hygiene.
 
 ## Requirements
 

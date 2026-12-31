@@ -28,10 +28,10 @@ Updated: 2026-12-31
   product-specific cases. The six wrapper repositories no longer release;
   their shared code, tests, docs and history are in this repository
   ([archived records](../../../docs/validation/archive/hull-core.md)).
-- **Active documentation alignment:**
-  [align-hull-user-docs-and-specs](../../changes/align-hull-user-docs-and-specs/tasks.md)
-  aligns product guides, rendered documentation and family specifications with
-  monorepo behavior. Spec sync and archive remain explicit follow-up steps.
+- **Documentation alignment, archived:**
+  [align-hull-user-docs-and-specs](../../changes/archive/2026-12-31-align-hull-user-docs-and-specs/tasks.md)
+  aligned product guides, rendered documentation and family specifications with
+  monorepo behavior; its deltas are synced into the main specs.
 - **Release model:** continuous-cycle work merges on `main`; a product release
   is one annotated `vX.Y.Z` tag in `hull`, with `VERSION` and
   `CHANGELOG.md` at `X.Y.Z`, a candidate smoke record in `release-smoke.json`,
