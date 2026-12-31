@@ -8,9 +8,10 @@ Basic setup uses `provider` networking and the single `opencode` method with
 the packaged `opencode` profile; it asks no provider question and keeps the
 saved method on rerun or desktop recovery. Setup records the method when the
 release activates and prints authentication guidance. `--hull-advanced-setup`
-chooses network (`provider`, `mirror`, `offline`, `unrestricted`), the method
-(only `opencode` in provider and unrestricted modes), shared or fresh isolated
-state, permission bypass, worktree scope, CA trust, paths and Podman endpoint.
+chooses network (`provider`, `mirror`, `audited`, `offline`, `unrestricted`),
+the method (only `opencode` in provider, audited and unrestricted modes), shared
+or fresh isolated state, permission bypass, worktree scope, CA trust, paths and
+Podman endpoint.
 First-run advanced setup defaults to provider mode, `opencode`, shared state,
 ordinary OpenCode permissions, the current workspace only and CA trust off.
 Setup never asks for the key itself.
@@ -28,7 +29,7 @@ The protected egress runtime state is `~/.local/state/hull-slate-egress`.
 
 <!-- setup-notes: readiness -->
 The single `opencode` profile declares no credential variable. Setup finishes
-provider and unrestricted modes with `Authentication: pending` and prints
+provider, audited and unrestricted modes with `Authentication: pending` and prints
 `hull-slate auth login` as the next action; advanced setup also offers to run
 it. Setup never collects or saves a key and makes no model request.
 `HULL_SLATE_PROVIDER` forwards one provider's variables by name in `provider`,

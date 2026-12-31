@@ -76,9 +76,9 @@ Providers from Pi's catalog that are **not** included in the base `pi` profile f
   - **GitHub Copilot** (`github-copilot`), **OpenAI Codex** (`openai-codex`), and browser-callback OAuth subscription flows (Claude Pro/Max, ChatGPT Plus/Pro)
 - **Local / on-premises inference servers** (blocked by default because the egress proxy admits no loopback or private address implicitly):
   - **Ollama** (local), **LM Studio**, **llama.cpp**, **LiteLLM**, and custom regional/proxy overrides (such as `us.openrouter.ai`)
-  - Reach an exact local or LAN service by declaring it with `--hull-local add <http|https>://<host>:<port>` (for example `--hull-local add https://llm.lan:8443`); the endpoint admits only the local address class, and a private CA is trusted through `TRUST_HOST_CA` without skipping certificate checks. See `docs/mirrors.md`.
+  - Reach an exact local or LAN service by declaring it with `--hull-local add <http|https>://<host>:<port>` (for example `--hull-local add https://llm.lan:8443`); the endpoint admits only the local address class, and a private CA is trusted through `HULL_QUARTZ_TRUST_HOST_CA=1` (with `HULL_QUARTZ_CA_BUNDLE` when a non-default bundle is needed), without skipping certificate checks. See `docs/mirrors.md`.
 
-To reach an unlisted fixed-host HTTPS endpoint in `provider` mode, create an operator-owned policy JSON file and pass it via `HULL_QUARTZ_NETWORK_POLICY` and `HULL_QUARTZ_NETWORK_PROFILE` (see [docs/network-contract.md](network-contract.md)).
+To reach an unlisted fixed-host HTTPS endpoint in `provider` mode, create an operator-owned policy JSON file and pass it via `HULL_QUARTZ_NETWORK_POLICY` and `HULL_QUARTZ_NETWORK_PROFILE` (see [docs/network-contract.md](../../../docs/network-contract.md)).
 
 ## Network profile
 
@@ -118,9 +118,10 @@ Restricted sessions set `PI_OFFLINE=1` and `PI_SKIP_VERSION_CHECK=1` after
 forwarding. On Pi 1.5.2, these settings with `PI_TELEMETRY=0` suppressed
 startup requests to `pi.dev` and GitHub in the TUI even with update checks and
 telemetry enabled in the user's settings. Pi 1.7.0 removed `PI_TELEMETRY` with
-its telemetry reporting. Mirror and provider sessions can read approved
-packages from configured registries; use unrestricted maintenance for
-extensions that need endpoints outside the approved routes.
+its telemetry reporting. `mirror`, `audited` and `provider` sessions can read
+approved packages from configured registries; `audited` also permits recorded
+public HTTPS on port 443. Use unrestricted maintenance for extensions that need
+endpoints outside the active mode's rules.
 
 MCP clients use the same destination policy as model requests. The provider
 guard denied the out-of-profile host set in the user-level `mcp.json`. Pi's
@@ -131,7 +132,9 @@ callback from inside the session.
 
 The operator approves HTTPS routes with `--hull-mirror`. Mirror mode serves
 approved package requests at `http://127.0.0.1:18081/mirror/` without provider
-CONNECT. Provider mode carries both kinds of traffic on the guarded channel.
+CONNECT. Audited mode serves the same mirror and also admits recorded public
+HTTPS CONNECT on port 443; provider mode carries mirror traffic and exact-profile
+CONNECT on the guarded channel.
 Installed defaults, workspace names from `.hull-mirrors.json` and eligible
 toolchain `registries` determine which routes are active for one session.
 Offline mode creates no external channel. The trusted service connects upstream
@@ -158,13 +161,19 @@ runtime checks and authenticated provider checks are operator-run follow-up.
 ## Updating the pinned Pi release
 
 1. Choose a Pi release or base image digest that the update admission policy
-   admits (`hull-core` `docs/propagation.md`, "Updating pinned upstream
-   inputs").
+   admits (`hull` `docs/propagation.md`, "Updating pinned upstream inputs").
 2. Change `.version` or the base digest. For a Pi release, set `tested.cli` in
    `agent/policies/default.json` to the same version, and compare Pi's provider
    metadata with `pi_provider_names`, `native.forwarded_env`, the `pi` hosts and
    `docs/providers.md`.
-3. Rebuild with `HULL_QUARTZ_MAINTENANCE=1 ./hull-quartz.sh --hull-build`.
+3. From an assembled product tree, rebuild directly with
+   `HULL_QUARTZ_NETWORK=unrestricted HULL_QUARTZ_MAINTENANCE=1 ./hull-quartz.sh --hull-build`.
+   On a TLS-intercepting network, also set `HULL_QUARTZ_TRUST_HOST_CA=1`, with
+   `HULL_QUARTZ_CA_BUNDLE` when needed, so apt and npm receive the bundle only
+   through the temporary `build-ca` secret handling.
 4. Rerun `--hull-setup`, or `--hull-qualify` on a manually prepared
    installation.
-5. Record the outcome in `docs/validation/README.md`.
+5. Record the outcome in the applicable release record under
+   `docs/validation/`, or state change verification in the change's
+   `verification.md` or maintenance verification in the commit message as
+   directed by `docs/validation/README.md`.

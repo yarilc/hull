@@ -70,11 +70,11 @@ Providers from the OpenCode directory that are **not** included in the base `ope
   - **GitHub Copilot**, **GitLab Duo**, **xAI SuperGrok** (no host callback port is published into the sandbox)
 - **Local / on-premises inference servers** (blocked by default because the egress proxy admits no loopback or private address implicitly):
   - **Ollama** (local), **LM Studio**, **llama.cpp**, **Atomic Chat**, **NVIDIA NIM on-prem**
-  - Reach an exact local or LAN service by declaring it with `--hull-local add <http|https>://<host>:<port>` (for example `--hull-local add https://llm.lan:8443`); the endpoint admits only the local address class, and a private CA is trusted through `TRUST_HOST_CA` without skipping certificate checks. See `docs/mirrors.md`.
-- **Additional niche fixed-host Directory providers** omitted to stay within the 32-host `agent/profile.json` cap:
+  - Reach an exact local or LAN service by declaring it with `--hull-local add <http|https>://<host>:<port>` (for example `--hull-local add https://llm.lan:8443`); the endpoint admits only the local address class, and a private CA is trusted through `HULL_SLATE_TRUST_HOST_CA=1` (with `HULL_SLATE_CA_BUNDLE` when a non-default bundle is needed), without skipping certificate checks. See `docs/mirrors.md`.
+- **Additional niche fixed-host Directory providers** outside the shipped 32-host profile (the `agent/profile.json` schema cap is 128 hosts per authentication method):
   - **Cortecs** (`api.cortecs.ai`), **Eden AI** (`api.edenai.run`, `api.eu.edenai.run`), **FrogBot** (`app.frogbot.ai`), **GMI Cloud** (`api.gmi-serving.com`), **IO.NET** (`api.intelligence.io.solutions`), **SCX.ai** (`api.scx.ai`)
 
-To reach an unlisted fixed-host HTTPS endpoint in `provider` mode, create an operator-owned policy JSON file and pass it via `HULL_SLATE_NETWORK_POLICY` and `HULL_SLATE_NETWORK_PROFILE` (see [docs/network-contract.md](network-contract.md)).
+To reach an unlisted fixed-host HTTPS endpoint in `provider` mode, create an operator-owned policy JSON file and pass it via `HULL_SLATE_NETWORK_POLICY` and `HULL_SLATE_NETWORK_PROFILE` (see [docs/network-contract.md](../../../docs/network-contract.md)).
 
 ## Network profile
 
@@ -111,7 +111,7 @@ inference servers have no base profile and are unsupported in restricted modes
 
 ### Dependency mirror and restricted settings
 
-`mirror` and `provider` sessions can read operator-approved dependency
+`mirror`, `audited` and `provider` sessions can read operator-approved dependency
 repositories (RPM/DNF, Maven, PyPI, npm, Cargo, Go) through the confined
 loopback HTTP endpoint (`http://127.0.0.1:18081/mirror/`) multiplexed over the
 session's sole preconnected channel to the trusted egress proxy, which connects

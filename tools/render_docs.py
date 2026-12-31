@@ -41,6 +41,8 @@ TEMPLATE_NAME_RE = re.compile(r'^(?:README|[a-z0-9][a-z0-9-]*)\.md\.tmpl$')
 PLACEHOLDER_RE = re.compile(r'\{\{(?!\.)([^}\r\n]+)\}\}')
 UNCLOSED_RE = re.compile(r'\{\{(?!\.)')
 MULTI_BLANK_RE = re.compile(r'\n{3,}')
+HTTPS_URL_RE = re.compile(r'https://([A-Za-z0-9.-]+)(?::[0-9]+)?/')
+COMMON_BUILD_HOSTS = ('docker.io', 'quay.io', 'deb.debian.org', 'cdn.alpinelinux.org', 'registry.npmjs.org')
 _AGENT_PROFILE = None
 
 
@@ -145,9 +147,10 @@ def _help_network(profile):
 
 
 def _help_provider(profile):
-    if not profile.auth:
-        return ''
     prefix = profile.env_prefix
+    if not profile.auth:
+        return (f'  {prefix}_NETWORK_RUNTIME_DIR private native directory at its host path\n'
+                f'  {prefix}_EGRESS_IMAGE    immutable proxy image ID or registry digest\n\n')
     lines = [
         f'  {prefix}_NETWORK_PROFILE protected provider policy profile name',
         f'  {prefix}_NETWORK_POLICY  absolute operator policy JSON path',
@@ -316,14 +319,19 @@ def _network_and_auth_section(profile):
     return '\n'.join(lines)
 
 
+def _restricted_modes(profile):
+    return ('`offline`, `mirror`, `audited`, or `provider`' if profile.auth
+            else '`offline`, `mirror`, or `audited`')
+
+
 def _direct_launch_section(profile):
     prefix = profile.env_prefix
     wrapper = profile.wrapper
     if not profile.auth:
         intro = (
             f'With `{prefix}_NETWORK` unset or empty, `{wrapper}` selects `offline` mode, which '
-            'requires a protected installation; invoking it directly from a repository checkout stops '
-            'with setup guidance before querying Podman or creating state.'
+            'requires a protected installation; invoking it directly from an assembled product tree or '
+            'extracted release archive stops with setup guidance before querying Podman or creating state.'
         )
     else:
         intro = (
@@ -331,10 +339,12 @@ def _direct_launch_section(profile):
             'setup guidance before querying Podman or creating state; use the managed command '
             f'`{profile.name}` created by `--hull-setup` for everyday launches.'
         )
+    modes = _restricted_modes(profile)
     return '\n'.join([
         intro,
         '',
-        'Operators who want an explicit direct launch from a checkout can select `unrestricted` '
+        'Operators who want an explicit direct launch from an assembled product tree or extracted release '
+        'archive can select `unrestricted` '
         'networking as the emergency fallback, with no guard, proxy or traffic log (image builds still '
         'require separate maintenance consent with '
         f'`{prefix}_MAINTENANCE=1`; mode selection alone does not establish restricted readiness):',
@@ -344,7 +354,7 @@ def _direct_launch_section(profile):
         f'{prefix}_NETWORK=unrestricted ./{wrapper}',
         '```',
         '',
-        'Direct `offline`, `mirror`, `audited`, or `provider` launches require a protected installation '
+        f'Direct {modes} launches require a protected installation '
         'outside writable workspaces and a current local qualification report (`--hull-qualify`).',
     ])
 
@@ -413,14 +423,22 @@ def _state_and_approval_details(profile):
     return '\n'.join(lines)
 
 
-def _windows_forwarded_creds(profile):
+def _windows_forwarded_env(profile):
+    details = []
     if profile.credential_envs:
         names = ', '.join(f'`{name}`' for name in profile.credential_envs)
-        return (
-            f'It also forwards the declared credential variables ({names}) when set in PowerShell '
-            '(for example `$env:' + profile.credential_envs[0] + " = '...'`)."
-        )
-    return 'This profile declares no provider credential variables.'
+        details.append(f'declared credential variables ({names})')
+    if profile.forwarded_env_names:
+        names = ', '.join(f'`{name}`' for name in profile.forwarded_env_names)
+        details.append(f'exact application variables ({names})')
+    if profile.forwarded_env_prefixes:
+        prefixes = ', '.join(f'`{name}`' for name in profile.forwarded_env_prefixes)
+        details.append(f'application variable prefixes ({prefixes})')
+    if profile.approval_bypass_env:
+        details.append(f'the approval-bypass variable `{profile.approval_bypass_env}`')
+    if not details:
+        return 'This profile declares no credential, additional application forwarding, or approval-bypass variables.'
+    return 'The entry also forwards ' + '; '.join(details) + ' when set in PowerShell.'
 
 
 def _contracts_footer(validation_record):
@@ -437,6 +455,21 @@ def _validation_tokens(profile, template_name):
     label = 'docs/validation/README.md'
     path = label if template_name in ('README.md.tmpl', 'help') else 'validation/README.md'
     return {'VALIDATION_RECORD': path, 'VALIDATION_RECORD_LABEL': label}
+
+
+def _build_https_hosts(profile):
+    """Return common and product-artifact HTTPS hosts used during preparation."""
+    hosts = list(COMMON_BUILD_HOSTS)
+    fragment = REFERENCE / 'products' / profile.name / 'Containerfile.agent'
+    if fragment.is_file():
+        for line in fragment.read_text(encoding='utf-8').splitlines():
+            if line.lstrip().startswith('#'):
+                continue
+            for match in HTTPS_URL_RE.finditer(line):
+                host = match[1].lower()
+                if host not in hosts:
+                    hosts.append(host)
+    return ', '.join(f'`{host}`' for host in hosts)
 
 
 def _tokens(profile, template_name, *, notes='', **_ignored):
@@ -473,9 +506,11 @@ def _tokens(profile, template_name, *, notes='', **_ignored):
         'NETWORK_AND_AUTH_SECTION': _network_and_auth_section(profile),
         'AGENT_NOTES': notes.strip(),
         'DIRECT_LAUNCH_SECTION': _direct_launch_section(profile),
+        'RESTRICTED_MODES': _restricted_modes(profile),
+        'BUILD_HTTPS_HOSTS': _build_https_hosts(profile),
         'WORKTREE_SHELL_EXAMPLE': _worktree_shell_example(profile),
         'STATE_AND_APPROVAL_DETAILS': _state_and_approval_details(profile),
-        'WINDOWS_FORWARDED_CREDS': _windows_forwarded_creds(profile),
+        'WINDOWS_FORWARDED_ENV': _windows_forwarded_env(profile),
         'CONTRACTS_FOOTER': _contracts_footer(validation['VALIDATION_RECORD']),
         'VALIDATION_RECORD': validation['VALIDATION_RECORD'],
         'VALIDATION_RECORD_LABEL': validation['VALIDATION_RECORD_LABEL'],
@@ -543,6 +578,33 @@ def _method_list(profile):
     return ', '.join(f'`{name}`' for name in profile.auth)
 
 
+def _setup_auth_methods(profile):
+    methods = _method_list(profile)
+    default = next(iter(profile.auth))
+    if len(profile.auth) == 1:
+        selection = (
+            f'Basic setup selects the only declared authentication method `{default}` automatically\n'
+            'and does not prompt for a method. On rerun it keeps that method when compatible.\n'
+            f'`--hull-advanced-setup` confirms `{default}` as the default when no compatible saved\n'
+            'method exists.\n')
+    elif profile.prompt_for_provider:
+        selection = (
+            f'Basic setup prompts for one of the declared authentication methods ({methods}).\n'
+            'A fresh install requires an explicit choice. On rerun, Enter keeps a compatible method\n'
+            'from the active release or restored desktop preferences. `--hull-advanced-setup` offers\n'
+            f'the same methods with `{default}` as the fresh-install default.\n')
+    else:
+        selection = (
+            f'Basic setup selects the default authentication method `{default}` automatically\n'
+            'on a fresh install and keeps a compatible saved method on rerun; it does not prompt\n'
+            f'for a method. `--hull-advanced-setup` offers the declared methods ({methods}) with\n'
+            f'`{default}` as the fresh-install default.\n')
+    return (selection +
+            'The selected method determines the protected provider policy and credential\n'
+            'instructions. Setup saves the method when it activates the release and never asks\n'
+            'for an API key.')
+
+
 def _setup_tokens(profile, slots):
     """Tokens for docs/templates/setup.md.tmpl, computed from the product profile."""
     tokens = {f'SETUP_NOTES_{slot.upper()}': slots.get(slot, '') for slot in SETUP_NOTES_SLOTS}
@@ -563,13 +625,7 @@ def _setup_tokens(profile, slots):
             'Basic setup selects `provider` with the authentication methods this profile\n'
             f'declares ({methods}). The setup plan names the provider profile used for remote inference.\n'
             + SETUP_TAIL)
-        tokens['SETUP_AUTH_METHODS'] = (
-            'For this profile, setup lists the authentication methods declared by the protected\n'
-            f'profile: {methods}. Choose one explicitly on a fresh install.\n'
-            'On rerun, Enter keeps a compatible method from the active release or restored\n'
-            'desktop preferences. The selected method determines the protected provider\n'
-            'policy and credential instructions. Setup saves the method when it activates\n'
-            'the release and never asks for an API key.')
+        tokens['SETUP_AUTH_METHODS'] = _setup_auth_methods(profile)
         tokens['SETUP_ADVANCED_DEFAULTS'] = (
             'Run `--hull-advanced-setup` to choose networking, authentication, state,\n'
             'workspace scope, installation paths, Podman endpoint, permission bypass where\n'
@@ -602,20 +658,22 @@ def _setup_tokens(profile, slots):
             f'- a login that the user postpones is `{profile.name}.ps1` followed by the login\n'
             f'  arguments the method declares, for example `{profile.name}.ps1` with those\n'
             f'  arguments, or `{profile.name}.ps1` alone for an interactive sign-in;\n'
-            "- an API key method asks to set `$env:<KEY> = '...'` in PowerShell before\n"
-            f'  `{profile.name}.ps1`. The entry forwards each declared credential variable by name.')
+            "- for an API key method, setup prints instructions to set `$env:<KEY> = '...'` in\n"
+            f'  PowerShell before `{profile.name}.ps1`; it never prompts for or stores the key.\n'
+            '  The entry forwards each declared credential variable by name.')
         tokens['SETUP_READINESS_TABLE'] = (
             '| Result | Meaning |\n| --- | --- |\n'
             '| `Sandbox: ready`, authentication pending | Installation and smoke passed; login or '
             'credential configuration still needs user action. Setup returns zero. |\n'
-            '| `Sandbox: ready`, authentication verified | Setup confirmed the selected authentication '
-            'method; no model request was tested. |\n'
+            '| `Sandbox: ready`, authentication verified | The selected login exited successfully; '
+            'no model request was tested. |\n'
             '| setup incomplete | A prerequisite/preparation/smoke step failed. Setup returns nonzero '
             'and leaves the last activated release selected. |')
         tokens['SETUP_AUTH_ASSISTANCE'] = (
             f'This profile declares the authentication methods {methods}. Setup adds login assistance\n'
-            'and a separate authentication status here, and never asks for an API key unless the\n'
-            'selected method names a credential variable. Setup performs no model request.')
+            'and a separate authentication status here. Setup never prompts for or stores API keys;\n'
+            'it only prints instructions for supplying declared credential variables at launch.\n'
+            'Setup performs no model request.')
     else:
         tokens['SETUP_BASIC_DEFAULTS'] = (
             'Basic setup selects `mirror` for this profile, which declares no authentication\n'

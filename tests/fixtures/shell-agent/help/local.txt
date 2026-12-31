@@ -2,7 +2,7 @@ Usage: <wrapper> --hull-local add <http|https>://<host>:<port> | list | remove <
 
 Manage operator-declared local or LAN HTTP and HTTPS endpoints, shared by every
 project and wrapper on this machine. Must be the first argument; the command
-runs on the host and starts no session. Endpoints are active in mirror and
+runs on the host and starts no session. Endpoints are active in mirror, audited and
 provider sessions only; offline mode prints a notice that they are inactive,
 and unrestricted mode does not use them.
 

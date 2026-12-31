@@ -317,6 +317,13 @@
     },
     {
      "repo": "hull",
+     "path": "products/hull-cobalt/Containerfile.agent",
+     "form": "version",
+     "pattern": "^ARG AGY_URL_ARM64=https://storage\\.googleapis\\.com/antigravity-public/antigravity-cli/(?P<pin>[0-9.]+)-\\d+/\\S+$",
+     "owner": false
+    },
+    {
+     "repo": "hull",
      "path": "products/hull-cobalt/agent/policies/default.json",
      "form": "version",
      "pattern": "^\\s*\"cli\": \"(?P<pin>[^ \"]+)",

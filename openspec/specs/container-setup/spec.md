@@ -145,7 +145,7 @@ Both workflows SHALL display the effective configuration and planned effects, in
 - **AND** ordinary launches still require separate authorization for missing-image builds or refreshes
 
 ### Requirement: Protected complete installation
-Setup SHALL prepare all release files (including `launcher/core.sh` and `agent/launcher.sh`) on native storage outside writable mounts, validating ownership and overlaps without recursive repair or relabeling. With `<host_root>` active, workspaces stay outside `<host_root>`, while writable state mounts stay inside `<host_root>/<wrapper>/` or `<host_root>/shared/<dir>` excluding `machine.json`, `preferences.json`, `shared/{mirrors,toolchains,acl,.agents}`, and siblings. Setup ignores host `ENV_VARS`/`READONLY_STATE`.
+Setup SHALL prepare release files (`launcher/core.sh` and `agent/launcher.sh` included) on native storage outside writable mounts, checking ownership and overlaps without repair or relabeling. With `<host_root>` active, workspaces stay outside it, and writable state stays under `<host_root>/<wrapper>/` or `<host_root>/shared/<dir>`, excluding `machine.json`, `preferences.json`, `shared/{mirrors,toolchains,acl,local,.agents}` and siblings. Setup ignores host `ENV_VARS`/`READONLY_STATE`.
 
 #### Scenario: Checkout on a Windows mount
 - **WHEN** setup runs from a checkout on a permission-emulating Windows filesystem and the user selects a valid native installation
@@ -157,7 +157,7 @@ Setup SHALL prepare all release files (including `launcher/core.sh` and `agent/l
 - **THEN** setup identifies the path and fails without modifying existing permissions or claiming completion
 
 #### Scenario: Host sandbox control and sibling paths stay isolated from state mounts
-- **WHEN** setup or a managed launch with `<host_root>` active selects a writable state directory that equals `<host_root>`, `<host_root>/<wrapper>`, or `<host_root>/shared`, or overlaps `machine.json`, `preferences.json`, `shared/mirrors/`, `shared/toolchains/`, `shared/acl/`, `shared/.agents`, or another wrapper's subtree
+- **WHEN** setup or a managed launch with `<host_root>` active selects a writable state directory that equals `<host_root>`, `<host_root>/<wrapper>`, or `<host_root>/shared`, or overlaps `machine.json`, `preferences.json`, `shared/mirrors/`, `shared/toolchains/`, `shared/acl/`, `shared/local/`, `shared/.agents`, or another wrapper's subtree
 - **THEN** validation fails before image preparation or container launch naming the conflicting path
 
 #### Scenario: Installed launcher core
@@ -205,7 +205,7 @@ When restricted setup needs a new guard, the rootless compiler SHALL be able to 
 - **AND** the previously active release stays selected
 
 ### Requirement: Persistent non-secret managed launch preferences
-Setup SHALL save versioned non-secret preferences outside writable mounts with a validated managed launcher preserving arguments, stdin, terminal, and cwd. Direct launches SHALL use explicit modes or the wrapper's default rule. Saved worktree scope SHALL apply only to sessions; host management commands (`--hull-toolchain`, `--hull-mirror`, `--hull-acl`, `--hull-netlog`, `--hull-cache`) SHALL pass through unchanged, supplying saved `runtime_dir` for netlog and cache.
+Setup SHALL save versioned non-secret preferences outside writable mounts with a validated managed launcher preserving arguments, stdin, terminal, and cwd. Direct launches SHALL use explicit modes or the wrapper default. Saved worktree scope SHALL apply only to sessions; host commands (`--hull-toolchain`, `--hull-mirror`, `--hull-acl`, `--hull-local`, `--hull-netlog`, `--hull-cache`) SHALL pass through unchanged, supplying saved `runtime_dir` for netlog and cache.
 
 #### Scenario: New terminal and workspace
 - **WHEN** the user invokes the managed launcher in a new terminal from a separate workspace
@@ -254,6 +254,10 @@ Setup SHALL save versioned non-secret preferences outside writable mounts with a
 #### Scenario: Mirror command with the saved worktree scope
 - **WHEN** setup saved the worktree scope and the operator invokes `--hull-mirror add` through the managed launcher
 - **THEN** the management command runs on the host and validates the import against the effective widened workspace and state mounts
+
+#### Scenario: Local endpoint command with the saved worktree scope
+- **WHEN** setup saved the worktree scope and the operator invokes `--hull-local list` through the managed launcher
+- **THEN** `--hull-local` reaches the wrapper as the first argument without prepending `--hull-git-worktree` and lists stored endpoints
 
 #### Scenario: Cache command with saved worktree scope and offline mode
 - **WHEN** setup saved worktree scope and a custom `runtime_dir` (even in offline mode) and the operator invokes `--hull-cache list` through the managed launcher
@@ -793,12 +797,12 @@ Setup SHALL label every session engine, egress proxy, and guard toolchain image 
 - **THEN** the engine image retains its `io.containers.capabilities` label unchanged
 
 ### Requirement: Upgrade documentation covers shared-store reset
-The setup guide (`docs/setup.md`), the toolchain guide (`docs/toolchains.md`), and the dependency mirror and ACL guide (`docs/mirrors.md`) SHALL state that shared host stores (toolchains, dependency mirror profiles, and project egress ACLs) are not guaranteed backward-compatible across Hull upgrades, and SHALL instruct operators to remove them before upgrading and reload them afterward.
+The setup guide (`docs/setup.md`), the toolchain guide (`docs/toolchains.md`), and the dependency mirror and ACL guide (`docs/mirrors.md`) SHALL state that shared host stores (toolchains, dependency mirror profiles, project egress ACLs, and local egress endpoints) are not guaranteed backward-compatible across Hull upgrades, and SHALL instruct operators to remove them before upgrading and reload them afterward.
 
 #### Scenario: Setup guide documents upgrade reset procedure
 - **WHEN** an operator reads the managed installation upgrade guidance in `docs/setup.md`
 - **THEN** it states that backward compatibility for shared stores across Hull upgrades is not guaranteed
-- **AND** it instructs the operator to remove toolchains, mirror profiles, and project ACLs before upgrading and reload them afterward, naming the `--hull-toolchain`, `--hull-mirror`, and `--hull-acl` commands
+- **AND** it instructs the operator to remove toolchains, mirror profiles, project ACLs, and local endpoints before upgrading and reload them afterward, naming the `--hull-toolchain`, `--hull-mirror`, `--hull-acl`, and `--hull-local` commands
 
 #### Scenario: Toolchain guide documents upgrade reset procedure
 - **WHEN** an operator reads the rendered `docs/toolchains.md` of any Hull wrapper
@@ -806,7 +810,7 @@ The setup guide (`docs/setup.md`), the toolchain guide (`docs/toolchains.md`), a
 
 #### Scenario: Mirror and ACL guide documents upgrade reset procedure
 - **WHEN** an operator reads the rendered `docs/mirrors.md` of any Hull wrapper
-- **THEN** it instructs the operator to remove mirror profiles (`--hull-mirror remove <name>`) and project ACLs (`--hull-acl remove <id>`) before a Hull version upgrade and reload them with `add` afterward
+- **THEN** it instructs the operator to remove mirror profiles (`--hull-mirror remove <name>`), project ACLs (`--hull-acl remove <id>`), and local endpoints (`--hull-local remove <id>`) before a Hull version upgrade and reload them with `add` afterward
 
 ### Requirement: Setup deletes an empty old-format image store
 Before it prepares the images of a new release, setup SHALL read the marker of the toolchain library's image store. When the marker reads `true` and no installed toolchain lists an image, setup SHALL delete the store and continue. If a session engine still uses the store, setup SHALL stop instead, naming the sessions, and leave the store. Setup SHALL NOT act on a store without the marker or whose marker reads anything else.

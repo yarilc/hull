@@ -137,7 +137,7 @@ For the `al2023-systemd` and `rocky9-systemd` kits, the required smoke tests SHA
 - **THEN** no `rocky9-systemd` release is published
 
 ### Requirement: Shared kit files as a reference copy
-The monorepo `hull` SHALL be the source of the kit CI workflow, the kit release workflow, the kit packager and the privacy checker `.github/scripts/privacy.py`. Each kit SHALL carry byte-identical copies, pinned to an annotated monorepo tag named `kit-ref-N`, and a `tests/test_reference_copy.py` that records the tag, its commit and the SHA-256 of every copied file. The `kit-ref-N` series SHALL be independent of the `hull-ref-N` series.
+The monorepo `hull` SHALL be the source of the kit CI workflow, the kit release workflow, the kit packager and the privacy checker `.github/scripts/privacy.py`. Each kit SHALL carry byte-identical copies, pinned to an annotated monorepo tag named `kit-ref-N`, and a `tests/test_reference_copy.py` that records the tag, its commit and the SHA-256 of every copied file. The `kit-ref-N` series SHALL be independent of product releases.
 
 #### Scenario: Copy drifts from the reference
 - **WHEN** a kit's `.github/workflows/release.yml` differs from the file at its pinned `kit-ref-N`
@@ -212,7 +212,7 @@ Each kit README SHALL describe, for every platform it supports, installation fro
 #### Scenario: Operator steps use only archive files
 - **WHEN** an operator follows any operator section of the README from an extracted archive
 - **THEN** every file and command it uses is in the archive or installed by the wrappers, and an installation is checked with `--hull-toolchain verify`
-- **AND** smoke tests, host unit tests and other repository-only checks appear only in the maintainer section, which starts from a clone
+- **AND** repository-only smoke scripts, host unit tests and other checks that require files outside the archive appear only in the maintainer section, which starts from a clone; an archive-only smoke procedure that uses solely extracted archive files and installed wrapper commands (such as `docgen-toolchain`) may appear in the operator section
 
 ### Requirement: The README names the kit's own release
 The kit packager SHALL refuse a README in which any `<kit>-vX.Y.Z` archive name or `<kit>/releases/download/vX.Y.Z/` path of the kit's own repository names a version other than `VERSION`, or which names neither archive of the `VERSION` release. CI and the release workflow SHALL fail on that refusal before anything is published.

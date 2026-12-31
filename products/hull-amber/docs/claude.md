@@ -2,10 +2,12 @@
 
 ## Provider mode and Claude's own traffic
 
-- The `api` method forwards a host `ANTHROPIC_API_KEY` by name with the
-  `anthropic-api` profile only, never with `anthropic-account`. Offline and
-  unrestricted sessions get no key unless `HULL_AMBER_ENV_VARS` lists it
-  in unrestricted mode. No key is copied into the image or the policy.
+- In provider mode, the `api` method forwards a host `ANTHROPIC_API_KEY` by
+  name only with the `anthropic-api` profile. Offline, mirror, audited and
+  unrestricted sessions forward no key by default; in those modes,
+  `HULL_AMBER_ENV_VARS=ANTHROPIC_API_KEY` explicitly forwards it by name.
+  Provider `anthropic-account` sessions never receive it, even when listed in
+  `HULL_AMBER_ENV_VARS`. No key is copied into the image or the policy.
 - Account sign-in (`hull-amber auth login --claudeai`) needs no API key.
   Its host browser steps are outside container enforcement. SSO and
   third-party clouds or gateways need separately reviewed profiles.
@@ -50,24 +52,29 @@ editor, so `/memory` works inside the container.
 ## Updating pinned image inputs
 
 Move a pin only to a release that the family update admission policy admits
-(`hull-core` `docs/propagation.md`, "Updating pinned upstream inputs").
+(`hull` `docs/propagation.md`, "Updating pinned upstream inputs").
 
-1. Record `CLAUDE_CODE_VERSION`, or a new base digest, in `Containerfile`. The
-   digest comes from `podman pull docker.io/library/node:24-bookworm-slim` and
+1. In the monorepo, record a new `CLAUDE_CODE_VERSION` in
+   `products/hull-amber/Containerfile.agent` or a new base digest in
+   `Containerfile.base`, as applicable. The digest comes from
+   `podman pull docker.io/library/node:24-bookworm-slim` and
    `podman image inspect --format '{{.Digest}}'`.
 2. For a new Claude Code version, update `tested.cli` to the same version;
    `tests/test_image_pins.py` checks it. Remeasure the Anthropic hosts, and
    raise the policy revision when they change.
-3. Rerun `tests/test_image_pins.py` and `tests/test_wrapper.py`.
-4. Rebuild with
+3. From the monorepo root, run
+   `python3 -I tools/product-tests.py --product hull-amber`.
+4. From an assembled product tree, rebuild with
    `HULL_AMBER_NETWORK=unrestricted HULL_AMBER_MAINTENANCE=1 ./hull-amber.sh --hull-build`.
    On a TLS-intercepting network, set `HULL_AMBER_TRUST_HOST_CA=1`, with
    `HULL_AMBER_CA_BUNDLE` when needed: the bundle reaches apt and npm only as
    the `build-ca` secret. Check `claude --version` in the image, and that
    `openspec` is absent.
 5. Rerun `--hull-setup`, because the runtime image identity changes.
-6. Record the tested version, digest and results with the date in
-   `docs/validation/README.md`.
+6. Record the tested version, digest and results in the applicable release
+   record under `docs/validation/`, or state change verification in the
+   change's `verification.md` or maintenance verification in the commit message
+   as directed by `docs/validation/README.md`.
 
 Sessions never update these inputs: the root filesystem is read-only and the
 image disables the Claude Code auto-updater.

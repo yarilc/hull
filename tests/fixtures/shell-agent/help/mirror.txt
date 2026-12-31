@@ -1,7 +1,7 @@
 Usage: <wrapper> --hull-mirror <command> [argument]
 
 Manage dependency mirror profiles. A profile names the package registries that
-mirror and provider sessions may read through the confined mirror, for example
+mirror, audited and provider sessions may read through the confined mirror, for example
 npm, PyPI, Maven Central or an operating system repository.
 Must be the first argument; the command runs on the host and starts no session.
 
@@ -18,7 +18,7 @@ Commands:
   help                show this help
 
 A workspace file .hull-mirrors.json ({"profiles": ["npm", "pypi"]}) selects the
-installed profiles of a project. Sessions use them only in mirror and provider
+installed profiles of a project. Sessions use them only in mirror, audited and provider
 network modes (FIXTURE_SHELL_NETWORK).
 
 Examples:

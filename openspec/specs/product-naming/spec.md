@@ -95,12 +95,13 @@ Options that the launcher handles itself SHALL use the `--hull-` prefix, for exa
 
 ### Requirement: Shared host names
 
-Host names that the whole family shares SHALL use `hull`:
+Host names shared across the family SHALL use `hull`:
 
 - the dedicated Podman Machine `hull`;
-- host-backed wrapper data in `~/.config/hull` (on Windows, `%USERPROFILE%\.config\hull`), and Windows machine state in `%LOCALAPPDATA%\hull`;
-- the operator libraries `hull-toolchains` and `hull-mirrors`, and the workspace selection file `.hull-mirrors.json`;
-- the macOS share marker `.hull-macos-share-<token>`.
+- host data in `~/.config/hull` (`%USERPROFILE%\.config\hull`), Windows machine state in `%LOCALAPPDATA%\hull`, and `hull-toolchain-state`;
+- shared stores `hull-toolchains`, `hull-mirrors`, `hull-acl`, `hull-local`, and `.hull-mirrors.json`;
+- guest roots `~/.cache/hull/{projects,mirror}` and `~/.local/state/hull/scratch`;
+- the macOS marker `.hull-macos-share-<token>`.
 
 #### Scenario: Machine on macOS
 
@@ -110,7 +111,7 @@ Host names that the whole family shares SHALL use `hull`:
 #### Scenario: Mirror selection file
 
 - **WHEN** a workspace contains `.hull-mirrors.json`
-- **THEN** mirror and provider sessions read their profile selection from it, and `.sandbox-mirrors.json` is ignored
+- **THEN** mirror, audited and provider sessions read their profile selection from it, and `.sandbox-mirrors.json` is ignored
 
 ### Requirement: Session paths
 
@@ -165,12 +166,17 @@ The family SHALL NOT keep aliases, fallbacks or migrations for the old names. La
 - **THEN** setup prepares a new installation, machine and state under the hull names and leaves the old ones unchanged
 
 ### Requirement: Legacy-name check
-Each repository SHALL have a check that fails when one of its current-state files names an old product, prefix, option, path or tag. History stays out of the check: commits, archived and active OpenSpec changes, the workspace history, the validation records under `docs/validation/` and released changelog entries. An old name cited on purpose SHALL pass only on the lines that the check lists as citations of that name.
+The monorepo `hull` SHALL provide a check (`tools/legacy-names.py`) that scans `hull` or any toolchain kit checkout and fails when a current-state file names an old product, prefix, option, path or tag. History stays out of the check: commits, active and archived OpenSpec changes, workspace history, `docs/validation/` records and released changelog sections. Cited old names SHALL pass only on lines listed as deliberate citations.
 
 #### Scenario: Old name reintroduced
 
 - **WHEN** a change adds `SANDBOX_CONTAINER_NETWORK` or `sandbox-ref-` to a current-state file
-- **THEN** the repository's legacy-name check fails and names the file and line
+- **THEN** the monorepo's legacy-name check fails and names the file and line
+
+#### Scenario: Kit checkout scanned from the monorepo
+
+- **WHEN** a maintainer runs `python3 -I tools/legacy-names.py ../go-toolchain`
+- **THEN** the check scans the kit's tracked current-state files without requiring a copy of the tool inside the kit
 
 #### Scenario: Naming spec cites the old names
 

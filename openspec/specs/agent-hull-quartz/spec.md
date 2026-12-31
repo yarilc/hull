@@ -50,7 +50,7 @@ Wrapper help, the README and `docs/providers.md` SHALL document `HULL_QUARTZ_PRO
 - **THEN** it lists every provider included in the `pi` profile with its enabled HTTPS:443 host and credential variable(s), and documents why excluded providers (dynamic-host cloud, OAuth/subscription, local servers) are outside the base profile
 
 ### Requirement: Pi has no approval layer to bypass
-Pi runs its tools without approval prompts, so an enabled `HULL_QUARTZ_YOLO` SHALL print one stderr notice that it has no effect and SHALL NOT change engine arguments; a disabled value SHALL be silent. Help, README and `AGENTS.md` SHALL state that the container is the only boundary around Pi's tools.
+Pi runs its tools without approval prompts, so an enabled `HULL_QUARTZ_YOLO` SHALL print one stderr notice that it has no effect and SHALL NOT change engine arguments; a disabled value SHALL be silent. `hull-quartz` help, README and product guides SHALL state that the container is the only boundary around Pi's tools.
 
 #### Scenario: YOLO variable set
 - **WHEN** `HULL_QUARTZ_YOLO` is enabled for a Pi session

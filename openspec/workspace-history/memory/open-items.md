@@ -1,6 +1,6 @@
 # Open items
 
-Updated: 2026-12-30
+Updated: 2026-12-31
 
 Open follow-ups and backlog. Each item names the record or change it comes
 from. When an item closes, record the result there, then remove the item here.
@@ -17,7 +17,8 @@ Record each result there. They cover:
   product's modes in full, including `--guard` on SELinux, the image pull step
   and `SessionEngineTests`.
 - Windows PowerShell 5.1 (`tools/windows-validate.ps1` against product trees,
-  `tests/build_ps1_tests.ps1`) and the Apple Silicon checklist.
+  and `tests/build_ps1_tests.ps1` in the applicable toolchain kit checkouts,
+  not in `hull`) and the Apple Silicon checklist.
 - Operator image rebuilds and `--hull-setup` refreshes, real-account checks for
   each product, `tools/mirror-validate.{sh,ps1}` on product trees, and the
   remaining change-specific checks listed in
@@ -32,14 +33,17 @@ Completed on 2026-12-30 (`v1.3.0` published and verified at `8bd07586`, kits
 pushed at `kit-ref-9`, six former wrapper GitHub repositories archived, and
 operator macOS/Windows installations refreshed to `v1.3.0`); see
 [Product release v1.3.0 (2026-12-30)](../../../docs/validation/v1.3.md#product-release-v130-2026-12-30).
-Only optional local cleanup of the six retired wrapper checkouts beside `hull`
-remains.
+No required operator cutover steps remain. The six retired wrapper checkouts
+may remain beside `hull` and receive no family work; deleting them is optional
+operator-local cleanup outside this change, after the operator verifies that
+no uncommitted or needed work is present.
 
 ## bbrelay and its kit
 
 - **bbrelay and bbrelay-toolchain host follow-ups:** macOS/Windows
   `--hull-toolchain restore`, Windows PowerShell 5.1 / 7
-  `tests/build_ps1_tests.ps1` (including the Windows-only UNC case), and the
+  `bbrelay-toolchain/tests/build_ps1_tests.ps1` from the kit checkout
+  (including the Windows-only UNC case), and the
   remaining `x86_64` stress repeat of the `bbrelay`
   `test_removed_board_exits_2_with_one_bbrelay_line` and
   `test_removed_board_ends_a_unit_follow_with_the_removal_refusal` cases for
@@ -114,28 +118,21 @@ remains.
   Under the update admission policy (no Beta admissions), `hull-opal` remains
   on `acli` `1.3.43-stable` until `rovo` reaches stable GA and a dedicated
   change evaluates the move.
-- **Repository URLs still using `hull-core`:**
-  `products/hull-core/agent/policies/default.json` `sources` and the
-  `project-egress-acl` spec examples still show `<owner>/hull-core` URLs
-  (`align-hull-repo-rename` D9). GitHub redirects the old URL and the ACL
-  examples do not depend on the repository name; update them in a later
-  change.
+- **`project-egress-acl` main-spec examples still using `hull-core`:** the
+  product policy source is corrected in `align-hull-user-docs-and-specs`; the
+  main-spec examples are resolved by that change's delta and remain until the
+  requested spec sync and archive (`align-hull-repo-rename` D9).
 - **Kit OpenSpec specs still naming sibling `hull-core`:**
-  `openspec-toolchain/openspec/specs/openspec-toolchain/spec.md` (lines 38,
-  41) and `bbrelay-toolchain/openspec/specs/bbrelay-toolchain/spec.md` (lines
-  111, 114, 118) still name the sibling `hull-core` directory while their
-  tests look for `hull` (`adopt-kit-ref-9-and-sync-hull-rename`). Update them
+  `openspec-toolchain/openspec/specs/openspec-toolchain/spec.md` (lines 37,
+  38, 41) and `bbrelay-toolchain/openspec/specs/bbrelay-toolchain/spec.md` (lines
+  110, 111, 114, 118, 163) still name the sibling `hull-core` directory while
+  their tests look for `hull` (`adopt-kit-ref-9-and-sync-hull-rename`). Update them
   in dedicated kit OpenSpec changes (and optionally make
   `toolchain-kit/test_reference_copy.py.in` skip when `git` is absent in a
   future `kit-ref-N`).
-- **Low-priority non-blocking audit-remediation follow-ups:** in `hull`,
-  `docs/templates/windows.md.tmpl` `native.forwarded_env` and
-  `tools/render_docs.py --help-only` fixture layout; resolving a relative
-  `HULL_REFERENCE_DIR` in kit unit tests; adding a Podman Machine recreation
-  note to `powershell-toolchain/README.md`; dropping Windows-only
-  `--hull-install` from `node-toolchain`/`rust-toolchain` macOS prerequisites;
-  and deciding in `hull` whether `toolchain-kit-storage` "Smoke tests
-  refuse an older Hull" applies to kits without cache/scratch variables and
-  whether `toolchain-releases` notes archive-only smoke tests like
-  `docgen-toolchain`. Record:
+- **Low-priority non-blocking audit-remediation follow-ups:** resolving a
+  relative `HULL_REFERENCE_DIR` in kit unit tests; adding a Podman Machine
+  recreation note to `powershell-toolchain/README.md`; and dropping
+  Windows-only `--hull-install` from `node-toolchain`/`rust-toolchain` macOS
+  prerequisites. Record:
   [Validation record](../../../docs/validation/archive/hull-core.md#audit-remediation-closure-and-shared-memory-sync-2026-12-27).

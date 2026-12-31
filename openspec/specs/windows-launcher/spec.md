@@ -353,7 +353,7 @@ On Windows the entry SHALL pass `<P>_NETWORK` unset, `unrestricted`, `offline`, 
 - **AND** if the WSL kernel and all other identity fields still match a reusable report, the bootstrap reuses it
 
 ### Requirement: Saved delegation refused
-The bootstrap SHALL exit with status 1, before running the managed command, when the release's saved preferences enable Podman delegation, and SHALL ask to rerun setup from Windows, which removes the setting. Saved unrestricted, offline, mirror and provider networking SHALL be accepted.
+The bootstrap SHALL exit with status 1, before running the managed command, when the release's saved preferences enable Podman delegation, and SHALL ask to rerun setup from Windows, which removes the setting. Saved unrestricted, offline, mirror, audited and provider networking SHALL be accepted.
 
 #### Scenario: Saved delegation
 - **WHEN** a release saved delegation, for example because setup ran from a Linux session in the machine
@@ -361,6 +361,10 @@ The bootstrap SHALL exit with status 1, before running the managed command, when
 
 #### Scenario: Saved offline networking
 - **WHEN** setup from Windows saved offline networking
+- **THEN** the bootstrap runs the managed command
+
+#### Scenario: Saved audited networking
+- **WHEN** setup from Windows saved audited networking
 - **THEN** the bootstrap runs the managed command
 
 ### Requirement: Shared Windows machine start and stop across sessions
@@ -386,12 +390,12 @@ The Windows entry SHALL coordinate dedicated Podman Machine startup and shutdown
 - **AND** when the remaining wrapper exits, it detects no active locks and stops the dedicated machine
 
 ### Requirement: Host-verified Windows NTFS sandbox data directory
-Before entering WSL, the Windows entry SHALL verify `%USERPROFILE%\.config\hull` has no reparse points, is owned by the current user or `Administrators`, and uses a non-inherited NTFS DACL allowing only the user SID, `SYSTEM`, and `Administrators`, then forward it for `drvfs` admission (including `shared/acl/` and read-only `shared/.agents`). Guest caches (`~/.cache/hull/{projects,mirror}/`) and scratch roots SHALL stay on native WSL Linux storage, refusing `drvfs`/`9p`.
+Before entering WSL, the Windows entry SHALL verify `%USERPROFILE%\.config\hull` has no reparse points, is owned by the user or `Administrators`, and uses a non-inherited NTFS DACL allowing only the user SID, `SYSTEM`, and `Administrators`, then forward it for `drvfs` admission (`shared/acl/`, `shared/local/`, and read-only `shared/.agents` included). Guest caches (`~/.cache/hull/{projects,mirror}/`) and scratch roots SHALL stay on native WSL Linux storage, refusing `drvfs`/`9p`.
 
 #### Scenario: New Windows sandbox root created with user-only NTFS ACL
 - **WHEN** `%USERPROFILE%\.config\hull` does not yet exist and the operator runs `--hull-setup` or `--hull-install` on Windows
 - **THEN** the Windows entry creates the directory with inheritance disabled and an explicit NTFS DACL permitting only the current user SID, `SYSTEM`, and `Administrators`
-- **AND** it forwards the trusted host sandbox root into WSL so wrapper config, state, shared directories, mirror profiles, project ACLs, preferences, toolchain recipes, and optional read-only global skills persist on the Windows host
+- **AND** it forwards the trusted host sandbox root into WSL so wrapper config, state, shared directories, mirror profiles, project ACLs, local endpoints, preferences, toolchain recipes, and optional read-only global skills persist on the Windows host
 
 #### Scenario: Existing Windows sandbox root with foreign principal or inherited ACL refused
 - **WHEN** `%USERPROFILE%\.config\hull` already exists on Windows with inherited permissions or an access rule granting access to a principal outside the current user SID, `SYSTEM`, and `Administrators` (such as `Users`, `Authenticated Users`, or `Everyone`)

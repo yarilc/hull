@@ -1,9 +1,9 @@
 # Hull
 
-Hull packages hardened, rootless Podman launchers for a reference Bash shell,
-a shell-based agent harness, and six AI coding agents. The launchers share one
-launcher core, network guard, egress proxy, dependency mirror, resource budgets,
-toolchain library, and guided setup.
+Hull packages hardened, rootless Podman launchers for seven products: `hull-core`
+plus six AI coding agents. The launchers share one launcher core, network guard,
+egress proxy, dependency mirror, resource budgets, toolchain library, and guided
+setup.
 
 ## Download a product
 

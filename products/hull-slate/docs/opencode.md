@@ -28,10 +28,10 @@ per-session guest scratch, so OpenCode's log files end with the session. The
 rest of the shared-state `/hull-home` is an executable per-session guest scratch
 directory.
 
-Provider and unrestricted sessions can forward one provider's API-key variables
-by name with `HULL_SLATE_PROVIDER` (default `none`; `OPENAI_BASE_URL` is
-forwarded only in `unrestricted` mode, and `offline`/`mirror` modes forward no
-provider variable). See [docs/providers.md](providers.md) for the complete
+Provider, audited and unrestricted sessions can forward one provider's API-key
+variables by name with `HULL_SLATE_PROVIDER` (default `none`; `OPENAI_BASE_URL`
+is forwarded only in `audited` and `unrestricted` modes, and `offline`/`mirror`
+modes forward no provider variable). See [docs/providers.md](providers.md) for the complete
 list of all 32 providers enabled by the unified `opencode` profile, their HTTPS
 hosts, and their credential variables. You can also store credentials for any
 supported provider with `hull-slate auth login` (saved in the mounted OpenCode
@@ -92,26 +92,32 @@ authority and unrestricted networking.
 ## Updating pinned image inputs
 
 Move a pin only to a release that the family update admission policy admits
-(`hull-core` `docs/propagation.md`, "Updating pinned upstream inputs").
+(`hull` `docs/propagation.md`, "Updating pinned upstream inputs").
 
 1. Read the release notes since the pinned version, and the release's
    `SHA256SUMS`. Compare its `opencode-linux-x64` and
    `opencode-linux-x64-baseline` entries.
-2. Record `OPENCODE_VERSION`, both `OPENCODE_URL_*` values and both
-   `OPENCODE_SHA256_*` values, or a new base digest, in `Containerfile`.
+2. In the monorepo, record `OPENCODE_VERSION`, both `OPENCODE_URL_*` values and
+   both `OPENCODE_SHA256_*` values in `products/hull-slate/Containerfile.agent`,
+   or a new base digest in `Containerfile.base`.
 3. Read the provider metadata (`https://models.opencode.ai/api.json`) again and
-   compare it with [the provider table](providers.md), `agent/launcher.sh`,
-   `agent/profile.json` (`native.forwarded_env`) and
+   compare it with [the provider table](providers.md), `opencode_provider_names`
+   in `agent/hooks.sh`, `agent/profile.json` (`native.forwarded_env`) and
    `agent/policies/default.json`. Check the `OPENCODE_DISABLE_*` switches, the
    subcommands that accept `--standalone`, and the `permissions` merge that
    `HULL_SLATE_YOLO` uses.
 4. Update `tested.cli` in `agent/policies/default.json` to the same version
    (`tests/test_image_pins.py` checks it).
-5. Rebuild with `HULL_SLATE_MAINTENANCE=1 hull-slate --hull-build`, check
-   `opencode --version`, and rerun `--hull-setup`, because the runtime image
-   identity changes.
-6. Record the tested versions and results with the date in
-   `docs/validation/README.md`.
+5. From an assembled product tree, rebuild with
+   `HULL_SLATE_NETWORK=unrestricted HULL_SLATE_MAINTENANCE=1 ./hull-slate.sh --hull-build`,
+   check `opencode --version`, and rerun `--hull-setup`, because the runtime
+   image identity changes. On a TLS-intercepting network, also set
+   `HULL_SLATE_TRUST_HOST_CA=1`, with `HULL_SLATE_CA_BUNDLE` when needed, so the
+   download receives the bundle through the `build-ca` secret.
+6. Record the tested versions and results in the applicable release record under
+   `docs/validation/`, or state change verification in the change's
+   `verification.md` or maintenance verification in the commit message as
+   directed by `docs/validation/README.md`.
 
 OpenCode migrates its database in the data directory forward only. Back up
 `~/.local/share/opencode` before the first session of a new version if you may

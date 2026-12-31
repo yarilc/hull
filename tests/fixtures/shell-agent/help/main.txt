@@ -73,6 +73,7 @@ Environment:
   FIXTURE_SHELL_ENGINE         0, false, or no starts the session without its
                                    container engine, CONTAINER_HOST and DOCKER_HOST
                                    (default: started in every session)
+  FIXTURE_SHELL_ENGINE_IMAGE   session engine image (default: localhost/fixture-shell-engine:latest)
   FIXTURE_SHELL_ENV_VARS       whitespace-separated host variable names to forward by
                                    name, never by value; an invalid name stops
                                    the launch and reserved names are skipped
@@ -80,6 +81,8 @@ Environment:
                                    shared directories read-only (default: disabled)
   FIXTURE_SHELL_AGENTS_DIR     exact 1 mounts global skills read-only at
                                    /fixture-shell-home/.agents (default: unmounted)
+  FIXTURE_SHELL_NETWORK_RUNTIME_DIR private native directory at its host path
+  FIXTURE_SHELL_EGRESS_IMAGE    immutable proxy image ID or registry digest
 
 Restricted use needs a protected installation: new users first run
   bash ./fixture-shell.sh --hull-setup
@@ -87,7 +90,7 @@ and then use the managed launch command printed by setup from a workspace. A
 restricted launch, including the default mode, from a location without a
 protected installation stops with this guidance before engine queries or state
 creation.
-Direct use from a checkout needs explicit unrestricted networking, for example:
+Direct use from an assembled product tree or extracted release archive needs explicit unrestricted networking, for example:
   FIXTURE_SHELL_NETWORK=unrestricted bash ./fixture-shell.sh
   FIXTURE_SHELL_NETWORK=unrestricted FIXTURE_SHELL_MAINTENANCE=1 bash ./fixture-shell.sh --hull-build
 Offline sessions have no external network. Restricted failures never retry

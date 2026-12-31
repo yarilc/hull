@@ -21,10 +21,10 @@ variables in `HULL_QUARTZ_ENV_VARS`.
 
 Restricted sessions deny named Unix sockets, host services and hosts outside
 the approved routes; an extension, tool or runtime package install needing one
-fails while the session and its restrictions stay unchanged. Mirror and
-provider sessions read packages only through approved dependency mirrors;
-extensions needing other endpoints install in an unrestricted session.
-`docs/validation/README.md` records the checked cases.
+fails while the session and its restrictions stay unchanged. Mirror, audited and
+provider sessions expose approved dependency mirrors; audited also permits
+recorded public HTTPS on port 443. Extensions needing other endpoints require
+an unrestricted session. See the applicable release record under `docs/validation/`.
 
 On Linux, Pi reads `~/.pi` in shared mode. On desktop Podman Machines the
 shared default is `hull-quartz/config` under the verified host sandbox root;

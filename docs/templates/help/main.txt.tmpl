@@ -65,6 +65,7 @@ Environment:
   {{ENV_PREFIX}}_ENGINE         0, false, or no starts the session without its
                                    container engine, CONTAINER_HOST and DOCKER_HOST
                                    (default: started in every session)
+  {{ENV_PREFIX}}_ENGINE_IMAGE   session engine image (default: {{ENGINE_IMAGE}}:latest)
   {{ENV_PREFIX}}_ENV_VARS       whitespace-separated host variable names to forward by
                                    name, never by value; an invalid name stops
                                    the launch and reserved names are skipped
@@ -79,7 +80,7 @@ and then use the managed launch command printed by setup from a workspace. A
 restricted launch, including the default mode, from a location without a
 protected installation stops with this guidance before engine queries or state
 creation.
-Direct use from a checkout needs explicit unrestricted networking, for example:
+Direct use from an assembled product tree or extracted release archive needs explicit unrestricted networking, for example:
   {{ENV_PREFIX}}_NETWORK=unrestricted bash ./{{WRAPPER_SH}}
   {{ENV_PREFIX}}_NETWORK=unrestricted {{ENV_PREFIX}}_MAINTENANCE=1 bash ./{{WRAPPER_SH}} --hull-build
 Offline sessions have no external network. Restricted failures never retry

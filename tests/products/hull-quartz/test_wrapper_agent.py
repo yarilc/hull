@@ -419,7 +419,7 @@ class RestrictedTests(WrapperTests):
         self.assertNotIn('GH_TOKEN', environment)
         self.assertFalse(any(value in ' '.join(create) for value in self.keys.values()))
 
-        # HULL_QUARTZ_PROVIDER forwards the selected provider's variables; base-URL overrides stay unrestricted-only.
+        # Provider mode omits base-URL overrides; audited and unrestricted modes forward them.
         result = self.run_provider('-p', 'x', HULL_QUARTZ_PROVIDER='openai')
         self.assertEqual(result.returncode, 0, result.stderr)
         environment = self.environment(self.agent_create())

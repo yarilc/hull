@@ -18,7 +18,7 @@ can be enabled or disabled there. Mirror mode prepares the confined mirror
 service and profile library without provider authentication.
 
 Shared state uses `~/.claude` on native Linux (override with
-`HULL_AMBER_CONFIG_DIR`) and is mounted at `/hull-home/.claude`; on desktop it
+`CLAUDE_CONFIG_DIR`) and is mounted at `/hull-home/.claude`; on desktop it
 uses the shared default under `~/.config/hull/`. Isolated mode uses
 `~/.local/share/hull-amber/home` on native Linux or the desktop isolated
 default.
@@ -34,10 +34,12 @@ sandbox with authentication pending.
 
 API setup does not collect or save an API key. Provider launches with the
 `anthropic-api` profile forward `ANTHROPIC_API_KEY` by name; `anthropic-account`
-never receives it. Unrestricted sessions forward no API key unless
-`HULL_AMBER_ENV_VARS=ANTHROPIC_API_KEY` lists it. On Windows set
-`$env:ANTHROPIC_API_KEY = '...'` before `hull-amber.ps1` for the API method, or
-run `hull-amber.ps1 auth login --claudeai` when account login was postponed.
+never receives it, even through `HULL_AMBER_ENV_VARS`. Offline, mirror, audited
+and unrestricted sessions forward no API key by default; in those modes,
+`HULL_AMBER_ENV_VARS=ANTHROPIC_API_KEY` explicitly forwards it by name. On
+Windows set `$env:ANTHROPIC_API_KEY = '...'` before `hull-amber.ps1` for the API
+method, or run `hull-amber.ps1 auth login --claudeai` when account login was
+postponed.
 Setup makes no model request; shell/version smoke, account login and
 authenticated model-response evidence remain separate.
 
