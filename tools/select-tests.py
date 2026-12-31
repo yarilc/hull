@@ -12,6 +12,7 @@ default tier keeps the map's -k selections; --tag prints the modes
 in full and the whole unit discovery, as required before a reference tag;
 --full prints everything. A changed file the map does not cover selects
 everything and is named. Git and the Python standard library only; Python 3.9+.
+A changed path in the shared-component scan of tests/test_alignment.py selects test_alignment.
 
 --checklist prints the same entries, in the same order, as tab-separated kind,
 name and command lines for tools/release-run.sh, without the digest line. The
@@ -34,6 +35,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 QUALIFICATION_FILE = 'network/qualification_records.py'
+ALIGNMENT_FILE = 'tests/test_alignment.py'
 
 
 def library():
@@ -75,6 +77,30 @@ def shared_code(root=ROOT):
     return ()
 
 
+def shared_components(root=ROOT):
+    """Literal shared-component scan paths, without importing the test module."""
+    try:
+        tree = ast.parse((Path(root) / ALIGNMENT_FILE).read_text())
+    except (OSError, SyntaxError) as error:
+        raise SystemExit(f'select-tests: {ALIGNMENT_FILE}: {error}') from error
+    values = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            name = node.targets[0].id
+            if name in ('SHARED_DIRECTORIES', 'SHARED_TESTS'):
+                try:
+                    value = ast.literal_eval(node.value)
+                except (ValueError, TypeError, SyntaxError) as error:
+                    raise SystemExit(f'select-tests: {ALIGNMENT_FILE}: {name} must be a literal tuple of strings') from error
+                if not isinstance(value, tuple) or not all(isinstance(item, str) and item for item in value):
+                    raise SystemExit(f'select-tests: {ALIGNMENT_FILE}: {name} must be a literal tuple of strings')
+                values[name] = value
+    for name in ('SHARED_DIRECTORIES', 'SHARED_TESTS'):
+        if name not in values:
+            raise SystemExit(f'select-tests: {ALIGNMENT_FILE}: missing {name}')
+    return tuple(name + '/' for name in values['SHARED_DIRECTORIES']) + values['SHARED_TESTS']
+
+
 def assembler_module(root=ROOT):
     spec = importlib.util.spec_from_file_location('select_tests_assemble', Path(root) / 'tools/assemble.py')
     module = importlib.util.module_from_spec(spec)
@@ -113,7 +139,8 @@ def select_paths(changed, tier='default', amap=None, files=None):
     files = files if files is not None else tracked_files()
     # Untracked new files take part in the import closure and the naming rule.
     files = list(dict.fromkeys(files + [path for path in changed if (ROOT / path).is_file()]))
-    return areas.select(amap, ROOT, files, changed, tier=tier, shared_code=shared_code())
+    return areas.select(amap, ROOT, files, changed, tier=tier, shared_code=shared_code(),
+                        shared_components=shared_components())
 
 
 def mode_name(mode):

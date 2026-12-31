@@ -22,6 +22,7 @@ VERSION = 1
 AREA_KEYS = {'name', 'paths', 'unit', 'modes', 'selections', 'prepare', 'lint', 'checks', 'manual'}
 SELECTION_KEYS = {'mode', 'name', 'file', 'pattern', 'selection'}
 TIERS = ('default', 'tag', 'full')
+ALIGNMENT_MODULE = 'test_alignment'
 TEST_MODULE = re.compile(r'tests/(test_\w+)\.py$')
 CHANGE_DIRECTORY = re.compile(r'openspec/changes/(?!archive/)([^/]+)/')
 SPEC_DIRECTORY = re.compile(r'openspec/specs/([^/]+)/')
@@ -238,8 +239,11 @@ def module_name(path):
     return TEST_MODULE.match(path).group(1)
 
 
-def select(amap, root, files, changed, tier='default', shared_code=()):
-    """The checks for ``changed`` paths: a dict of plain lists (design D3)."""
+def select(amap, root, files, changed, tier='default', shared_code=(), shared_components=()):
+    """The checks for ``changed`` paths: a dict of plain lists (design D3).
+
+    SHARED_CODE selects --qualification; shared-component patterns select test_alignment.
+    """
     if tier not in TIERS:
         raise ValueError('tier must be one of ' + ', '.join(TIERS))
     root, files, changed = Path(root), list(files), sorted(dict.fromkeys(changed))
@@ -278,6 +282,8 @@ def select(amap, root, files, changed, tier='default', shared_code=()):
             result['selections'].extend(area.get('selections', []))
         if path in shared_code:
             result['modes'].add('--qualification')
+        if any(matches(pattern, path) for pattern in shared_components):
+            result['unit'].add(ALIGNMENT_MODULE)
         for pattern, lint in amap['lint_rules']:
             if matches(pattern, path):
                 result['lint'].append(lint)

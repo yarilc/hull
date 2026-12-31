@@ -21,6 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sandbox_profile import PROFILE as FIXTURE_PROFILE, REAL_PROFILE as PROFILE, REAL_ROOT as ROOT, REPOSITORY as REPO_ROOT
 import agent_profile
 
+# tools/select-tests.py reads SHARED_DIRECTORIES and SHARED_TESTS as literals.
+# A change to any listed path selects this module; keep both as literal tuples of strings.
 SHARED_DIRECTORIES = ('.github', 'network', 'setup', 'launcher')
 SHARED_TESTS = (
     'tests/sandbox_profile.py', 'tests/engine_runtime_cases.py', 'tests/common_runtime_cases.py', 'tests/test_alignment.py', 'tests/test_agent_profile.py',
