@@ -24,17 +24,17 @@ The selector chose these 12 changed Python files for Python 3.9 compilation: `te
 
 ## Unit and product suites
 
-The selected changed static and unit suites ran in `localhost/docgen:1.1.0` as UID 1000, with `/work` on a private native tmpfs. The command was `python3 -B tools/parallel_tests.py -j 1 test_alignment test_areas test_assemble test_image_pins test_products test_product_tests test_render_docs test_update_check test_release_run test_toolchains`. It reported `Ran 356 tests: 350 passed, 6 skipped, 0 failures`.
+The selected changed static and unit suites ran in `localhost/docgen:1.1.0` as UID 1000, with `/work` on a private native tmpfs. The command was `python3 -B tools/parallel_tests.py -j 1 test_alignment test_areas test_assemble test_image_pins test_products test_product_tests test_render_docs test_update_check test_release_run test_toolchains`. It reported `Ran 356 tests: 356 passed, 0 skipped, 0 failures`.
 
-All eight product suites also ran in the same container with four workers. `python3 -I -B tools/product-tests.py --product all` reported `Ran 796 tests: 478 passed, 318 skipped, 0 failures`. The Jasper-only suite reported `Ran 64 tests: 56 passed, 8 skipped, 0 failures`.
+All eight product suites also ran in the same container with four workers. `python3 -I -B tools/product-tests.py --product all` reported `Ran 800 tests: 482 passed, 318 skipped, 0 failures`. The Jasper-only suite reported `Ran 68 tests: 60 passed, 8 skipped, 0 failures`.
 
 The Jasper host suite ran with `HULL_RUNTIME_TESTS` unset. Its three real-Podman tests were skipped by their opt-in guards: two Jasper runtime image tests and one provider network runtime test. Two setup-runtime cases separately require WSL. The other three Jasper skips cover shared shell equivalence and reference-image fixtures. These host-suite skips are separate from the image-backed CLI runner modes: `localhost/hull-core:latest` and `localhost/hull-core-guard-toolchain:development` are both absent, so the selector's `hull-core --mode` commands cannot start their image-backed tests.
 
-The repaired Jasper checks cover the full qualification/setup installation dependency set and host-side import, production proxy image preparation with immutable ID, credential-free runtime environments, exact retained denial records for provider profiles, EOF handling, Vibe install/version and per-architecture pin checks with negative mutations, curl CA trust mutations, reserved environment behavior in all network modes, unset environment forwarding, exact exclusion arguments, and shell/probe command shapes.
+The repaired Jasper checks cover the full qualification/setup installation dependency set and host-side import, production proxy image preparation with immutable ID, runner-supplied `CONTAINER_HOST` preservation in clean credential-free environments, mocked `setUpClass` Podman calls, exact retained denial records for provider profiles, EOF handling, Vibe install/version and per-architecture pin checks with negative mutations, curl CA trust mutations, reserved environment behavior in all network modes, unset environment forwarding, exact exclusion arguments, and shell/probe command shapes.
 
 ## Offline package dry run
 
-`python3 -I -B .github/scripts/package_release.py --product all --output-dir <scratch> --source-repository example/hull --source-revision 7b8c594ebe6f0446e906c8e6328e68c87f068d82` and `python3 -I -B .github/scripts/package_release.py --verify-archives <scratch>` passed. The run produced 16 archives and 16 sorted `SHA256SUMS` entries; archive privacy, links, extracted checks, `--hull-version`, and `--hull-help` passed. Scratch output was removed.
+`python3 -I -B .github/scripts/package_release.py --product all --output-dir <scratch> --source-repository example/hull --source-revision cd9d79b2a77760e09b1d712b3693bc6071ddfc3a` and `python3 -I -B .github/scripts/package_release.py --verify-archives <scratch>` passed on the final code commit. The run produced 16 archives and 16 sorted `SHA256SUMS` entries; archive privacy, links, extracted checks, `--hull-version`, and `--hull-help` passed. Scratch output was removed.
 
 ## Image-backed build limits
 
