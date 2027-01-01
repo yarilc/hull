@@ -40,12 +40,12 @@ repository: nothing kept there is versioned or safe from cleanup.
 
 ## Project Structure & Module Organization
 
-This repository, `hull`, is the Hull monorepo. It assembles seven products from shared
+This repository, `hull`, is the Hull monorepo. It assembles eight products from shared
 code and product definitions:
 
 - `products/<name>/` holds each product definition as data: the reference
-  product `hull-core` and the six agent products `hull-amber`, `hull-cobalt`,
-  `hull-jade`, `hull-opal`, `hull-quartz` and `hull-slate`. Each definition
+  product `hull-core` and the seven agent products `hull-amber`, `hull-cobalt`,
+  `hull-jade`, `hull-opal`, `hull-quartz`, `hull-slate` and `hull-jasper`. Each definition
   carries `agent/profile.json`, `agent/policies/default.json`,
   `agent/help.txt`, `Containerfile.agent`, optional `agent/readme-notes.md`,
   `agent/setup-notes.md`, `agent/hooks.sh`, product `docs/` guides and any
@@ -130,7 +130,7 @@ launcher and its cases; product-specific network profiles live in
 Run these commands from the monorepo root:
 
 ```bash
-python3 -I tools/assemble.py list        # list the seven product definitions
+python3 -I tools/assemble.py list        # list the eight product definitions
 python3 -I tools/assemble.py check       # validate every definition in memory
 python3 -I tools/assemble.py build hull-core --output /tmp/hull-build
 python3 -I tools/product-tests.py --product all

@@ -1033,6 +1033,7 @@ class InventoryGuardTests(unittest.TestCase):
             'acli': 'products/hull-opal/Containerfile.agent',
             'pi': 'products/hull-quartz/.version',
             'opencode': 'products/hull-slate/Containerfile.agent',
+            'mistral-vibe': 'products/hull-jasper/Containerfile.agent',
         }
         for input_id, path in expected.items():
             with self.subTest(input=input_id):

@@ -1,7 +1,7 @@
 # Release cycles
 
 The continuous cycle takes work to `main` in the monorepo. The periodic cycle
-publishes one version of the seven Hull products when the user asks for a
+publishes one version of the eight Hull products when the user asks for a
 release.
 
 ```text
@@ -72,7 +72,7 @@ artifacts and shared memory need no changelog entry.
 
 ## Product release
 
-The user requests the release and chooses one `X.Y.Z` for all seven products.
+The user requests the release and chooses one `X.Y.Z` for all eight products.
 A product release needs no OpenSpec change.
 
 1. **Update check.** Run a family update check for both groups, starting from
@@ -132,7 +132,7 @@ A product release needs no OpenSpec change.
    that the release candidate is covered for both architectures. Push `main`
    and require a passing `verify` job for the exact commit to tag. The release
    workflow checks the tag `vX.Y.Z`, `VERSION`, the changelog section and the
-   smoke record, packages fourteen archives with one `SHA256SUMS`, checks
+   smoke record, packages sixteen archives with one `SHA256SUMS`, checks
    their self-checks and attestations, and publishes the GitHub Release. The
    tag is an annotated `vX.Y.Z` tag on the candidate record commit.
 5. **Verify the published release.** Run the published-release verifier with a

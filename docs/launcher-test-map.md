@@ -711,7 +711,7 @@ The harness itself.
 
 ## Agent product cases
 
-Every case of the six agent products under `tests/products/<name>/`, which run only in that product's
+Every case of the seven agent products under `tests/products/<name>/`, which run only in that product's
 assembled test tree through `tools/product-tests.py` and reuse the shared core. Product letters follow
 "Runtime cases": C `hull-amber`, X `hull-jade`, A `hull-cobalt`, O `hull-slate`, P `hull-quartz` and
 R `hull-opal`. `tests/products/<name>/test_runtime_agent.py` and `test_network_runtime_agent.py` are
@@ -999,7 +999,7 @@ modules are mapped case by case in the tables of this document.
 | `tests/test_privacy.py` | the standalone publication privacy checker |
 | `tests/test_product_packaging.py` | packaging assembled products with `--product` |
 | `tests/test_product_tests.py` | `tools/product-tests.py`: product trees, selection and runner modes |
-| `tests/test_products.py` | static checks of the seven product definitions |
+| `tests/test_products.py` | static checks of the eight product definitions |
 | `tests/test_qualification.py` | qualification contracts and credential-free installed-path acceptance |
 | `tests/test_release_packaging.py` | deterministic GitHub release packaging |
 | `tests/test_release_run.py` | `tools/release-run.sh` with stub tools |
@@ -1227,7 +1227,7 @@ Inventory: 74 distinct case names (S 22, C 19, X 17, A 21, O 23, P 19, R 8).
 
 `tests/common_runtime_cases.py` defines `CommonRuntimeTests` and
 `tests/engine_runtime_cases.py` defines `SessionEngineTests`. `tests/test_runtime.py`
-is the `hull-core` file; each of the six agent products has its own
+is the `hull-core` file; each of the seven agent products has its own
 `tests/products/<name>/test_runtime_agent.py`. Every one of these files imports both
 shared classes on its own lines, so the default runner mode runs the shared cases
 against that product's image, and keeps the product's own `RuntimeTests` cases (the
@@ -1370,3 +1370,11 @@ against that product's image, and keeps the product's own `RuntimeTests` cases (
 - Agent-only smoke commands and image/agent assertions in dropped copies
   (agent CLI versions and capabilities); they stay covered by kept product cases
   or image smoke scripts.
+
+
+#### hull-jasper
+
+`tests/products/hull-jasper/` covers the Mistral Vibe image pins and build CA handling,
+account/API provider separation, approval bypass flag scoping, Vibe environment controls,
+state and optional agents directory behavior, and network policy host lists. Runtime,
+setup-runtime, and network image checks are opt-in through `HULL_RUNTIME_TESTS=1`.

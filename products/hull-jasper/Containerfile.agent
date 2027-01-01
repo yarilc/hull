@@ -1,0 +1,42 @@
+ARG CPYTHON_VERSION=3.14.11+20261215
+ARG CPYTHON_URL_AMD64=https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-x86_64-unknown-linux-gnu-install_only.tar.gz
+ARG CPYTHON_SHA256_AMD64=a4077fcbc4043af06bde0e6739bacc660dcbacb52d39d0f69287031f6113d018
+ARG CPYTHON_URL_ARM64=https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-aarch64-unknown-linux-gnu-install_only.tar.gz
+ARG CPYTHON_SHA256_ARM64=5426f31ae33f3ace9fed4fea4a381ba8d2592792778933de9e44ca20e2a1805c
+ARG MISTRAL_VIBE_VERSION=3.2.10
+
+RUN --mount=type=secret,id=build-ca,required=false \
+    set -eu; mkdir -p /tmp/cpython /opt/cpython; \
+    cat /etc/ssl/certs/ca-certificates.crt > /tmp/cpython/ca.pem; \
+    if [ -s /run/secrets/build-ca ]; then cat /run/secrets/build-ca >> /tmp/cpython/ca.pem; fi; \
+    case "$(uname -m)" in \
+      x86_64) url="$CPYTHON_URL_AMD64"; digest="$CPYTHON_SHA256_AMD64" ;; \
+      aarch64) url="$CPYTHON_URL_ARM64"; digest="$CPYTHON_SHA256_ARM64" ;; \
+      *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    curl --fail --show-error --silent --location --proto-redir '=https' --cacert /tmp/cpython/ca.pem "$url" -o /tmp/cpython/python.tar.gz; \
+    printf '%s  %s\n' "$digest" /tmp/cpython/python.tar.gz | sha256sum --check --strict -; \
+    umask 0022; tar -xzf /tmp/cpython/python.tar.gz -C /opt/cpython --strip-components=1; \
+    rm -rf /tmp/cpython
+
+RUN --mount=type=secret,id=build-ca,required=false \
+    set -eu; cp /etc/ssl/certs/ca-certificates.crt /tmp/pip-ca.pem; \
+    if [ -s /run/secrets/build-ca ]; then cat /run/secrets/build-ca >> /tmp/pip-ca.pem; fi; \
+    /opt/cpython/bin/python3 -m venv /opt/vibe-venv; \
+    PIP_CERT=/tmp/pip-ca.pem /opt/vibe-venv/bin/pip install --no-cache-dir --only-binary=:all: "mistral-vibe==${MISTRAL_VIBE_VERSION}"; \
+    rm -f /tmp/pip-ca.pem; \
+    ln -s /opt/vibe-venv/bin/vibe /usr/local/bin/vibe; \
+    /usr/local/bin/vibe --version | grep -Fx "vibe ${MISTRAL_VIBE_VERSION}"; \
+    rm -rf /hull-home && mkdir -m 1777 /hull-home
+
+COPY network/relay.py network/mux.py network/revisions.py /opt/hull-egress/
+RUN chmod 644 /opt/hull-egress/relay.py /opt/hull-egress/mux.py /opt/hull-egress/revisions.py
+
+ENV VIBE_HOME=/hull-home/.vibe \
+    VIBE_TOKEN_STORE=file \
+    VIBE_CLI_OIDC_FLOW=device \
+    VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0 \
+    VIBE_ENABLE_UPDATE_CHECKS=false
+
+WORKDIR /workspace
+ENTRYPOINT ["vibe"]

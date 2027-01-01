@@ -1,13 +1,13 @@
 # Hull
 
-Hull packages hardened, rootless Podman launchers for seven products: `hull-core`
-plus six AI coding agents. The launchers share one launcher core, network guard,
+Hull packages hardened, rootless Podman launchers for eight products: `hull-core`
+plus seven AI coding agents. The launchers share one launcher core, network guard,
 egress proxy, dependency mirror, resource budgets, toolchain library, and guided
 setup.
 
 ## Download a product
 
-The family release holds fourteen archives: a `.tar.gz` and a `.zip` for each
+The family release holds sixteen archives: a `.tar.gz` and a `.zip` for each
 product, plus one `SHA256SUMS`. Download only the archives of the products you
 use, verify them against `SHA256SUMS`, extract the archive, and run the setup
 guide inside the extracted directory (`docs/setup.md`). Do not download every
@@ -22,6 +22,7 @@ product unless you use every product.
 | [hull-opal](products/hull-opal/docs/rovo-dev.md) | Rovo Dev | Rovo Dev CLI | `hull-opal-vX.Y.Z.tar.gz`, `hull-opal-vX.Y.Z.zip` |
 | [hull-quartz](products/hull-quartz/docs/providers.md) | Pi | Pi Coding Agent | `hull-quartz-vX.Y.Z.tar.gz`, `hull-quartz-vX.Y.Z.zip` |
 | [hull-slate](products/hull-slate/docs/opencode.md) | OpenCode | OpenCode | `hull-slate-vX.Y.Z.tar.gz`, `hull-slate-vX.Y.Z.zip` |
+| [hull-jasper](products/hull-jasper/docs/mistral-vibe.md) | Mistral Vibe | Mistral Vibe CLI | `hull-jasper-vX.Y.Z.tar.gz`, `hull-jasper-vX.Y.Z.zip` |
 
 Every product reports the same family version. The reference shell, `hull-core`,
 is the source of the shared components; each agent product runs its agent CLI
