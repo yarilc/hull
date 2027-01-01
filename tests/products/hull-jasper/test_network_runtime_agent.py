@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 import uuid
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'network'))
@@ -21,6 +22,18 @@ GUARD_FILES = ('network/bin/' + records.GUARD, 'network/bin/' + records.GUARD + 
 DENIED = ('chat.mistral.ai', 'api.eu.mistral.ai', 'api.us.mistral.ai',
           'experiments.mistral.services', 'o4507101628137472.ingest.de.sentry.io', 'pypi.org')
 API_DENIED = DENIED + ('auth.mistral.ai', 'console.mistral.ai')
+
+
+def clean_environment(home, settings=None, *, ambient=None, tmpdir=None):
+    """Allow only test settings and the runner's Podman socket into child processes."""
+    source = os.environ if ambient is None else ambient
+    result = {'PATH': os.defpath, 'HOME': str(home)}
+    if source.get('CONTAINER_HOST'):
+        result['CONTAINER_HOST'] = source['CONTAINER_HOST']
+    if tmpdir is not None:
+        result['TMPDIR'] = str(tmpdir)
+    result.update(settings or {})
+    return result
 
 
 def installation_files():
@@ -45,6 +58,43 @@ def install(root, guard_dir):
 
 
 class NetworkPolicyRuntime(unittest.TestCase):
+    def test_runner_socket_is_preserved_and_ambient_agent_values_are_stripped(self):
+        socket = 'unix:///run/podman/podman.sock'
+        values = clean_environment('/synthetic/home', {'HULL_JASPER_IMAGE': 'synthetic'},
+                                   ambient={'CONTAINER_HOST': socket, 'MISTRAL_API_KEY': 'secret',
+                                            'VIBE_TOKEN_STORE': 'ambient', 'HULL_JASPER_NETWORK': 'ambient',
+                                            'CONTAINER_CONNECTION': 'ambient'},
+                                   tmpdir='/synthetic/tmp')
+        self.assertEqual(values['CONTAINER_HOST'], socket)
+        self.assertEqual(values['HULL_JASPER_IMAGE'], 'synthetic')
+        self.assertEqual(values['TMPDIR'], '/synthetic/tmp')
+        for name in ('MISTRAL_API_KEY', 'VIBE_TOKEN_STORE', 'HULL_JASPER_NETWORK', 'CONTAINER_CONNECTION'):
+            self.assertNotIn(name, values)
+
+    def test_network_setup_passes_runner_socket_and_pins_override(self):
+        socket = 'unix:///run/podman/podman.sock'
+        override = 'localhost/existing-egress:fixture'
+
+        def result(command, **_kwargs):
+            output = 'true linux' if command[:2] == ['podman', 'info'] else (
+                'sha256:' + 'e' * 64 if command[:3] == ['podman', 'image', 'inspect'] else '')
+            return subprocess.CompletedProcess(command, 0, stdout=output, stderr='')
+
+        ambient = {'CONTAINER_HOST': socket, 'HULL_JASPER_IMAGE': 'localhost/hull-jasper:test',
+                   'HULL_JASPER_EGRESS_IMAGE': override}
+        with mock.patch.dict(os.environ, ambient, clear=True), mock.patch(
+                'subprocess.run', side_effect=result) as run:
+            try:
+                NetworkRuntime.setUpClass()
+                info_env = run.call_args_list[0].kwargs['env']
+                self.assertEqual(info_env['CONTAINER_HOST'], socket)
+                inspect = next(call for call in run.call_args_list
+                               if call.args[0][:3] == ['podman', 'image', 'inspect'])
+                self.assertEqual(inspect.kwargs['env']['CONTAINER_HOST'], socket)
+                self.assertEqual(NetworkRuntime.egress, 'sha256:' + 'e' * 64)
+            finally:
+                NetworkRuntime.doClassCleanups()
+
     def test_checkout_installation_copies_every_qualified_file(self):
         with tempfile.TemporaryDirectory(dir=os.environ.get('HULL_TEST_TMPDIR')) as directory:
             scratch = Path(directory)
@@ -80,8 +130,7 @@ class NetworkRuntime(unittest.TestCase):
     def setUpClass(cls):
         cls.podman_home = tempfile.TemporaryDirectory(prefix='jasper-network-home-')
         cls.addClassCleanup(cls.podman_home.cleanup)
-        cls.podman_env = {'PATH': os.defpath, 'HOME': cls.podman_home.name,
-                          'CONTAINER_HOST': f'unix:///run/user/{os.getuid()}/podman/podman.sock'}
+        cls.podman_env = clean_environment(cls.podman_home.name, tmpdir=cls.podman_home.name)
         info = subprocess.run(['podman', 'info', '--format', '{{.Host.Security.Rootless}} {{.Host.OS}}'],
                               env=cls.podman_env, capture_output=True, text=True, timeout=20)
         if info.returncode or info.stdout.strip() != 'true linux':
@@ -100,7 +149,11 @@ class NetworkRuntime(unittest.TestCase):
         cls.egress_tag = os.environ.get('HULL_JASPER_EGRESS_IMAGE') or (
             'localhost/hull-jasper-egress-test-' + uuid.uuid4().hex)
         if os.environ.get('HULL_JASPER_EGRESS_IMAGE'):
-            cls.egress = cls.egress_tag
+            image_id = subprocess.run(['podman', 'image', 'inspect', '--format', '{{.Id}}', cls.egress_tag],
+                                      env=cls.podman_env, capture_output=True, text=True, timeout=20)
+            if image_id.returncode:
+                raise AssertionError(image_id.stdout + image_id.stderr)
+            cls.egress = image_id.stdout.strip()
         else:
             built_proxy = subprocess.run(['podman', 'build', '--pull=never', '--tag', cls.egress_tag,
                                           '--file', str(ROOT / 'network/Containerfile'),
@@ -128,17 +181,18 @@ class NetworkRuntime(unittest.TestCase):
         self.project.mkdir()
         self.home = self.base / 'home'
         self.home.mkdir(mode=0o700)
+        self.tmpdir = self.base / 'tmp'
+        self.tmpdir.mkdir(mode=0o700)
         self.state = self.base / 'state'
         self.runtime = self.base / 'egress-runtime'
         self.runtime.mkdir(mode=0o700)
-        self.env = {
-            'PATH': os.defpath, 'CONTAINER_HOST': f'unix:///run/user/{os.getuid()}/podman/podman.sock',
-            'HOME': str(self.home), 'HULL_JASPER_IMAGE': self.image, 'HULL_JASPER_NETWORK': 'provider',
+        self.env = clean_environment(self.home, {
+            'HULL_JASPER_IMAGE': self.image, 'HULL_JASPER_NETWORK': 'provider',
             'HULL_JASPER_NETWORK_PROFILE': 'mistral-account',
             'HULL_JASPER_NETWORK_POLICY': str(self.install_root / 'agent/policies/default.json'),
             'HULL_JASPER_EGRESS_IMAGE': self.egress, 'HULL_JASPER_NETWORK_RUNTIME_DIR': str(self.runtime),
             'HULL_JASPER_STATE_DIR': str(self.state), 'HULL_JASPER_ENGINE': '0', 'HULL_JASPER_YOLO': '0',
-        }
+        }, tmpdir=self.tmpdir)
         self.qualified = set()
 
     def qualify(self, profile):
