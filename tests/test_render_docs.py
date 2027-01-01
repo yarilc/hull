@@ -285,8 +285,15 @@ class RenderDocsTests(unittest.TestCase):
                 for product, host in specific.items():
                     if product == name:
                         self.assertIn(f'`{host}`', hosts)
-                    else:
+                    elif not (host == 'github.com' and name == 'hull-jasper'):
                         self.assertNotIn(f'`{host}`', hosts)
+                if name == 'hull-jasper':
+                    self.assertIn('`github.com`', hosts)
+                    self.assertIn('`pypi.org`', hosts)
+                    self.assertIn('`files.pythonhosted.org`', hosts)
+                else:
+                    self.assertNotIn('`pypi.org`', hosts)
+                    self.assertNotIn('`files.pythonhosted.org`', hosts)
                 if name == 'hull-cobalt':
                     self.assertNotIn('antigravity-cli-auto-updater', hosts)
 

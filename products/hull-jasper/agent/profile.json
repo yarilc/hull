@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "name": "hull-jasper",
+  "display_name": "Mistral Vibe",
+  "wrapper": "hull-jasper.sh",
+  "env_prefix": "HULL_JASPER",
+  "label_namespace": "io.hull-jasper",
+  "identifiers": ["hull-jasper", "hull_jasper", "mistral", "vibe"],
+  "harness": {"name": "Mistral Vibe CLI", "vendor": "Mistral AI"},
+  "images": {
+    "agent": "localhost/hull-jasper",
+    "proxy": "localhost/hull-jasper-egress",
+    "toolchain": "localhost/hull-jasper-guard-toolchain"
+  },
+  "install": {"state_name": "hull-jasper-egress"},
+  "native": {
+    "home": "/hull-home",
+    "command": "vibe",
+    "config_dir_env": "VIBE_HOME",
+    "approval_bypass_env": "HULL_JASPER_YOLO",
+    "config_home": ".vibe",
+    "shared_dirs": [],
+    "exec_tmp": false,
+    "protected_env": ["VIBE_", "MISTRAL_"],
+    "environment": {
+      "session": ["VIBE_TOKEN_STORE=file", "VIBE_CLI_OIDC_FLOW=device", "VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0", "VIBE_ENABLE_UPDATE_CHECKS=false"],
+      "restricted": [],
+      "provider": ["VIBE_DISABLE_EXTERNAL_MONITORING=1", "VIBE_ENABLE_TELEMETRY=false"],
+      "unset": ["DBUS_SESSION_BUS_ADDRESS"],
+      "reserved": ["VIBE_TOKEN_STORE", "VIBE_CLI_OIDC_FLOW", "VIBE_EXPERIMENTAL_SHARED_APP_SERVER", "VIBE_ENABLE_UPDATE_CHECKS", "VIBE_DISABLE_EXTERNAL_MONITORING", "VIBE_ENABLE_TELEMETRY"]
+    }
+  },
+  "auth": {
+    "account": {"description": "uses Mistral account device-code sign-in", "policy_profile": "mistral-account", "hosts": ["auth.mistral.ai", "api.mistral.ai", "console.mistral.ai"], "login_args": ["--setup"]},
+    "api": {"description": "uses a Mistral API key supplied at launch", "policy_profile": "mistral-api", "hosts": ["api.mistral.ai"], "credential_env": "MISTRAL_API_KEY"}
+  }
+}

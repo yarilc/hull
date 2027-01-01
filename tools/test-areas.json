@@ -82,7 +82,8 @@
     "product-hull-jade": "python3 -I tools/product-tests.py --product hull-jade",
     "product-hull-opal": "python3 -I tools/product-tests.py --product hull-opal",
     "product-hull-quartz": "python3 -I tools/product-tests.py --product hull-quartz",
-    "product-hull-slate": "python3 -I tools/product-tests.py --product hull-slate"
+    "product-hull-slate": "python3 -I tools/product-tests.py --product hull-slate",
+    "product-hull-jasper": "python3 -I tools/product-tests.py --product hull-jasper"
   },
   "manual": {
     "windows": "on a Windows host, from the `hull` checkout, in Windows PowerShell 5.1: .\\tools\\windows-validate.ps1 -Checkout <assembled or extracted product tree>, never on the monorepo root",
@@ -140,7 +141,8 @@
         "product-hull-jade",
         "product-hull-opal",
         "product-hull-quartz",
-        "product-hull-slate"
+        "product-hull-slate",
+        "product-hull-jasper"
       ]
     },
     {
@@ -987,7 +989,8 @@
         "product-hull-jade",
         "product-hull-opal",
         "product-hull-quartz",
-        "product-hull-slate"
+        "product-hull-slate",
+        "product-hull-jasper"
       ]
     },
     {
@@ -1018,7 +1021,8 @@
         "product-hull-jade",
         "product-hull-opal",
         "product-hull-quartz",
-        "product-hull-slate"
+        "product-hull-slate",
+        "product-hull-jasper"
       ]
     },
     {
@@ -1040,6 +1044,24 @@
       ],
       "checks": [
         "legacy"
+      ]
+    },
+    {
+      "name": "agent-hull-jasper",
+      "paths": [
+        "products/hull-jasper/",
+        "tests/products/hull-jasper/"
+      ],
+      "unit": [
+        "test_products",
+        "test_assemble",
+        "test_render_docs",
+        "test_update_check"
+      ],
+      "checks": [
+        "assemble",
+        "render",
+        "product-hull-jasper"
       ]
     }
   ]

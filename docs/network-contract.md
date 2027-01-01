@@ -40,8 +40,8 @@ engine's network namespace and reach the confined listener. The private
 profile library and upstream trust inputs stay in the operator's installation.
 
 This contract applies to every product tree: the reference `hull-core` and
-the six agent products (`hull-amber`, `hull-cobalt`, `hull-jade`, `hull-opal`,
-`hull-quartz` and `hull-slate`). Each product's definition under `products/`
+the seven agent products (`hull-amber`, `hull-cobalt`, `hull-jade`, `hull-opal`,
+`hull-quartz`, `hull-slate` and `hull-jasper`). Each product's definition under `products/`
 carries its profile. The reference profile declares no authentication method,
 so the reference offers no provider mode; the provider sections describe the
 shared code, which the shared tests exercise with the fixture profile and each

@@ -14,6 +14,7 @@ The family SHALL be named hull (Hardened Unprivileged Landlock Launcher). Its pr
 - `hull-amber`, the Claude Code wrapper
 - `hull-jade`, the Codex wrapper
 - `hull-cobalt`, the Antigravity wrapper
+- `hull-jasper`, the Mistral Vibe CLI wrapper
 - `hull-opal`, the Atlassian Rovo Dev CLI wrapper
 - `hull-slate`, the OpenCode wrapper
 - `hull-quartz`, the Pi wrapper
@@ -21,9 +22,8 @@ The family SHALL be named hull (Hardened Unprivileged Landlock Launcher). Its pr
 #### Scenario: Product list
 
 - **WHEN** an operator lists the family's products
-- **THEN** they are `hull-core`, `hull-amber`, `hull-cobalt`, `hull-jade`, `hull-opal`, `hull-quartz` and `hull-slate`
+- **THEN** they are `hull-core`, `hull-amber`, `hull-cobalt`, `hull-jade`, `hull-jasper`, `hull-opal`, `hull-quartz` and `hull-slate`
 - **AND** each is defined under `products/<name>/` in the monorepo `hull`
-
 ### Requirement: One name per product
 Each product SHALL use its name for its definition directory `products/<name>/`, its release archives, its entry scripts (`<name>.sh` and `<name>.ps1`), its managed command and its installation directories on Linux, macOS and Windows.
 
@@ -41,7 +41,7 @@ Each product SHALL use its name for its definition directory `products/<name>/`,
 
 Each product SHALL derive these identifiers from its name:
 
-- environment prefix `HULL_<SUFFIX>`, where the suffix is `CORE`, `AMBER`, `JADE`, `COBALT`, `OPAL`, `SLATE` or `QUARTZ`
+- environment prefix `HULL_<SUFFIX>`, where the suffix is `CORE`, `AMBER`, `JADE`, `COBALT`, `JASPER`, `OPAL`, `SLATE` or `QUARTZ`
 - label namespace `io.<name>`
 - images `localhost/<name>`, `localhost/<name>-egress`, `localhost/<name>-guard-toolchain` and `localhost/<name>-engine`
 - installation state name `<name>-egress`
@@ -61,6 +61,10 @@ Each product SHALL derive these identifiers from its name:
 - **WHEN** an operator inspects the Rovo Dev wrapper profile
 - **THEN** it uses `HULL_OPAL`, `io.hull-opal`, the `localhost/hull-opal` image namespace and the `hull-opal-egress` state name
 
+#### Scenario: Jasper identifiers
+
+- **WHEN** an operator inspects the Mistral Vibe wrapper profile
+- **THEN** it uses `HULL_JASPER`, `io.hull-jasper`, the `localhost/hull-jasper` image namespace and the `hull-jasper-egress` state name
 ### Requirement: Wrapper-owned variables
 
 Variables that a wrapper defines for itself SHALL use its environment prefix. This includes the approval-bypass variable `HULL_<SUFFIX>_YOLO` and any configuration-directory override that the harness does not define.
@@ -222,7 +226,7 @@ The family's monorepo repository, its GitHub slug `<owner>/hull`, its `origin` a
 
 #### Scenario: Reference product keeps its name
 - **WHEN** `python3 -I tools/assemble.py list` runs in the `hull` checkout
-- **THEN** it prints `hull-core` among the seven products
+- **THEN** it prints `hull-core` among the eight products
 - **AND** `products/hull-core/`, `setup/family-paths.json` and the `HULL_CORE` prefix keep the product name
 
 #### Scenario: Inventory names the repository

@@ -448,7 +448,7 @@ class Scenarios(unittest.TestCase):
     def test_generic_module_selects_every_product_check(self):
         selection = self.select(['tests/test_setup_wrapper.py'])
         product_checks = {name for name in MAP['checks'] if name.startswith('product-hull-')}
-        self.assertEqual(len(product_checks), 7)
+        self.assertEqual(len(product_checks), 8)
         self.assertLessEqual(product_checks, set(selection['checks']))
 
     def test_smoke_helpers_select_their_tests_and_powershell_lint(self):
@@ -674,7 +674,7 @@ class Command(unittest.TestCase):
         self.assertNotIn('--product hull-amber\n', jade.stdout)
         generic = self.run_selector('tests/test_setup_wrapper.py')
         self.assertEqual(generic.returncode, 0, generic.stderr)
-        for name in ('hull-core', 'hull-amber', 'hull-cobalt', 'hull-jade', 'hull-opal', 'hull-quartz', 'hull-slate'):
+        for name in ('hull-core', 'hull-amber', 'hull-cobalt', 'hull-jade', 'hull-opal', 'hull-quartz', 'hull-slate', 'hull-jasper'):
             self.assertIn(f'--product {name}\n', generic.stdout)
 
     @unittest.skipUnless((ROOT / '.git').exists(), 'needs this checkout\'s history')

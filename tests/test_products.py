@@ -1,4 +1,4 @@
-"""Reference-only static checks for the seven product definitions (design D10)."""
+"""Reference-only static checks for the eight product definitions (design D10)."""
 import ast
 import importlib.util
 import json
@@ -28,8 +28,8 @@ import sandbox_profile  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 agent_profile = sandbox_profile.agent_profile
 PACKAGER_PATH = ROOT / '.github/scripts/package_release.py'
-REFERENCE_PRODUCTS = ('hull-amber', 'hull-cobalt', 'hull-core', 'hull-jade', 'hull-opal',
-                      'hull-quartz', 'hull-slate')
+REFERENCE_PRODUCTS = ('hull-amber', 'hull-cobalt', 'hull-core', 'hull-jade', 'hull-jasper',
+                      'hull-opal', 'hull-quartz', 'hull-slate')
 FAMILY_FILES = ('LICENSE', 'VERSION', 'CHANGELOG.md', 'docs/network-contract.md',
                 'setup/family-paths.json')
 FAMILY_TABLE = 'setup/family-paths.json'
@@ -37,6 +37,7 @@ README_LIMIT = 160
 LINK = re.compile(r'\[[^\]]+\]\(([^)]+)\)')
 MOUNT = re.compile(r'\$\{?(?:home|AGENT_HOME)\}?/([^:"\s}]+)')
 FLOAT_VALUES = frozenset(('latest', 'stable', 'main', 'master', 'edge', 'canary'))
+RUNTIME_DEPENDENCY_VERSION_ARGS = frozenset(('CPYTHON_VERSION',))
 _ASSEMBLERS = {}
 _PACKAGER = None
 
@@ -140,8 +141,8 @@ def landing_page_problems(root=ROOT, text=None):
     readme = (root / 'README.md').read_text(encoding='utf-8') if text is None else text
     lines = readme.splitlines()
     problems = []
-    if 'seven products: `hull-core`' not in readme or 'plus six AI coding agents' not in readme:
-        problems.append('README.md: does not introduce hull-core plus six AI coding agents as seven products')
+    if 'eight products: `hull-core`' not in readme or 'plus seven AI coding agents' not in readme:
+        problems.append('README.md: does not introduce hull-core plus seven AI coding agents as eight products')
     for name in load_assembler(root).list_products(root):
         profile = profile_of(root, name)
         row = landing_page_row(lines, name)
@@ -226,19 +227,21 @@ def cli_pin_problems(root, name):
         if arg_pins or file_pin:
             problems.append(f'{name}: CLI pin: reference definition declares a CLI pin')
         return problems
+    cli_arg_pins = {arg: value for arg, value in arg_pins.items()
+                    if arg not in RUNTIME_DEPENDENCY_VERSION_ARGS}
     for arg, value in sorted(arg_pins.items()):
         if value.lower() in FLOAT_VALUES or '$' in value:
             problems.append(f'{name}: CLI pin: {arg} is a floating pin: {value}')
-        elif value != expected:
+        elif arg not in RUNTIME_DEPENDENCY_VERSION_ARGS and value != expected:
             problems.append(f'{name}: CLI pin: {arg} is {value}, policy tested.cli is {expected}')
     if file_pin:
         if file_pin.lower() in FLOAT_VALUES:
             problems.append(f'{name}: CLI pin: .version is a floating pin: {file_pin}')
         elif file_pin != expected:
             problems.append(f'{name}: CLI pin: .version is {file_pin}, policy tested.cli is {expected}')
-    if not arg_pins and not file_pin:
+    if not cli_arg_pins and not file_pin:
         problems.append(f'{name}: CLI pin: no version pin matches policy tested.cli {expected}')
-    if arg_pins and file_pin:
+    if cli_arg_pins and file_pin:
         problems.append(f'{name}: CLI pin: definition declares both an ARG pin and .version')
     for number, line in enumerate(fragment.splitlines(), 1):
         if line.lstrip().startswith('#'):
@@ -338,6 +341,36 @@ def npm_ca_problems(name, fragment):
     guarded_count = stripped.count(guarded)
     if occurrences > guarded_count:
         problems.append(f'{name}: npm CA handling: misplaced or unguarded NODE_EXTRA_CA_CERTS occurrence')
+    return problems
+
+
+def pip_ca_problems(name, fragment):
+    """Problems of temporary build-ca trust around binary-only pip installs."""
+    problems = []
+    text = fragment.replace('\\\n', ' ')
+    steps = [line for line in text.splitlines() if re.match(r'^\s*RUN\b', line)]
+    pip_steps = [step for step in steps if re.search(r'\bpip\s+install\b', step)]
+    if re.search(r'(?m)^\s*(?:ENV|ARG)\b[^\n]*(?:PIP_CERT|SSL_CERT_FILE|REQUESTS_CA_BUNDLE)', text):
+        problems.append(f'{name}: pip CA handling: CA bundle is set with ENV or ARG')
+    if re.search(r'(?im)^(?:COPY|ADD)\b[^\n]*(?:build-ca|\.pem\b|\.crt\b|ca-?bundle|\bcerts?\b)', text):
+        problems.append(f'{name}: pip CA handling: CA/build-ca material is copied into the image')
+    for step in pip_steps:
+        bundle = '/tmp/pip-ca.pem'
+        if '--mount=type=secret,id=build-ca,required=false' not in step:
+            problems.append(f'{name}: pip CA handling: pip step does not mount option build-ca')
+        if f'cp /etc/ssl/certs/ca-certificates.crt {bundle}' not in step:
+            problems.append(f'{name}: pip CA handling: temporary bundle omits system roots')
+        guarded = f'if [ -s /run/secrets/build-ca ]; then cat /run/secrets/build-ca >> {bundle}; fi'
+        if guarded not in step:
+            problems.append(f'{name}: pip CA handling: build-ca is not appended guardedly')
+        if not re.search(rf'PIP_CERT={re.escape(bundle)}\s+[^;&]*pip\s+install\b', step):
+            problems.append(f'{name}: pip CA handling: pip install does not receive PIP_CERT')
+        if '--only-binary=:all:' not in step:
+            problems.append(f'{name}: pip CA handling: pip install is not binary-only')
+        install = re.search(r'\bpip\s+install\b', step)
+        removal = re.search(r'\brm\s+-f\s+' + re.escape(bundle) + r'\b', step)
+        if removal is None or install is None or removal.start() < install.end():
+            problems.append(f'{name}: pip CA handling: temporary bundle is not removed after pip install in its step')
     return problems
 
 
@@ -639,7 +672,7 @@ class StaticProductTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def test_seven_product_definitions_and_launcher_data(self):
+    def test_eight_product_definitions_and_launcher_data(self):
         self.assertEqual(self.names, list(REFERENCE_PRODUCTS))
         for name in self.names:
             with self.subTest(product=name):
@@ -665,7 +698,8 @@ class StaticProductTests(unittest.TestCase):
         for name in self.names:
             with self.subTest(product=name):
                 fragment = (ROOT / 'products' / name / 'Containerfile.agent').read_text(encoding='utf-8')
-                problems = download_problems(ROOT, name) + npm_ca_problems(name, fragment)
+                problems = (download_problems(ROOT, name) + npm_ca_problems(name, fragment)
+                            + pip_ca_problems(name, fragment))
                 self.assertEqual(problems, [])
 
     def test_build_contexts_admit_copy_inputs(self):
@@ -836,7 +870,7 @@ class RealProductIsolationTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def test_seven_real_trees_stay_isolated(self):
+    def test_eight_real_trees_stay_isolated(self):
         definitions = {name: set(definition_files(ROOT, name)) for name in self.names}
         profiles = {name: profile_of(ROOT, name) for name in self.names}
         reference = self.assembler.REFERENCE_PRODUCT
@@ -933,6 +967,56 @@ class ProductMutationTests(unittest.TestCase):
         problems = cli_pin_problems(self.checkout, 'hull-jade')
         self.assert_named(problems, 'hull-jade', 'CLI pin')
 
+    def test_runtime_dependency_floating_pin_mutation_fails(self):
+        fragment = self.checkout / 'products/hull-jasper/Containerfile.agent'
+        text = fragment.read_text(encoding='utf-8')
+        fragment.write_text(text.replace('ARG CPYTHON_VERSION=3.14.11+20261215',
+                                         'ARG CPYTHON_VERSION=latest', 1), encoding='utf-8')
+        self.assert_named(cli_pin_problems(self.checkout, 'hull-jasper'), 'hull-jasper', 'CLI pin')
+
+    def test_runtime_dependency_version_does_not_mask_cli_mismatch(self):
+        fragment = self.checkout / 'products/hull-jasper/Containerfile.agent'
+        text = fragment.read_text(encoding='utf-8')
+        fragment.write_text(text.replace('ARG MISTRAL_VIBE_VERSION=3.2.10',
+                                         'ARG MISTRAL_VIBE_VERSION=3.2.9', 1), encoding='utf-8')
+        self.assert_named(cli_pin_problems(self.checkout, 'hull-jasper'), 'hull-jasper', 'CLI pin')
+
+    def test_broken_pip_ca_mutation_fails(self):
+        fragment = self.checkout / 'products/hull-jasper/Containerfile.agent'
+        text = fragment.read_text(encoding='utf-8').replace(
+            'if [ -s /run/secrets/build-ca ]; then cat /run/secrets/build-ca >> /tmp/pip-ca.pem; fi',
+            'true', 1)
+        fragment.write_text(text, encoding='utf-8')
+        self.assert_named(pip_ca_problems('hull-jasper', text), 'hull-jasper', 'pip CA handling')
+
+    def test_pip_ca_mutations_are_rejected(self):
+        source = (self.checkout / 'products/hull-jasper/Containerfile.agent').read_text(encoding='utf-8')
+        guarded = 'if [ -s /run/secrets/build-ca ]; then cat /run/secrets/build-ca >> /tmp/pip-ca.pem; fi'
+        cases = {
+            'multiline ENV': source.replace('ENV VIBE_HOME=',
+                'ENV PIP_CERT=/tmp/pip-ca.pem \\\n    VIBE_HOME=', 1),
+            'remove before install': source.replace(
+                'PIP_CERT=/tmp/pip-ca.pem /opt/vibe-venv/bin/pip install',
+                'rm -f /tmp/pip-ca.pem; PIP_CERT=/tmp/pip-ca.pem /opt/vibe-venv/bin/pip install', 1)
+                .replace('    rm -f /tmp/pip-ca.pem; \\\n', '    true; \\\n', 1),
+            'copied build-ca': source.replace('COPY network/relay.py',
+                'COPY build-ca.pem /tmp/build-ca.pem\nCOPY network/relay.py', 1),
+            'unguarded append': source.replace(guarded, 'cat /run/secrets/build-ca >> /tmp/pip-ca.pem', 1),
+            'missing binary-only': source.replace('--only-binary=:all: ', '', 1),
+        }
+        expected = {
+            'multiline ENV': 'CA bundle is set with ENV or ARG',
+            'remove before install': 'not removed after pip install',
+            'copied build-ca': 'CA/build-ca material',
+            'unguarded append': 'appended guardedly',
+            'missing binary-only': 'not binary-only',
+        }
+        for label, mutated in cases.items():
+            with self.subTest(label=label):
+                problems = pip_ca_problems('hull-jasper', mutated)
+                self.assert_named(problems, 'hull-jasper', 'pip CA handling')
+                self.assertTrue(any(expected[label] in item for item in problems), problems)
+
     def test_unguarded_node_extra_ca_certs_mutation_fails_and_names_product_and_rule(self):
         fragment_path = self.checkout / 'products/hull-amber/Containerfile.agent'
         fragment = fragment_path.read_text(encoding='utf-8')
@@ -1018,14 +1102,27 @@ class FamilyReservedPathsTests(unittest.TestCase):
 AGENT_CAPABILITY_PREFIX = 'agent-'
 
 
-def agent_capability_problems(product_names, reference_name, capability_names):
-    """Products other than the reference need their agent-* capability, and vice versa."""
+def pending_capability_names(root):
+    """Active change capabilities that have not yet been synced to main specs."""
+    changes = Path(root) / 'openspec/changes'
+    if not changes.is_dir():
+        return set()
+    pending = set()
+    for path in changes.glob('*/specs/agent-*/spec.md'):
+        if path.relative_to(changes).parts[0] != 'archive':
+            pending.add(path.parent.name)
+    return pending
+
+
+def agent_capability_problems(product_names, reference_name, capability_names, pending_capability_names=()):
+    """Products need an active capability; main-spec capabilities cannot be orphaned."""
     products = set(product_names)
     capabilities = set(capability_names)
+    pending = set(pending_capability_names)
     problems = []
     for product in sorted(products - {reference_name}):
         capability = AGENT_CAPABILITY_PREFIX + product
-        if capability not in capabilities:
+        if capability not in capabilities and capability not in pending:
             problems.append(f'product {product} has no {capability} capability')
     for capability in sorted(name for name in capabilities if name.startswith(AGENT_CAPABILITY_PREFIX)):
         product = capability[len(AGENT_CAPABILITY_PREFIX):]
@@ -1046,7 +1143,8 @@ class AgentCapabilities(unittest.TestCase):
 
     def test_real_agent_capabilities_match_products(self):
         reference = load_assembler(ROOT).REFERENCE_PRODUCT
-        self.assertEqual(agent_capability_problems(self.products(), reference, self.capabilities()), [])
+        self.assertEqual(agent_capability_problems(self.products(), reference, self.capabilities(),
+                                                   pending_capability_names(ROOT)), [])
 
     def test_product_without_its_capability_is_named(self):
         problems = agent_capability_problems({'hull-core', 'example'}, 'hull-core', {'agent-hull-core'})
@@ -1060,6 +1158,42 @@ class AgentCapabilities(unittest.TestCase):
     def test_matching_product_and_capability_pass(self):
         self.assertEqual(
             agent_capability_problems({'hull-core', 'example'}, 'hull-core', {'agent-example'}), [])
+
+    def test_product_capability_in_active_change_passes(self):
+        self.assertEqual(agent_capability_problems({'hull-core', 'example'}, 'hull-core', set(),
+                                                   {'agent-example'}), [])
+
+    def test_archive_only_product_capability_fails(self):
+        self.assertTrue(agent_capability_problems({'hull-core', 'example'}, 'hull-core', set()),
+                        'archived capabilities are not passed as pending')
+
+    def test_active_change_capability_without_product_is_not_orphaned(self):
+        self.assertEqual(agent_capability_problems({'hull-core'}, 'hull-core', set(), {'agent-example'}), [])
+
+    def test_orphan_main_capability_still_fails_with_pending_capability(self):
+        problems = agent_capability_problems({'hull-core'}, 'hull-core', {'agent-example'}, {'agent-other'})
+        self.assertTrue(any('agent-example' in problem for problem in problems), problems)
+
+    def test_pending_names_come_only_from_active_change_specs(self):
+        with tempfile.TemporaryDirectory(prefix='agent-capabilities-') as directory:
+            root = Path(directory)
+            active = root / 'openspec/changes/add-example/specs/agent-example/spec.md'
+            archived = root / 'openspec/changes/archive/2027-01-01-old/specs/agent-old/spec.md'
+            for path in (active, archived):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('# capability\n', encoding='utf-8')
+            pending = pending_capability_names(root)
+            self.assertEqual(pending, {'agent-example'})
+            self.assertEqual(agent_capability_problems({'hull-core', 'example'}, 'hull-core', set(), pending), [])
+            self.assertTrue(any('agent-old' in problem for problem in agent_capability_problems(
+                {'hull-core', 'old'}, 'hull-core', set(), pending)))
+            self.assertEqual(agent_capability_problems({'hull-core'}, 'hull-core', set(), pending), [])
+            main_orphan = root / 'openspec/specs/agent-orphan/spec.md'
+            main_orphan.parent.mkdir(parents=True)
+            main_orphan.write_text('# capability\n', encoding='utf-8')
+            main_names = {path.parent.name for path in (root / 'openspec/specs').glob('*/spec.md')}
+            self.assertTrue(any('agent-orphan' in problem for problem in agent_capability_problems(
+                {'hull-core'}, 'hull-core', main_names, pending)))
 
 
 if __name__ == '__main__':

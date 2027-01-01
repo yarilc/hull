@@ -462,11 +462,16 @@ def _build_https_hosts(profile):
     hosts = list(COMMON_BUILD_HOSTS)
     fragment = REFERENCE / 'products' / profile.name / 'Containerfile.agent'
     if fragment.is_file():
-        for line in fragment.read_text(encoding='utf-8').splitlines():
+        source = fragment.read_text(encoding='utf-8')
+        for line in source.splitlines():
             if line.lstrip().startswith('#'):
                 continue
             for match in HTTPS_URL_RE.finditer(line):
                 host = match[1].lower()
+                if host not in hosts:
+                    hosts.append(host)
+        if re.search(r'(?m)^(?!\s*#).*\bpip\s+install\b', source):
+            for host in ('pypi.org', 'files.pythonhosted.org'):
                 if host not in hosts:
                     hosts.append(host)
     return ', '.join(f'`{host}`' for host in hosts)

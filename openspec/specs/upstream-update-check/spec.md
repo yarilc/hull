@@ -252,6 +252,10 @@ Each agent CLI input SHALL have its owner location in the monorepo, under `produ
 - **WHEN** `inventory` runs on the monorepo alone
 - **THEN** every agent CLI input has its owner and its definition copies in scope, and the scan of `products/` reports no undeclared pin
 
+#### Scenario: Product fragment with auxiliary runtime pin
+- **WHEN** `products/hull-jasper/Containerfile.agent` pins both `MISTRAL_VIBE_VERSION` and `CPYTHON_VERSION`
+- **THEN** `mistral-vibe` owns `MISTRAL_VIBE_VERSION` with `products/hull-jasper/agent/policies/default.json` as its copy, `cpython-3.14` owns `CPYTHON_VERSION`, and `inventory --repo hull` reports no gap or differing copy
+
 #### Scenario: Version file of a product
 - **WHEN** the scan reads `products/hull-quartz/.version`
 - **THEN** the `version-file` pattern applies to it, and the `pi` input's owner location reads it

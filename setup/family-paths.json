@@ -5,6 +5,7 @@
     "hull-amber": {"config": ".claude", "shared_dirs": [], "cache_dirs": [], "scratch_dirs": [], "agent_mounts": []},
     "hull-cobalt": {"config": ".gemini", "shared_dirs": [], "cache_dirs": [], "scratch_dirs": [], "agent_mounts": []},
     "hull-jade": {"config": ".codex", "shared_dirs": [], "cache_dirs": [], "scratch_dirs": [], "agent_mounts": []},
+    "hull-jasper": {"config": ".vibe", "shared_dirs": [], "cache_dirs": [], "scratch_dirs": [], "agent_mounts": []},
     "hull-opal": {"config": ".rovodev", "shared_dirs": [".config/acli"], "cache_dirs": [".local/share/acli"], "scratch_dirs": [], "agent_mounts": []},
     "hull-quartz": {"config": ".pi", "shared_dirs": [], "cache_dirs": [], "scratch_dirs": [], "agent_mounts": []},
     "hull-slate": {"config": ".config/opencode",

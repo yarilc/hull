@@ -17,7 +17,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER_TOOL = ROOT / 'tools/release-run.sh'
-AGENT_PRODUCTS = ('hull-amber', 'hull-cobalt', 'hull-jade', 'hull-opal', 'hull-quartz', 'hull-slate')
+AGENT_PRODUCTS = ('hull-amber', 'hull-cobalt', 'hull-jade', 'hull-opal', 'hull-quartz', 'hull-slate', 'hull-jasper')
 PRODUCTS = ('hull-core', *AGENT_PRODUCTS)
 GUIDELINES = 'python3 -I tools/parity.py check block'
 REFERENCE_MODES = ('setup-runtime', 'runtime', 'mux', 'network')

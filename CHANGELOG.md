@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **hull-jasper**: add Mistral Vibe with pinned CPython and CLI inputs,
+  separate account/API provider profiles, setup guidance, and product tests.
+
+
 ## [1.3.0]
 
 ### Added
