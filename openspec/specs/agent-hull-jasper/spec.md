@@ -25,15 +25,20 @@ Define what the `hull-jasper` product adds for Mistral Vibe CLI (`vibe`) to the 
 - **THEN** `--auto-approve` is not added
 
 ### Requirement: Separate Mistral authentication profiles
-Provider mode SHALL require a named protected profile. `mistral-api` SHALL allow only `api.mistral.ai:443`. `mistral-account` SHALL allow only `auth.mistral.ai:443`, `api.mistral.ai:443`, and `console.mistral.ai:443`, and declare `login_args` `["--setup"]`. A provider session SHALL forward `MISTRAL_API_KEY` by name only when the selected policy profile is `mistral-api` and the variable is set.
+Provider mode SHALL require a named protected profile. `mistral-api` SHALL allow only `api.mistral.ai:443`. `mistral-account` SHALL allow only `auth.mistral.ai:443`, `api.mistral.ai:443`, `console.mistral.ai:443`, and `chat.mistral.ai:443`, and declare `login_args` `["--setup"]`. A provider session SHALL forward `MISTRAL_API_KEY` by name only when the selected policy profile is `mistral-api` and the variable is set.
 
 #### Scenario: API and account inventories
 - **WHEN** `mistral-api` is selected
-- **THEN** only `api.mistral.ai:443` is reachable, and account, console, managed-config, telemetry, experiment, and update hosts are denied
-- **AND** `mistral-account` allows exactly `auth.mistral.ai`, `api.mistral.ai`, and `console.mistral.ai` on port `443`
+- **THEN** only `api.mistral.ai:443` is allowed by the default provider profile
+- **AND** `mistral-account` allows exactly `auth.mistral.ai`, `api.mistral.ai`, `console.mistral.ai`, and `chat.mistral.ai` on port `443`
+
+#### Scenario: Account-only hosts are denied in API mode
+- **WHEN** a provider session using `mistral-api` attempts a CONNECT tunnel to `auth.mistral.ai:443`, `console.mistral.ai:443`, or `chat.mistral.ai:443`
+- **THEN** the proxy denies it with a policy reason and records only the sanitized host, port, and reason
+- **AND** no policy is extended automatically
 
 #### Scenario: Excluded and optional hosts are denied
-- **WHEN** a provider session attempts a CONNECT tunnel to `chat.mistral.ai`, `api.eu.mistral.ai`, `api.us.mistral.ai`, `experiments.mistral.services`, `o4507101628137472.ingest.de.sentry.io`, or `pypi.org`
+- **WHEN** a provider session using either default profile attempts a CONNECT tunnel to `api.eu.mistral.ai`, `api.us.mistral.ai`, `experiments.mistral.services`, `o4507101628137472.ingest.de.sentry.io`, or `pypi.org`
 - **THEN** the proxy denies it with a policy reason and records only the sanitized host, port, and reason
 - **AND** no policy is extended automatically
 
@@ -46,7 +51,6 @@ Provider mode SHALL require a named protected profile. `mistral-api` SHALL allow
 - **WHEN** provider mode selects `mistral-account` with no `MISTRAL_API_KEY`
 - **THEN** the wrapper does not require an API key to start that account session
 - **AND** the same outer destination and IPC restrictions apply
-
 ### Requirement: Authenticated account-profile verification and reduction evidence
 Real Mistral account compatibility and any host reduction of `mistral-account` SHALL count as accepted only after operator-run checks pass through the restricted wrapper: fresh isolated device-code login (`--setup`), an ordinary request, and token refresh after expiry, with sanitized denial records reviewed. Automated tests SHALL NOT use real credentials.
 
