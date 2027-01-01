@@ -2,6 +2,9 @@
 
 Date: 2027-01-01
 
+Runner follow-up from base commit `3298f21` addressed verifier metadata and
+link findings.
+
 ## Operator-supplied historical evidence
 
 The operator supplied sanitized evidence from Mistral Vibe 3.2.10 under the
@@ -50,9 +53,14 @@ Checks completed:
 - `python3 -I tools/assemble.py check`: PASS.
 - `python3 -I tools/render_docs.py --check`: PASS.
 - `python3 -I tools/legacy-names.py`: PASS.
-- `python3 -I -B tools/product-tests.py --product hull-jasper`: PASS, 68
-  tests, 8 expected opt-in/runtime skips. Ran in `localhost/docgen:1.1.0`
-  with private tmpfs storage, `TMPDIR=/work/scratch` and
+- `python3 -I -B tools/product-tests.py --product hull-jasper`: PASS, 68 ran,
+  60 passed, 8 skipped, 0 failures. Five skips were runtime-only: two Jasper
+  image checks requiring `HULL_RUNTIME_TESTS=1`, one guarded network runtime
+  requiring opt-in rootless Podman, and two WSL setup runtime checks. Three
+  skips covered reference-image/shell-equivalence assumptions: the shell-mode
+  equivalence case, a reference image without the agent CLI, and a reference
+  image expected to start Bash. Ran in `localhost/docgen:1.1.0` with private
+  tmpfs storage, `HOME=/work/home`, `TMPDIR=/work/scratch`, and
   `HULL_TEST_TMPDIR=/work/scratch`.
 - Python 3.9 `compile()` of `test_network_runtime_agent.py` and
   `test_wrapper_agent.py`: PASS, two files, using `localhost/al2023-systemd:1.1.0`.
@@ -60,10 +68,23 @@ Checks completed:
 - An assembled `README.md` and `help/main.txt` explicitly show the four
   account hosts and the single API host. The setup notes, readme notes, help
   source, and launcher test map have no competing host inventory.
-- The selected ten-module `python3 -B tools/parallel_tests.py` command ran
-  in `localhost/docgen:1.1.0` with private tmpfs storage, `HOME=/work/home`,
-  `TMPDIR=/work/scratch`, and `HULL_TEST_TMPDIR=/work/scratch`: 606 tests,
-  3 failure instances and 1 expected skip. The three failures are two
+- The selected ten-module host suite ran in `localhost/docgen:1.1.0` with
+  private tmpfs storage, `HOME=/work/home`, `TMPDIR=/work/scratch`, and
+  `HULL_TEST_TMPDIR=/work/scratch`: 606 tests, 3 failure instances and 1
+  expected skip. Provisioning mounted `/usr/bin/git` read-only as `/usr/bin/git`,
+  mounted the checkout read-only at `/source`, copied it with
+  `cp -r /source/. /work/src/`, and chowned `/work/src`, `/work/scratch`,
+  `/work/home`, and the bound log directory to UID/GID 1000. The suite then ran
+  as that user through `setpriv --reuid=1000 --regid=1000 --clear-groups`. The
+  exact in-container command was:
+
+  ```sh
+  cd /work/src
+  export HOME=/work/home TMPDIR=/work/scratch HULL_TEST_TMPDIR=/work/scratch
+  python3 -B tools/parallel_tests.py test_alignment test_assemble test_launcher test_macos_launcher test_products test_release_packaging test_render_docs test_setup test_update_check test_verify_published_release
+  ```
+
+  The three failures are two
   subcases of `test_launcher.LauncherHostStateTests.test_selinux_launch_labels_only_the_directories_it_creates`
   and `test_setup.SetupTests.test_selinux_smoke_labels_only_its_disposable_workspace`.
   Running those exact tests from the unchanged `120bca21` baseline reproduced
@@ -88,6 +109,13 @@ Checks completed:
   same input bytes apply before and after the JSON-only policy revision.
 
 `git diff --cached --check`, `python3 -I -B .github/scripts/privacy.py staged`,
-and strict OpenSpec validation passed on the staged candidate. The post-commit
+and strict OpenSpec validation passed on the staged candidate. After the
+follow-up commit, `git diff --check 120bca21..HEAD` passed, and the post-commit
 privacy scan passed with `python3 -I -B .github/scripts/privacy.py check
 --ref HEAD`.
+
+The runner follow-up re-ran `python3 -I -B tests/test_products.py` (43 tests,
+PASS), assembly check, rendered-doc check, legacy-name check, and the Jasper
+host product suite (68 ran, 60 passed, 8 skipped, 0 failures). The revised
+`tested.authentication` summary is 119 characters and identifies the v1
+startup denial and all three pending checks.

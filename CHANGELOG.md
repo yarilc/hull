@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **hull-jasper Mistral account policy `mistral-2027-01-01-v2`**: add
+- **hull-jasper**: Mistral account policy `mistral-2027-01-01-v2` adds
   `chat.mistral.ai:443` to the account profile while keeping `mistral-api`
   limited to `api.mistral.ai:443`. Refresh protected installations from the
   updated assembled tree and requalify. Advanced setup may reuse a matching

@@ -10,7 +10,7 @@ Windows or macOS use or add no information: record "Open items review
 
 ## Jasper Mistral account verification
 
-The operator-supplied v1 results and policy v2 change record are in [verification.md](../../changes/update-hull-jasper-account-policy/verification.md); the durable record after closure will be [the archived verification](../../changes/archive/2027-01-01-update-hull-jasper-account-policy/verification.md). Pending operator checks: repeat account login and ordinary requests under v2 with zero denials on macOS aarch64 and Windows x86_64, verify token refresh after expiry, and verify a real API key session under the API-only profile.
+The operator-supplied v1 results and policy v2 change record are in the [archived verification](../../changes/archive/2027-01-01-update-hull-jasper-account-policy/verification.md). Pending operator checks: repeat account login and ordinary requests under v2 with zero denials on macOS aarch64 and Windows x86_64, verify token refresh after expiry, and verify a real API key session under the API-only profile.
 
 ## Host runs of v1.3.0
 

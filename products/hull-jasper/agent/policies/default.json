@@ -6,7 +6,7 @@
   "tested": {
     "cli": "3.2.10 (static wheel and vibe-rs endpoint inventory on 2027-01-01)",
     "node": "not used",
-    "authentication": "v1 2027-01-01 mac/win: build/login/request OK; chat denied each; no telemetry/experiment/update. v2/expiry/API pending."
+    "authentication": "v1 2027-01-01 mac/win builds/login/requests OK; 1 chat startup denial each; no telem/exp/update; v2/refresh/API pending"
   },
   "profiles": {
     "mistral-account": {"authentication": "account", "disable_optional_traffic": true, "destinations": [{"host": "auth.mistral.ai", "port": 443}, {"host": "api.mistral.ai", "port": 443}, {"host": "console.mistral.ai", "port": 443}, {"host": "chat.mistral.ai", "port": 443}]},
