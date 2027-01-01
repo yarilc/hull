@@ -290,3 +290,9 @@ Manual:
 Selects everything: tests/run-runtime.sh (listed in "full")
 map sha256 b211aab1089e114290c699da8ab7b82721efda39509224b75d71c703c0c41b37
 ```
+
+## Candidate privacy
+
+`python3 -I -B .github/scripts/privacy.py check --ref HEAD` passed (exit 0)
+after commit `2c75c55b7ea0c75a6e5d57d81ff47573a1bff30e`. The completion record
+commit is subject to the same staged and committed-ref checks.
