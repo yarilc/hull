@@ -8,8 +8,10 @@ egress controls. See the [shared setup guide](../../../docs/templates/setup.md.t
 ## Authentication
 
 The mistral-account provider uses Vibe's device-code flow and permits
-auth.mistral.ai, api.mistral.ai, and console.mistral.ai. Run
-hull-jasper --setup to start sign-in. The mistral-api provider permits only
+auth.mistral.ai, api.mistral.ai, console.mistral.ai, and chat.mistral.ai.
+The chat host serves Vibe managed configuration at
+`/api/v1/code/managed-config` once per startup. Run `hull-jasper --setup` to
+start sign-in. The mistral-api provider permits only
 api.mistral.ai and forwards MISTRAL_API_KEY by name.
 
 Vibe stores authentication method state under ~/.vibe. After using

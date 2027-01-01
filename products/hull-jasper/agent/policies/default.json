@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "revision": "mistral-2027-01-01-v1",
+  "revision": "mistral-2027-01-01-v2",
   "source_date": "2027-01-01",
   "sources": ["https://docs.mistral.ai/", "https://github.com/mistralai/mistral-vibe"],
   "tested": {
     "cli": "3.2.10 (static wheel and vibe-rs endpoint inventory on 2027-01-01)",
     "node": "not used",
-    "authentication": "unverified: operator Mistral account device-code sign-in, request, refresh and API key checks not yet run"
+    "authentication": "v1 2027-01-01 mac/win: build/login/request OK; chat denied each; no telemetry/experiment/update. v2/expiry/API pending."
   },
   "profiles": {
-    "mistral-account": {"authentication": "account", "disable_optional_traffic": true, "destinations": [{"host": "auth.mistral.ai", "port": 443}, {"host": "api.mistral.ai", "port": 443}, {"host": "console.mistral.ai", "port": 443}]},
+    "mistral-account": {"authentication": "account", "disable_optional_traffic": true, "destinations": [{"host": "auth.mistral.ai", "port": 443}, {"host": "api.mistral.ai", "port": 443}, {"host": "console.mistral.ai", "port": 443}, {"host": "chat.mistral.ai", "port": 443}]},
     "mistral-api": {"authentication": "api", "disable_optional_traffic": true, "destinations": [{"host": "api.mistral.ai", "port": 443}]}
   }
 }

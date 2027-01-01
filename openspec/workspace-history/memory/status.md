@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-31
+Updated: 2027-01-01
 
 - **Monorepo cutover complete:** Phases 1, 2 and 3 merged onto `main`
   (`13637ce0`), pushed and verified at `4171d540`. Phase 3,
@@ -23,8 +23,8 @@ Updated: 2026-12-31
   `main` in every kit now also holds the 2026-12-31 documentation alignment
   commits below, awaiting push.
 - **Monorepo layout:** `hull` is the Hull monorepo. `products/<name>/`
-  defines the seven products (`hull-core`, `hull-amber`, `hull-cobalt`,
-  `hull-jade`, `hull-opal`, `hull-quartz`, `hull-slate`), assembled on demand
+  defines the eight products (`hull-core`, `hull-amber`, `hull-cobalt`,
+  `hull-jade`, `hull-opal`, `hull-quartz`, `hull-slate`, `hull-jasper`), assembled on demand
   by `tools/assemble.py`; `entry/`, `launcher/`, `network/`, `setup/` and the
   shared tests are single copies, and `tests/products/<name>/` holds
   product-specific cases. The six wrapper repositories no longer release;
@@ -47,6 +47,7 @@ Updated: 2026-12-31
     `jvm-toolchain` `7f6ae57d`, `python-toolchain` `179498f5`), and
     `align-node-rocky9-rust-kits-docs` (`node-toolchain` `4ac12789`,
     `rocky9-systemd-toolchain` `c14c241b`, `rust-toolchain` `c98ce908`).
+- **Jasper:** merged at `120bca21` on 2027-01-01. The archived [add-hull-jasper verification](../../changes/archive/2027-01-01-add-hull-jasper/verification.md) records its baseline validation.
 - **Release model:** continuous-cycle work merges on `main`; a product release
   is one annotated `vX.Y.Z` tag in `hull`, with `VERSION` and
   `CHANGELOG.md` at `X.Y.Z`, a candidate smoke record in `release-smoke.json`,
