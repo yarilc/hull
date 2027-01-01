@@ -2,39 +2,40 @@
 
 ## Selection
 
-`python3 -I -B tools/select-tests.py main HEAD` selected 43 changed paths in the default tier. The map SHA-256 was `36210e2570aa010fa4a4ce46ad113a201f0f3af2f152b46abf5f1f36c652a862`. The selector included all unit modules, eight product suites, ShellCheck, Python 3.9 compilation, static checks, and the `hull-core` runner modes.
+`python3 -I -B tools/select-tests.py main HEAD` selected 41 changed paths in the default tier. The map SHA-256 was `36210e2570aa010fa4a4ce46ad113a201f0f3af2f152b46abf5f1f36c652a862`.
+
+The selected unit modules were `test_alignment`, `test_areas`, `test_assemble`, `test_image_pins`, `test_launcher`, `test_macos_launcher`, `test_network_runtime`, `test_network_tls_fixture`, `test_parity`, `test_product_tests`, `test_products`, `test_release_packaging`, `test_release_run`, `test_render_docs`, `test_runtime`, `test_setup`, `test_setup_runtime`, `test_setup_wrapper`, `test_toolchains`, `test_update_check`, `test_verify_published_release`, and `test_wrapper` (22 modules).
+
+The selector chose these 12 changed Python files for Python 3.9 compilation: `tests/products/hull-jasper/test_image_pins_agent.py`, `tests/products/hull-jasper/test_network_runtime_agent.py`, `tests/products/hull-jasper/test_runtime_agent.py`, `tests/products/hull-jasper/test_setup_runtime_agent.py`, `tests/products/hull-jasper/test_setup_wrapper_agent.py`, `tests/products/hull-jasper/test_wrapper_agent.py`, `tests/test_areas.py`, `tests/test_products.py`, `tests/test_release_run.py`, `tests/test_render_docs.py`, `tests/test_update_check.py`, and `tools/render_docs.py`.
 
 ## Static and repository checks
 
-- `python3 -I -B tools/assemble.py list`: listed all eight products.
 - `python3 -I -B tools/assemble.py check`: passed.
 - `python3 -I -B tools/render_docs.py --check`: passed.
 - `python3 -I -B tools/legacy-names.py`: passed.
-- `python3 -I -B tools/parity.py check block`: `block: aligned`, `claude: aligned`.
+- `python3 -I -B tools/parity.py check block`: block and claude aligned.
 - `python3 -I -B tools/update-check.py inventory --repo hull`: zero inventory gaps and zero differing copies.
 - `openspec validate add-hull-jasper --strict`: passed.
-- `python3 -I -B .github/scripts/privacy.py staged`: passed before commit.
-- `python3 -I -B .github/scripts/privacy.py check --ref add-hull-jasper`: passed after commit.
-- `bash tools/shellcheck.sh .`: passed. Podman emitted only the expected amd64 image on arm64 warning.
-- `bash tools/powershell.sh .`: passed, including 78 PowerShell cases and 7 product-selection cases; zero failures.
-- `git diff --check main..HEAD`: passed after commit.
-- Python 3.9.25 compiled all 12 changed Python files selected by the map in `localhost/al2023-systemd:1.1.0`.
+- `python3 -I -B .github/scripts/privacy.py staged`: passed before the code commit; `privacy.py check --ref add-hull-jasper` passed after it.
+- `git diff --check main..HEAD`: passed.
+- `bash tools/shellcheck.sh .`: passed; Podman emitted only the expected amd64 image on arm64 warning.
+- `bash tools/powershell.sh .`: 78 PowerShell cases and 7 product-selection cases passed, zero failures.
+- Python 3.9.25 in `localhost/al2023-systemd:1.1.0` compiled all 12 selected changed Python files.
 
 ## Unit and product suites
 
-All containerized host suites ran as UID 1000 in `localhost/docgen:1.1.0`, with the checkout copied into a private native `/work` tmpfs. The all-product and Jasper-only runs each used four workers. The full unit suite used one worker to avoid a worker being killed under memory pressure when the npm metadata test ran concurrently.
+The selected changed static and unit suites ran in `localhost/docgen:1.1.0` as UID 1000, with `/work` on a private native tmpfs. The command was `python3 -B tools/parallel_tests.py -j 1 test_alignment test_areas test_assemble test_image_pins test_products test_product_tests test_render_docs test_update_check test_release_run test_toolchains`. It reported `Ran 356 tests: 350 passed, 6 skipped, 0 failures`.
 
-- `python3 -B tools/parallel_tests.py -j 1`: 1,598 passed, 109 skipped, zero failures. A private `curl` prerequisite stub was on `PATH` for this unit run; `test_spike_rovo_dev` supplies its own synthetic CLI for every network-facing case and did not invoke the stub.
-- `python3 -I tools/product-tests.py --product all`: all eight products passed; 796 tests, 318 skipped, zero failures.
-- `python3 -I tools/product-tests.py --product hull-jasper`: 56 passed, 8 skipped, zero failures (64 total).
-- Jasper `--mode runtime`, `--mode setup-runtime`, and `--mode network` test classes were skipped because `HULL_RUNTIME_TESTS=1` requires unavailable image-backed runtime prerequisites.
+All eight product suites also ran in the same container with four workers. `python3 -I -B tools/product-tests.py --product all` reported `Ran 796 tests: 478 passed, 318 skipped, 0 failures`. The Jasper-only suite reported `Ran 64 tests: 56 passed, 8 skipped, 0 failures`.
 
-The Jasper test changes now cover a disposable allowlisted build context; production-wrapper runtime assertions for the dynamically read Vibe pin, fixed environment, and noexec `/tmp`; fake-Podman launcher behavior across all network modes; opt-in guarded provider traffic; reusable pin and CA validators with negative mutations; an active-versus-archived capability checkout; and PTY account readiness. Documentation and the launcher test map describe these cases.
+The Jasper host suite ran with `HULL_RUNTIME_TESTS` unset. Its three real-Podman tests were skipped by their opt-in guards: two Jasper runtime image tests and one provider network runtime test. Two setup-runtime cases separately require WSL. The other three Jasper skips cover shared shell equivalence and reference-image fixtures. These host-suite skips are separate from the image-backed CLI runner modes: `localhost/hull-core:latest` and `localhost/hull-core-guard-toolchain:development` are both absent, so the selector's `hull-core --mode` commands cannot start their image-backed tests.
+
+The repaired Jasper checks cover the full qualification/setup installation dependency set and host-side import, production proxy image preparation with immutable ID, credential-free runtime environments, exact retained denial records for provider profiles, EOF handling, Vibe install/version and per-architecture pin checks with negative mutations, curl CA trust mutations, reserved environment behavior in all network modes, unset environment forwarding, exact exclusion arguments, and shell/probe command shapes.
 
 ## Offline package dry run
 
-`python3 -I -B .github/scripts/package_release.py --product all --output-dir <scratch> --source-repository example/hull --source-revision 89106973484a8443eb5ecdbd841f2013b2c934b8` and `python3 -I -B .github/scripts/package_release.py --verify-archives <scratch>` passed after the final code commit. The dry run produced 16 archives and 16 sorted `SHA256SUMS` entries; privacy, links, extracted self-checks, `--hull-version`, and `--hull-help` passed. The scratch output was removed.
+`python3 -I -B .github/scripts/package_release.py --product all --output-dir <scratch> --source-repository example/hull --source-revision 7b8c594ebe6f0446e906c8e6328e68c87f068d82` and `python3 -I -B .github/scripts/package_release.py --verify-archives <scratch>` passed. The run produced 16 archives and 16 sorted `SHA256SUMS` entries; archive privacy, links, extracted checks, `--hull-version`, and `--hull-help` passed. Scratch output was removed.
 
-## Image-backed checks and follow-up
+## Image-backed build limits
 
-The selector's image-backed runner modes need `localhost/hull-core:latest` and `localhost/hull-core-guard-toolchain:development`; neither image is available in this session. Running the assembled wrapper's `--hull-build` directly returned `remote TCP/SSH Podman contexts are not supported; use a local Unix socket`. The session's direct build attempt also could not resolve `deb.debian.org` from the nested build environment. The Jasper image build and image-backed build, runtime, qualification, setup-runtime, and network modes are therefore recorded as unavailable and move to **Follow-up after closure**, per `AGENTS.md`.
+The selector's image-backed `hull-core --mode` checks are blocked before test execution by the two missing local images named above. Separately, a direct Jasper wrapper `--hull-build` attempt rejected the configured remote TCP Podman context (`remote TCP/SSH Podman contexts are not supported; use a local Unix socket`); the nested build environment also could not resolve `deb.debian.org`. Jasper image build and real runtime qualification therefore remain unavailable in this session.
