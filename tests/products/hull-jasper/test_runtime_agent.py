@@ -1,11 +1,14 @@
-"""Opt-in runtime checks for the Mistral Vibe product image."""
-import json
+"""Opt-in Jasper runtime checks through the assembled production wrapper."""
 import os
-import subprocess
-import unittest
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+import re
 
 ROOT = Path(__file__).resolve().parents[1]
+WRAPPER = ROOT / 'hull-jasper.sh'
 IMAGE = os.environ.get('HULL_JASPER_IMAGE', 'localhost/hull-jasper:latest')
 ENABLED = os.environ.get('HULL_RUNTIME_TESTS') == '1'
 
@@ -21,23 +24,70 @@ class JasperRuntimeTests(unittest.TestCase):
         if subprocess.run(['podman', 'image', 'exists', IMAGE], timeout=20).returncode:
             raise AssertionError('Build the runtime image before opting into tests: ' + IMAGE)
 
-    def test_pinned_vibe_version(self):
-        result = subprocess.run(['podman', 'run', '--rm', '--network=none', IMAGE, '--version'],
-                                capture_output=True, text=True, timeout=30)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn('3.2.10', result.stdout)
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp(prefix='jasper-runtime-', dir=os.environ.get('HULL_TEST_STATE_ROOT')))
+        self.addCleanup(shutil.rmtree, self.base, True)
+        self.project = self.base / 'workspace with spaces'
+        self.project.mkdir()
+        self.host_home = self.base / 'host-home'
+        self.host_home.mkdir(mode=0o700)
+        self.state = self.base / 'state'
+        self.state.mkdir(mode=0o700)
+        self.env = os.environ.copy()
+        self.env.update(HOME=str(self.host_home), HULL_JASPER_IMAGE=IMAGE,
+                        HULL_JASPER_NETWORK='unrestricted', HULL_JASPER_STATE_DIR=str(self.state),
+                        HULL_JASPER_YOLO='0', HULL_JASPER_ENGINE='0')
 
-    def test_vibe_home_defaults_and_tmp_is_noexec(self):
-        result = subprocess.run(['podman', 'run', '--rm', '--network=none', '--entrypoint', '/bin/sh', IMAGE,
-                                 '-c', 'printf "%s\\n" "$VIBE_HOME" "$VIBE_TOKEN_STORE" "$VIBE_CLI_OIDC_FLOW" "$VIBE_EXPERIMENTAL_SHARED_APP_SERVER" "$VIBE_ENABLE_UPDATE_CHECKS"; findmnt -no OPTIONS /tmp'],
-                                capture_output=True, text=True, timeout=30)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn('/hull-home/.vibe', result.stdout)
-        self.assertIn('file', result.stdout)
-        self.assertIn('device', result.stdout)
-        self.assertIn('noexec', result.stdout)
+    def shell(self, script):
+        return subprocess.run(['bash', str(WRAPPER), '--hull-shell'], cwd=self.project,
+                              env=self.env, input='set -Eeuo pipefail\n' + script,
+                              capture_output=True, text=True, timeout=90)
 
-    def test_build_context_does_not_include_secret_or_local_state(self):
-        ignored = (ROOT / '.containerignore').read_text(encoding='utf-8')
-        for entry in ('**/.env', '**/.vibe', '**/oidc_tokens.json', '**/mcp_oauth_tokens.json'):
-            self.assertIn(entry, ignored)
+    def test_build_context_admits_only_required_inputs(self):
+        context = self.base / 'context'
+        context.mkdir()
+        shutil.copyfile(ROOT / '.containerignore', context / '.containerignore')
+        sentinels = ('.git/config', '.vibe/oidc_tokens.json', '.vibe/mcp_oauth_tokens.json', '.env',
+                     'docs/sentinel', 'tests/sentinel', 'agent/profile.json', 'unknown-file',
+                     'network/other.py', 'nested/Containerfile', 'nested/.env')
+        for relative in sentinels:
+            path = context / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('SYNTHETIC-SENTINEL', encoding='utf-8')
+        for name in ('mux.py', 'relay.py', 'revisions.py'):
+            (context / 'network' / name).write_text('# allowed build input\n', encoding='utf-8')
+        expected = './.containerignore ./Containerfile ./network/mux.py ./network/relay.py ./network/revisions.py '
+        (context / 'Containerfile').write_text(
+            'FROM ' + IMAGE + '\nCOPY . /context\n'
+            'RUN cd /context && test "$(find . -mindepth 1 -type f | sort | tr \'\\n\' \' \')" = '
+            '"' + expected + '"\n', encoding='utf-8')
+        iidfile = self.base / 'image-id'
+        self.addCleanup(lambda: subprocess.run(['podman', 'rmi', '--force', iidfile.read_text().strip()],
+                                               capture_output=True) if iidfile.exists() else None)
+        result = subprocess.run(['podman', 'build', '--no-cache', '--iidfile', str(iidfile),
+                                 '--file', str(context / 'Containerfile'), str(context)],
+                                capture_output=True, text=True, timeout=180)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_production_wrapper_pins_vibe_and_applies_fixed_environment(self):
+        fragment = (ROOT / 'Containerfile').read_text(encoding='utf-8')
+        pin = re.search(r'^ARG MISTRAL_VIBE_VERSION=(\S+)$', fragment, re.M)
+        self.assertIsNotNone(pin)
+        result = subprocess.run(['bash', str(WRAPPER), '--version'], cwd=self.project,
+                                env=self.env, capture_output=True, text=True, timeout=90)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.strip(), 'vibe ' + pin.group(1))
+        check = self.shell('''
+[ "$VIBE_HOME" = /hull-home/.vibe ]
+[ "$VIBE_TOKEN_STORE" = file ]
+[ "$VIBE_CLI_OIDC_FLOW" = device ]
+[ "$VIBE_EXPERIMENTAL_SHARED_APP_SERVER" = 0 ]
+[ "$VIBE_ENABLE_UPDATE_CHECKS" = false ]
+[ -z "${DBUS_SESSION_BUS_ADDRESS+x}" ]
+findmnt -no OPTIONS /tmp | tr ',' '\\n' | grep -Fx noexec
+''')
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+
+
+if __name__ == '__main__':
+    unittest.main()

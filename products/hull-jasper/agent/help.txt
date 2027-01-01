@@ -7,11 +7,12 @@ Launcher options:
   --hull-setup                Configure a basic protected installation
   --hull-advanced-setup       Configure network, state, and provider settings
   --hull-shell                Start a shell in the selected workspace
-  --hull-qualification        Check host and engine qualification
+  --hull-qualify              Check host and engine qualification
 
 Provider profiles:
   mistral-account             Mistral account device-code authentication
   mistral-api                 Mistral API key supplied as MISTRAL_API_KEY
 
 HULL_JASPER_YOLO=1 enables Vibe automatic approval for interactive and prompt
-sessions in restricted modes. It does not change setup, help, or utility commands.
+sessions in all network modes. It does not change shell mode, qualification
+probes, setup, help, or utility commands.

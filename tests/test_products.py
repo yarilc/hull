@@ -350,8 +350,10 @@ def pip_ca_problems(name, fragment):
     text = fragment.replace('\\\n', ' ')
     steps = [line for line in text.splitlines() if re.match(r'^\s*RUN\b', line)]
     pip_steps = [step for step in steps if re.search(r'\bpip\s+install\b', step)]
-    if re.search(r'^\s*(?:ENV|ARG)\b[^\n]*(?:PIP_CERT|SSL_CERT_FILE|REQUESTS_CA_BUNDLE)', fragment, re.M):
+    if re.search(r'(?m)^\s*(?:ENV|ARG)\b[^\n]*(?:PIP_CERT|SSL_CERT_FILE|REQUESTS_CA_BUNDLE)', text):
         problems.append(f'{name}: pip CA handling: CA bundle is set with ENV or ARG')
+    if re.search(r'(?im)^(?:COPY|ADD)\b[^\n]*(?:build-ca|\.pem\b|\.crt\b|ca-?bundle|\bcerts?\b)', text):
+        problems.append(f'{name}: pip CA handling: CA/build-ca material is copied into the image')
     for step in pip_steps:
         bundle = '/tmp/pip-ca.pem'
         if '--mount=type=secret,id=build-ca,required=false' not in step:
@@ -365,8 +367,10 @@ def pip_ca_problems(name, fragment):
             problems.append(f'{name}: pip CA handling: pip install does not receive PIP_CERT')
         if '--only-binary=:all:' not in step:
             problems.append(f'{name}: pip CA handling: pip install is not binary-only')
-        if f'rm -f {bundle}' not in step:
-            problems.append(f'{name}: pip CA handling: temporary bundle is not removed in its step')
+        install = re.search(r'\bpip\s+install\b', step)
+        removal = re.search(r'\brm\s+-f\s+' + re.escape(bundle) + r'\b', step)
+        if removal is None or install is None or removal.start() < install.end():
+            problems.append(f'{name}: pip CA handling: temporary bundle is not removed after pip install in its step')
     return problems
 
 
@@ -985,6 +989,34 @@ class ProductMutationTests(unittest.TestCase):
         fragment.write_text(text, encoding='utf-8')
         self.assert_named(pip_ca_problems('hull-jasper', text), 'hull-jasper', 'pip CA handling')
 
+    def test_pip_ca_mutations_are_rejected(self):
+        source = (self.checkout / 'products/hull-jasper/Containerfile.agent').read_text(encoding='utf-8')
+        guarded = 'if [ -s /run/secrets/build-ca ]; then cat /run/secrets/build-ca >> /tmp/pip-ca.pem; fi'
+        cases = {
+            'multiline ENV': source.replace('ENV VIBE_HOME=',
+                'ENV PIP_CERT=/tmp/pip-ca.pem \\\n    VIBE_HOME=', 1),
+            'remove before install': source.replace(
+                'PIP_CERT=/tmp/pip-ca.pem /opt/vibe-venv/bin/pip install',
+                'rm -f /tmp/pip-ca.pem; PIP_CERT=/tmp/pip-ca.pem /opt/vibe-venv/bin/pip install', 1)
+                .replace('    rm -f /tmp/pip-ca.pem; \\\n', '    true; \\\n', 1),
+            'copied build-ca': source.replace('COPY network/relay.py',
+                'COPY build-ca.pem /tmp/build-ca.pem\nCOPY network/relay.py', 1),
+            'unguarded append': source.replace(guarded, 'cat /run/secrets/build-ca >> /tmp/pip-ca.pem', 1),
+            'missing binary-only': source.replace('--only-binary=:all: ', '', 1),
+        }
+        expected = {
+            'multiline ENV': 'CA bundle is set with ENV or ARG',
+            'remove before install': 'not removed after pip install',
+            'copied build-ca': 'CA/build-ca material',
+            'unguarded append': 'appended guardedly',
+            'missing binary-only': 'not binary-only',
+        }
+        for label, mutated in cases.items():
+            with self.subTest(label=label):
+                problems = pip_ca_problems('hull-jasper', mutated)
+                self.assert_named(problems, 'hull-jasper', 'pip CA handling')
+                self.assertTrue(any(expected[label] in item for item in problems), problems)
+
     def test_unguarded_node_extra_ca_certs_mutation_fails_and_names_product_and_rule(self):
         fragment_path = self.checkout / 'products/hull-amber/Containerfile.agent'
         fragment = fragment_path.read_text(encoding='utf-8')
@@ -1075,8 +1107,11 @@ def pending_capability_names(root):
     changes = Path(root) / 'openspec/changes'
     if not changes.is_dir():
         return set()
-    return {path.parent.name for path in changes.glob('*/specs/agent-*/spec.md')
-            if path.parts[-4] != 'archive'}
+    pending = set()
+    for path in changes.glob('*/specs/agent-*/spec.md'):
+        if path.relative_to(changes).parts[0] != 'archive':
+            pending.add(path.parent.name)
+    return pending
 
 
 def agent_capability_problems(product_names, reference_name, capability_names, pending_capability_names=()):
@@ -1138,6 +1173,27 @@ class AgentCapabilities(unittest.TestCase):
     def test_orphan_main_capability_still_fails_with_pending_capability(self):
         problems = agent_capability_problems({'hull-core'}, 'hull-core', {'agent-example'}, {'agent-other'})
         self.assertTrue(any('agent-example' in problem for problem in problems), problems)
+
+    def test_pending_names_come_only_from_active_change_specs(self):
+        with tempfile.TemporaryDirectory(prefix='agent-capabilities-') as directory:
+            root = Path(directory)
+            active = root / 'openspec/changes/add-example/specs/agent-example/spec.md'
+            archived = root / 'openspec/changes/archive/2027-01-01-old/specs/agent-old/spec.md'
+            for path in (active, archived):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('# capability\n', encoding='utf-8')
+            pending = pending_capability_names(root)
+            self.assertEqual(pending, {'agent-example'})
+            self.assertEqual(agent_capability_problems({'hull-core', 'example'}, 'hull-core', set(), pending), [])
+            self.assertTrue(any('agent-old' in problem for problem in agent_capability_problems(
+                {'hull-core', 'old'}, 'hull-core', set(), pending)))
+            self.assertEqual(agent_capability_problems({'hull-core'}, 'hull-core', set(), pending), [])
+            main_orphan = root / 'openspec/specs/agent-orphan/spec.md'
+            main_orphan.parent.mkdir(parents=True)
+            main_orphan.write_text('# capability\n', encoding='utf-8')
+            main_names = {path.parent.name for path in (root / 'openspec/specs').glob('*/spec.md')}
+            self.assertTrue(any('agent-orphan' in problem for problem in agent_capability_problems(
+                {'hull-core'}, 'hull-core', main_names, pending)))
 
 
 if __name__ == '__main__':

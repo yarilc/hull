@@ -1227,11 +1227,13 @@ Inventory: 74 distinct case names (S 22, C 19, X 17, A 21, O 23, P 19, R 8).
 
 `tests/common_runtime_cases.py` defines `CommonRuntimeTests` and
 `tests/engine_runtime_cases.py` defines `SessionEngineTests`. `tests/test_runtime.py`
-is the `hull-core` file; each of the seven agent products has its own
-`tests/products/<name>/test_runtime_agent.py`. Every one of these files imports both
-shared classes on its own lines, so the default runner mode runs the shared cases
-against that product's image, and keeps the product's own `RuntimeTests` cases (the
-`agent` and `image` rows below). `hull-core` keeps only the three `image` cases in its
+is the `hull-core` file. Each agent product has its own
+`tests/products/<name>/test_runtime_agent.py` for product-specific runtime cases.
+Those files normally import the shared classes so the default runner mode runs
+them against that product's image. `hull-jasper/test_runtime_agent.py` contains
+only Jasper-specific runtime assertions because `tests/test_runtime.py` already
+runs `CommonRuntimeTests` and `SessionEngineTests`; Jasper must not import or
+duplicate either shared class. `hull-core` keeps only the three `image` cases in its
 `RuntimeTests` of `tests/test_runtime.py`:
 `test_build_context_excludes_sensitive_and_unrelated_files`,
 `test_image_smoke_both_state_modes` and
@@ -1374,7 +1376,22 @@ against that product's image, and keeps the product's own `RuntimeTests` cases (
 
 #### hull-jasper
 
-`tests/products/hull-jasper/` covers the Mistral Vibe image pins and build CA handling,
-account/API provider separation, approval bypass flag scoping, Vibe environment controls,
-state and optional agents directory behavior, and network policy host lists. Runtime,
-setup-runtime, and network image checks are opt-in through `HULL_RUNTIME_TESTS=1`.
+`tests/products/hull-jasper/` has six product-specific files:
+
+- `test_image_pins_agent.py` validates dynamic CPython and Mistral Vibe pins, both
+  architecture URLs and digests, curl and pip build-CA handling, and negative recipe
+  mutations.
+- `test_wrapper_agent.py` exercises the assembled wrapper with fake Podman across
+  all five network modes, approval bypass scoping, fixed and provider-only Vibe
+  variables, API-key admission, state conflicts, the optional agents mount, and
+  stale runtime revisions.
+- `test_setup_wrapper_agent.py` covers account/API setup and preferences, including
+  PTY readiness output and the `mistral-account --setup` login instruction.
+- `test_runtime_agent.py` checks the real build-context allowlist and fixed runtime
+  controls through the assembled wrapper, including the pinned `vibe --version`
+  and noexec `/tmp`.
+- `test_setup_runtime_agent.py` exercises the product's opt-in setup-runtime cases.
+- `test_network_runtime_agent.py` checks exact policy inventories and, with
+  `HULL_RUNTIME_TESTS=1`, launches credential-free account/API sessions through the
+  production guard, relay, and proxy to check allowed and denied destinations and
+  fixed environment controls.

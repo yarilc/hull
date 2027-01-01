@@ -971,10 +971,10 @@ class LauncherHostStateTests(LauncherCase):
         iso_scope = 'isolated-' + hashlib.sha256(os.path.realpath(self.state).encode()).hexdigest()
         iso_cache = cache_base / 'hull/projects' / proj_hash / iso_scope
         shared_cache = cache_base / 'hull/projects' / proj_hash / 'shared'
-        shared = {'FIXTURE_SHELL_STATE_DIR': ''}
+        shared = {'FIXTURE_SHELL_STATE_DIR': '', 'FIXTURE_SHELL_TOOLCHAINS': '0'}
         for layout, values, created in (
-                ('isolated', {}, [self.state, iso_cache / 'shared', iso_cache / 'home-cache',
-                                  iso_cache / 'home-npm', self.library]),
+                ('isolated', {'FIXTURE_SHELL_TOOLCHAINS': '0'},
+                 [self.state, iso_cache / 'shared', iso_cache / 'home-cache', iso_cache / 'home-npm']),
                 ('shared', shared, [home / '.config/fixture-shell', home / '.config/fixture-shared',
                                     shared_cache / 'shared'])):
             with self.subTest(layout=layout):

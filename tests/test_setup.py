@@ -2162,6 +2162,7 @@ exec python3 -c 'import json,os; print(json.dumps(sorted(k for k in os.environ i
         _, release = self.release()
         for selinux in (True, False):
             with self.subTest(selinux=selinux), patch.dict(os.environ, self.env, clear=True), \
+                    patch.object(setup, 'container_accessible', return_value=not selinux), \
                     patch.object(setup, 'run', return_value='HULL_SETUP_SMOKE_OK\n') as run, \
                     patch.object(setup, 'label_for_containers') as label:
                 setup.smoke(self.value, release, selinux)

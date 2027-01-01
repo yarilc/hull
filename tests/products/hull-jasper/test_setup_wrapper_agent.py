@@ -64,6 +64,12 @@ elif request['op'] == 'basic':
             raise setup.SetupError('synthetic candidate smoke failure')
     setup.smoke = smoke
     setup.main(advanced=False)
+elif request['op'] == 'account-readiness':
+    value = request['value']
+    print('Sandbox: ready')
+    status = setup.authenticate(value, Path(value['installation']), offer_login=request['advanced'])
+    print('Authentication: ' + status)
+    setup.next_steps(value['command'])
 else:
     value = request['value']
     install = Path(value['installation'])
@@ -291,6 +297,21 @@ class SetupWrapperTests(unittest.TestCase):
         self.assertNotIn('Continue with unrestricted networking', output)
         self.assertFalse(self.calls())
         self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_account_readiness_pty_prints_setup_login_instruction(self):
+        value = self.value | {'network': 'provider', 'auth': 'account',
+                              'installation': str(self.base / 'installed')}
+        value['installation'] = str(self.base / 'installed')
+        for advanced in (False, True):
+            request = {'op': 'account-readiness', 'value': value, 'advanced': advanced}
+            command = [sys.executable, '-I', '-c', HARNESS, str(ROOT), json.dumps(request)]
+            code, output = pty_run(command, self.env, self.workspace,
+                                   [('Run Mistral Vibe account login now?', 'no')] if advanced else [])
+            self.assertEqual(code, 0, output)
+            self.assertIn('Sandbox: ready', output)
+            self.assertIn('Authentication: pending', output)
+            self.assertIn('Next authentication action:', output)
+            self.assertIn('--setup', output)
 
     def test_pty_questionnaire_before_invalid_provider_runtime_and_missing_image(self):
         env = self.env | {name('NETWORK'): 'provider', 'SETUP_TEST_MISSING': '1',
