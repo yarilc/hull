@@ -31,6 +31,7 @@ from sandbox_profile import (AGENT_FIXTURE, PROFILE as FIXTURE, REAL_PROFILE, RE
                              env as fixture_env, fixture_root, real_env)
 from revisions import MUX_PROTOCOL, TLS_ENFORCEMENT  # noqa: E402
 from guard_terminal_probe import terminal_skip_reason  # noqa: E402
+from runtime_process import cleanup_process, wait_marker, shell_command, write_fault_shim  # noqa: E402
 sys.path.insert(0, str(ROOT / 'setup'))
 import engine  # noqa: E402
 import qualification_records as records  # noqa: E402
@@ -589,20 +590,10 @@ test "$(curl --fail --silent --show-error --max-time 10 https://localhost.locald
         proc = subprocess.Popen(arguments, cwd=self.project,
                                 env=values, stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        def finish():
-            if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.communicate(timeout=25)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.communicate()
-        self.addCleanup(finish)
+        self.addCleanup(cleanup_process, proc)
         proc.stdin.write(command + '\n')
         proc.stdin.flush()
-        ready, _, _ = select.select([proc.stdout], [], [], 20)
-        self.assertTrue(ready, 'session readiness timed out')
-        self.assertEqual(proc.stdout.readline().strip(), 'network-ready')
+        wait_marker(self, proc, 'network-ready', 20)
         return proc
 
     def test_toolchain_added_during_offline_session_without_network(self):
@@ -771,41 +762,30 @@ print('AGENT_BUDGETS_OK')
         shim_dir = self.base / 'bin'
         shim_dir.mkdir()
         shim = shim_dir / 'podman'
-        shim.write_text("""#!/usr/bin/env python3
-import os,pathlib,subprocess,sys,time
-args=sys.argv[1:]
-real=os.environ['NETWORK_REAL_PODMAN']
-selected=args and args[0]=='create' and any(a.startswith(os.environ['NETWORK_ROLE']+'=') for a in args)
-if not selected: os.execv(real,[real,*args])
-if os.environ['NETWORK_PHASE']=='before': sys.exit(17)
-result=subprocess.run([real,*args],capture_output=True,text=True)
-sys.stdout.write(result.stdout); sys.stdout.flush()
-sys.stderr.write(result.stderr); sys.stderr.flush()
-if result.returncode: sys.exit(result.returncode)
-pathlib.Path(os.environ['NETWORK_MARKER']).write_text('created')
-if os.environ['NETWORK_PHASE']=='after': sys.exit(17)
-time.sleep(300)
-""")
-        shim.chmod(0o700)
+        write_fault_shim(shim, 'creation', self.runtime)
         marker = self.base / 'creation-marker'
         for role, phase in ((EGRESS_LABEL, 'before'), (SESSION_LABEL, 'after'),
                             (EGRESS_LABEL, 'interrupt'), (SESSION_LABEL, 'interrupt')):
             with self.subTest(role=role, phase=phase):
                 marker.unlink(missing_ok=True)
                 command, values = self.session_command(environment | {
-                    'PATH': str(shim_dir) + ':' + os.environ['PATH'], 'NETWORK_REAL_PODMAN': shutil.which('podman'),
+                    'PATH': str(shim_dir) + ':' + os.environ['PATH'],
                     'NETWORK_ROLE': role, 'NETWORK_PHASE': phase, 'NETWORK_MARKER': str(marker)})
                 proc = subprocess.Popen(command, cwd=self.project, env=values, stdin=subprocess.DEVNULL,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-                if phase == 'interrupt':
-                    deadline = time.monotonic() + 15
-                    while not marker.exists() and proc.poll() is None and time.monotonic() < deadline:
-                        time.sleep(0.02)
-                    self.assertTrue(marker.exists(), 'create interception not reached')
-                    proc.terminate()
-                stdout, stderr = proc.communicate(timeout=25)
-                self.assertEqual(proc.returncode, 143 if phase == 'interrupt' else 17, stdout + stderr)
-                self.assertFalse(list(self.sessions()))
+                self.addCleanup(cleanup_process, proc)
+                try:
+                    if phase == 'interrupt':
+                        deadline = time.monotonic() + 15
+                        while not marker.exists() and proc.poll() is None and time.monotonic() < deadline:
+                            time.sleep(0.02)
+                        self.assertTrue(marker.exists(), 'create interception not reached')
+                        proc.terminate()
+                    stdout, stderr = proc.communicate(timeout=25)
+                    self.assertEqual(proc.returncode, 143 if phase == 'interrupt' else 17, stdout + stderr)
+                    self.assertFalse(list(self.sessions()))
+                finally:
+                    cleanup_process(proc)
         self.assertEqual(self.owned_proxies(), [])
 
     def test_bootstrap_failure_after_proxy_setup_cleans_owned_resources(self):
@@ -813,14 +793,9 @@ time.sleep(300)
         shim_dir = self.base / 'bin'
         shim_dir.mkdir()
         shim = shim_dir / 'podman'
-        shim.write_text("#!/usr/bin/env python3\nimport os,sys\nargs=sys.argv[1:]\n"
-                        "if args and args[0]=='create' and any(a.startswith(os.environ['NETWORK_ROLE']+'=') for a in args):\n"
-                        " args[1:1]=['--volume',os.environ['NETWORK_INJECTED_BIND']+':/tmp/untrusted-nested:rw']\n"
-                        "os.execv(os.environ['NETWORK_REAL_PODMAN'],[os.environ['NETWORK_REAL_PODMAN'],*args])\n")
-        shim.chmod(0o700)
+        write_fault_shim(shim, 'bootstrap', self.runtime)
         result = self.shell('touch agent-started\n', **environment,
-            PATH=str(shim_dir) + ':' + os.environ['PATH'], NETWORK_REAL_PODMAN=shutil.which('podman'),
-            NETWORK_ROLE=SESSION_LABEL, NETWORK_INJECTED_BIND=str(self.project))
+            PATH=str(shim_dir) + ':' + os.environ['PATH'], NETWORK_ROLE=SESSION_LABEL, NETWORK_INJECTED_BIND=str(self.project))
         self.assertEqual(result.returncode, 78, result.stdout + result.stderr)
         self.assertIn('nested private IPC mount validation', result.stderr)
         self.assertFalse((self.project / 'agent-started').exists())
@@ -831,21 +806,9 @@ time.sleep(300)
         shim_dir = self.base / 'bin'
         shim_dir.mkdir()
         shim = shim_dir / 'podman'
-        shim.write_text("""#!/usr/bin/env python3
-import os,signal,subprocess,sys,time
-args=sys.argv[1:]
-real=os.environ['NETWORK_REAL_PODMAN']
-if args and args[0]=='rm':
-    label=os.environ['NETWORK_ROLE']
-    owner=subprocess.run([real,'inspect','--format','{{index .Config.Labels "'+label+'"}}',args[-1]],capture_output=True,text=True)
-    if owner.returncode==0 and owner.stdout.strip():
-        signal.signal(signal.SIGTERM,signal.SIG_IGN)
-        time.sleep(300)
-os.execv(real,[real,*args])
-""")
-        shim.chmod(0o700)
+        write_fault_shim(shim, 'stalled', self.runtime)
         values = environment | {'PATH': str(shim_dir) + ':' + os.environ['PATH'],
-                                'NETWORK_REAL_PODMAN': shutil.which('podman'), 'NETWORK_ROLE': EGRESS_LABEL}
+                                'NETWORK_ROLE': EGRESS_LABEL}
         proc = self.start_session('printf "network-ready\\n"; read -r marker; exit 37', values)
         session = next(self.sessions()).name
         proxy_id = self.podman('ps', '--no-trunc', '--filter', f'label={EGRESS_LABEL}={session}', '--format', '{{.ID}}')
@@ -939,32 +902,11 @@ finally:
         shim_dir = self.base / 'bin'
         shim_dir.mkdir()
         shim = shim_dir / 'podman'
-        shim.write_text('''#!/usr/bin/env python3
-import os,pathlib,re,subprocess,sys,time
-args=sys.argv[1:]; real=os.environ['NETWORK_REAL_PODMAN']
-if args and args[0]=='start':
- result=subprocess.run([real,*args],capture_output=True,text=True)
- if result.returncode==0:
-  deadline=time.monotonic()+10
-  while time.monotonic()<deadline:
-   paths=list(pathlib.Path(os.environ['NETWORK_RUNTIME']).glob('session.*/transport/ready'))
-   if paths:
-    ready=paths[0].read_text(); case=os.environ['NETWORK_READY_CASE']
-    if case=='tls': ready=re.sub(r' tls=\\S+', '', ready)
-    elif case=='guard': ready=ready.replace(' guard=', ' guard=wrong')
-    elif case=='protocol': ready=ready.replace(' mux=@MUX@', ' mux=@PREVIOUS@')
-    else: ready='wrong-policy '+ready
-    paths[0].write_text(ready); break
-   time.sleep(.02)
- sys.stdout.write(result.stdout); sys.stderr.write(result.stderr); sys.exit(result.returncode)
-os.execv(real,[real,*args])
-'''.replace('@MUX@', str(MUX_PROTOCOL)).replace('@PREVIOUS@', str(MUX_PROTOCOL - 1)))
-        shim.chmod(0o700)
+        write_fault_shim(shim, 'readiness', self.runtime, protocol=MUX_PROTOCOL)
         for case in ('tls', 'guard', 'protocol', 'policy'):
             with self.subTest(identity=case):
                 result = self.shell('touch agent-started\n', **environment,
-                    PATH=str(shim_dir)+':'+os.environ['PATH'], NETWORK_REAL_PODMAN=shutil.which('podman'),
-                    NETWORK_RUNTIME=str(self.runtime), NETWORK_READY_CASE=case)
+                    PATH=str(shim_dir)+':'+os.environ['PATH'], NETWORK_READY_CASE=case)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('identity mismatch', result.stderr)
                 self.assertFalse((self.project / 'agent-started').exists())
@@ -1076,12 +1018,15 @@ server.serve_forever()
         self.addCleanup(self.podman, 'rm', '--force', '--ignore', peer_name)
         deadline = time.monotonic() + 30
         ip = ''
+        peer_ready = False
         while time.monotonic() < deadline:
             networks = json.loads(self.podman('inspect', '--format', '{{json .NetworkSettings.Networks}}', peer))
             ip = networks.get(network, {}).get('IPAddress', '')
             if ip and 'audited-peer-ready' in self.podman('logs', peer_name):
+                peer_ready = True
                 break
             time.sleep(.2)
+        self.assertTrue(peer_ready, 'audited local peer did not become ready')
         self.assertRegex(ip, r'^10\.221\.\d+\.\d+$')
         http_url = f'http://{ip}:19001'
         added_local = subprocess.run(
@@ -1129,8 +1074,11 @@ for request in (b'CONNECT localhost.localdomain:8443 HTTP/1.1\\r\\n\\r\\n',
         assert response.startswith(b'HTTP/1.1 403'), response
 print('audited-denials-ok')
 PY
+echo audited-public-tls
 curl --fail --silent --show-error --max-time 10 --cacert cert.pem https://localhost.localdomain/ | grep -q controlled-production-proxy-ok
+echo audited-local-http
 curl --fail --silent --show-error --max-time 10 http://{ip}:19001/ | grep -q local-audited-ok
+echo audited-mirror
 curl --fail --silent --show-error --max-time 10 --noproxy '*' http://127.0.0.1:18081/mirror/local/rpm/repodata/repomd.xml | grep -q controlled-production-proxy-ok
 echo audited-session-ok
 """
@@ -1147,8 +1095,7 @@ echo audited-session-ok
         entries = [json.loads(line) for line in shown.stdout.splitlines()]
         public = [item for item in entries if item['kind'] == 'connect'
                   and item['host'] == 'localhost.localdomain' and item['port'] == 443]
-        self.assertEqual([(item['outcome'], item['id']) for item in public],
-                         [('allowed', ''), ('closed', '')])
+        self.assertEqual([item['outcome'] for item in public], ['allowed', 'closed'], public)
         self.assertTrue(all(item['id'] == '' for item in public))
         denied = [(item['kind'], item['host'], item['port'], item['reason'])
                   for item in entries if item['outcome'] == 'denied']
@@ -1347,8 +1294,11 @@ echo local-tls-ok
                          [('example.com', 80, 'policy-denied')])
         connect = [item for item in entries if item['kind'] == 'connect'
                    and item['host'] == ip and item['port'] == 18443]
-        self.assertTrue(connect)
+        self.assertEqual([item['outcome'] for item in connect], ['allowed', 'closed'], connect)
         self.assertEqual({item['id'] for item in connect}, {https_id})
+        self.assertIn(connect[-1]['reason'], ('', 'connection-failure'))
+        self.assertGreater(connect[-1]['bytes_in'], 0)
+        self.assertGreater(connect[-1]['bytes_out'], 0)
         summary = subprocess.run([str(self.wrapper), '--hull-netlog', '--denied'], cwd=self.project,
                                  env=self.env | environment, capture_output=True, text=True, timeout=30)
         self.assert_success(summary)
@@ -1419,7 +1369,7 @@ echo acl-runtime-ok
             self.ensure_qualification({real_env('STATE_DIR'): state})
             arguments = ['space value', '', '--help']
             try:
-                result = subprocess.run([str(self.wrapper), '-c', probe, 'bash', *arguments], cwd=self.project,
+                result = subprocess.run(shell_command(self.wrapper, probe, *arguments), cwd=self.project,
                     env=environment, input='synthetic stdin\n', capture_output=True, text=True, timeout=30)
             except subprocess.TimeoutExpired as error:
                 self.fail(f'guarded pipe timed out; isolated={bool(state)} stdout={error.stdout!r} stderr={error.stderr!r}')
@@ -1434,7 +1384,7 @@ echo acl-runtime-ok
                     self.skipTest(reason)
                 master, slave = pty.openpty()
                 try:
-                    proc = subprocess.Popen([str(self.wrapper), '-c', probe, 'bash', '--tty-probe'], cwd=self.project,
+                    proc = subprocess.Popen(shell_command(self.wrapper, probe, '--tty-probe'), cwd=self.project,
                         env=environment, stdin=slave, stdout=slave, stderr=subprocess.PIPE)
                     os.close(slave); slave = -1
                     _, error = proc.communicate(timeout=30)
@@ -1454,7 +1404,12 @@ echo acl-runtime-ok
                     os.close(master)
 
     def test_windows_workspace_ordinary_files_and_restricted_modes(self):
-        parent = ROOT / '.test-state'
+        # Keep a suitable checkout bind (including Windows); the runner stages
+        # unsafe checkouts, and direct runs use native state for reserved paths.
+        parent = ROOT.resolve()
+        if any(parent == p or p in parent.parents for p in map(Path, ('/tmp', '/run', '/var/tmp'))):
+            parent = self.base
+        parent = parent / '.test-state'
         parent.mkdir(exist_ok=True)
         project = Path(tempfile.mkdtemp(prefix='guarded-workspace-', dir=parent))
         self.addCleanup(shutil.rmtree, project)

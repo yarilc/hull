@@ -22,7 +22,7 @@ ENABLED = os.environ.get('HULL_RUNTIME_TESTS') == '1'
 @unittest.skipUnless(ENABLED, 'set HULL_RUNTIME_TESTS=1 to use a real rootless engine')
 class RuntimeTests(unittest.TestCase):
     def setUp(self):
-        workspace_root = ROOT / '.test-state'
+        workspace_root = Path(os.environ.get('HULL_TEST_STATE_ROOT', str(ROOT / '.test-state')))
         workspace_root.mkdir(exist_ok=True)
         self.base = Path(tempfile.mkdtemp(prefix='runtime-', dir=workspace_root))
         self.addCleanup(shutil.rmtree, self.base)

@@ -192,7 +192,7 @@ snapshots the store into the session directory, `control.py` revalidates it,
 copies it read-only into `config/local.json` and binds its SHA-256 into the
 manifest and the readiness identity as `local=<sha256>`. The proxy readiness
 line is
-`<base policy identity> mirror=<sha256> mode=<mode> ca=<sha256> acl=<sha256> local=<sha256> guard=<sha256> mux=3 tls=tls-clienthello-sni-v2 filter=<id>`:
+`<base policy identity> mirror=<sha256> mode=<mode> ca=<sha256> acl=<sha256> local=<sha256> guard=<sha256> mux=4 tls=tls-clienthello-sni-v2 filter=<id>`:
 the mirror, ACL and local fields follow the base policy identity and come
 before ` guard=`. The base policy identity is `mirror` or `audited` in those
 modes and the policy revision in `provider` mode, so an `audited` line starts
@@ -240,7 +240,7 @@ forwarded. A CONNECT to an `http://`-only endpoint is refused with `local-scheme
 and a plain-HTTP request to an `https://`-only endpoint also records
 `local-scheme`. Self-signed or private CAs are trusted only through
 `TRUST_HOST_CA`. The guard is unchanged and reports `GUARD_MUX = 2` in
-`--version`; `MUX_PROTOCOL = 3` is the wire revision.
+`--version`; `MUX_PROTOCOL = 4` is the wire revision.
 
 ## Portable behavior
 

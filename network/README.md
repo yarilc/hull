@@ -362,13 +362,13 @@ These are component results, not complete IP/IPC/lifecycle or authenticated agen
 acceptance. See `docs/validation/README.md` and tasks 1.6–1.8 and 4–7 of the
 archived change `add-enforced-network-egress`.
 
-## Multiplex data protocol v3
+## Multiplex data protocol v4
 
 The only outside channel is the bootstrap's connected AF_UNIX stream FD 3. Both
-peers send and verify `HULL-EGRESS\x00\x03` within 10 seconds. This is an
+peers send and verify `HULL-EGRESS\x00\x04` within 10 seconds. This is an
 identity/version check inside the operator-protected session transport, not a
 replacement for launcher policy/session readiness verification. `MUX_PROTOCOL`
-in `network/revisions.py` is 3; the compiled guard's `--version` reports the
+in `network/revisions.py` is 4; the compiled guard's `--version` reports the
 recorded transport revision `GUARD_MUX` 2 because the guard passes descriptor 3
 opaquely and does not parse frames. `tests/test_guard.py` pins both values. A
 proxy accepts one channel for its lifetime. Lost channels require a new session.
@@ -404,7 +404,10 @@ the channel; temporary pressure does not create a protocol error or drop CLOSE.
 The loopback relay accepts at most 64 active client handlers. Handshake/payload
 reads take at most 10 seconds; stream idle operations 300 seconds, writes 30 seconds,
 OPEN replies 15 seconds, CLOSE acknowledgments 10 seconds and tunnels 12 hours.
-Async timeouts preserve cancellation without spawning detached operations.
+Async timeouts preserve cancellation without spawning detached operations. On
+normal handler completion after HALF_CLOSE, the proxy waits within the stream
+idle and lifecycle deadlines for returned credit to acknowledge all response
+bytes before CLOSE. Cancellation and expiry retain bounded closing state.
 An established channel can wait indefinitely for the first byte of a new frame,
 including when no tunnels are open. Once a frame starts, its remaining header
 and validated payload share one absolute 10-second completion deadline; partial
@@ -445,7 +448,7 @@ requests must work. Socket replacement, handshake failure and proxy/channel deat
 never enable a reconnect or unconfined broker.
 
 The session readiness line carries the policy identity, the guard digest,
-`mux=3`, `tls=`, `filter=` and, when local endpoints are in the protected
+`mux=4`, `tls=`, `filter=` and, when local endpoints are in the protected
 manifest, `local=<sha256 of the canonical snapshot>`. For `audited` the policy
 identity starts `audited mirror=<sha256> mode=audited ca=<sha256>`, followed by
 `acl=<sha256>` when the project has ACLs and `local=<sha256>` when local
@@ -542,7 +545,7 @@ Run `python3 -m unittest discover -s tests -p test_tls_proxy.py -v` for proxy/re
 zero-byte rejection, concurrent inspection, deadline and channel-death checks.
 
 Provider manifests and readiness require `tls-clienthello-sni-v2` in addition to
-policy, guard digest and mux v3 identities. Rebuild and select the immutable proxy
+policy, guard digest and mux v4 identities. Rebuild and select the immutable proxy
 image together with the matching protected release; an old proxy fails before
 agent startup. Setup packages the parser and smoke-checks the candidate before
 activation. Rollback to historical code/images removes the new guarantee; use

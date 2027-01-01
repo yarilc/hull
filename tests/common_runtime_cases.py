@@ -973,10 +973,16 @@ for i in $(seq 1 100); do test -e "$PWD/ready" && break; sleep 0.1; done
         host_socket = query.stdout.strip().removeprefix('unix://')
         if not host_socket.startswith('/'):
             self.skipTest('requires a Unix launch service socket')
+        security = []
+        selinux = subprocess.check_output(
+            ['podman', 'info', '--format', '{{.Host.Security.SELinuxEnabled}}'],
+            env=self.env, text=True, timeout=20).strip()
+        if selinux == 'true':
+            security = ['--security-opt', 'label=disable']
         visible = '/run/hull-test-service/socket.sock'
         self.assertNotEqual(host_socket, visible)
         base_cmd = ['podman', 'run', '--rm', '--interactive', '--read-only', '--userns=keep-id',
-                    '--user', f'{os.getuid()}:{os.getgid()}',
+                    '--user', f'{os.getuid()}:{os.getgid()}', *security,
                     '--volume', f'{REAL_ROOT}:{REAL_ROOT}:ro',
                     '--volume', f'{self.base}:{self.base}:rw',
                     '--volume', f'{self.native}:{self.native}:rw',

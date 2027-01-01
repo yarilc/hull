@@ -950,6 +950,8 @@
         "tests/test_image_pins.py",
         "tests/test_runtime.py",
         "tests/test_network_runtime.py",
+        "tests/runtime_process.py",
+        "tests/test_runtime_process.py",
         "tests/test_setup_runtime.py",
         "tests/run-runtime.sh",
         "tests/image-smoke.sh"
@@ -964,6 +966,7 @@
         "test_image_pins",
         "test_runtime",
         "test_network_runtime",
+        "test_runtime_process",
         "test_setup_runtime",
         "test_launcher",
         "test_setup"

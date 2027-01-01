@@ -2205,7 +2205,7 @@ class TrafficLogTests(unittest.IsolatedAsyncioTestCase):
             def __init__(self):
                 self.frames = []
 
-            async def frame(self, *args):
+            async def frame(self, *args, **kwargs):
                 self.frames.append(args)
 
         class Stream:

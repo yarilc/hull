@@ -173,6 +173,7 @@ def build_command(profile, image=None):
 
 
 def work_directory():
+    """Honor assembly storage; run-runtime stages unsuitable paths independently."""
     parent = os.environ.get('HULL_TEST_TMPDIR')
     if parent:
         base = Path(parent) / 'product-tests'

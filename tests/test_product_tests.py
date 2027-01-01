@@ -96,6 +96,100 @@ class ProductTestsToolTests(unittest.TestCase):
         self.assertEqual(version_run.returncode, 0, version_run.stdout + version_run.stderr)
         self.assertIn(f'hull-core {version}', version_run.stdout)
 
+    def test_assembly_work_directory_default_and_override(self):
+        from unittest.mock import patch
+        with patch.dict(os.environ, {'HULL_TEST_TMPDIR': ''}):
+            base, holder = self.tool.work_directory()
+            self.addCleanup(holder.cleanup)
+            self.assertTrue(base.is_dir())
+            self.assertEqual(base.parent.stat().st_mode & 0o777, 0o700)
+        with patch.dict(os.environ, {'HULL_TEST_TMPDIR': str(self.hull_tmp)}):
+            base, holder = self.tool.work_directory()
+            self.assertEqual(base, self.hull_tmp / 'product-tests')
+            self.assertIsNone(holder)
+
+    def test_runner_staging_and_cleanup(self):
+        bin_dir = self.base / 'bin'
+        bin_dir.mkdir()
+        podman = bin_dir / 'podman'
+        podman.write_text('#!' + sys.executable + '\n' + r'''import json, os, signal, sys
+from pathlib import Path
+args = sys.argv[1:]
+with open(os.environ['LOG'], 'a') as log:
+    log.write(json.dumps(args) + '\n')
+if args[0] == 'info':
+    print({'{{.Host.Security.Rootless}}': 'true',
+           '{{.Host.RemoteSocket.Path}}': '/run/user/1000/podman.sock',
+           '{{.Host.Security.SELinuxEnabled}}': os.environ['SELINUX']}[args[-1]])
+elif args[:2] == ['volume', 'create']:
+    count = Path(os.environ['COUNT'])
+    number = int(count.read_text()) + 1 if count.exists() else 1
+    count.write_text(str(number))
+    print('volume-' + str(number))
+elif args[:2] == ['volume', 'inspect']:
+    bad = os.environ['FAIL'] == 'bad-state' and args[-1] == 'volume-1' or os.environ['FAIL'] == 'bad-copy' and args[-1] == 'volume-2'
+    print(('/tmp/' if bad else '/native/') + args[-1])
+elif args[0] == 'run':
+    if '--network=none' in args:
+        sys.stdin.buffer.read()
+        sys.exit(12 if os.environ['FAIL'] == 'copy' else 0)
+    if os.environ['FAIL'] == 'interrupt':
+        os.kill(os.getppid(), signal.SIGTERM)
+    sys.exit(13 if os.environ['FAIL'] == 'runner' else 0)
+''')
+        podman.chmod(0o700)
+        with tempfile.TemporaryDirectory(dir='/tmp') as reserved:
+            for kind, selinux, failure, staged in (
+                    ('safe', 'false', '', False), ('reserved', 'false', '', True),
+                    ('writable', 'false', '', True), ('safe', 'true', '', True),
+                    ('safe', 'true', 'copy', True), ('safe', 'true', 'runner', True),
+                    ('safe', 'true', 'interrupt', True), ('safe', 'true', 'bad-state', False),
+                    ('safe', 'true', 'bad-copy', True)):
+                with self.subTest(kind=kind, selinux=selinux, failure=failure):
+                    parent = Path(reserved) if kind == 'reserved' else self.base / 'tmp-similar'
+                    parent.mkdir(exist_ok=True)
+                    parent.chmod(0o777 if kind == 'writable' else 0o700)
+                    checkout = parent / 'checkout'
+                    checkout.mkdir(exist_ok=True)
+                    (checkout / 'agent').mkdir(exist_ok=True)
+                    shutil.copyfile(ROOT / 'products/hull-core/agent/profile.json', checkout / 'agent/profile.json')
+                    (checkout / 'tests').mkdir(exist_ok=True)
+                    shutil.copyfile(ROOT / 'tests/run-runtime.sh', checkout / 'tests/run-runtime.sh')
+                    log, count = self.base / 'runner.log', self.base / 'count'
+                    log.unlink(missing_ok=True)
+                    count.unlink(missing_ok=True)
+                    env = os.environ | {'PATH': str(bin_dir) + ':' + os.environ['PATH'],
+                                        'LOG': str(log), 'COUNT': str(count), 'SELINUX': selinux, 'FAIL': failure}
+                    env.pop('CONTAINER_HOST', None)
+                    result = subprocess.run(['bash', str(checkout / 'tests/run-runtime.sh')], env=env,
+                                            capture_output=True, text=True, timeout=30)
+                    self.assertEqual(result.returncode, {'': 0, 'copy': 12, 'runner': 13, 'interrupt': 143, 'bad-state': 1, 'bad-copy': 1}[failure],
+                                     result.stdout + result.stderr)
+                    commands = [json.loads(line) for line in log.read_text().splitlines()]
+                    self.assertEqual(commands.count(['volume', 'create']), 2 if staged else 1)
+                    self.assertIn(['volume', 'rm', '--force', 'volume-1'], commands)
+                    if failure in ('bad-state', 'bad-copy'):
+                        self.assertIn('overlaps a reserved guest mount', result.stderr)
+                        self.assertFalse(any(a[0] == 'run' for a in commands))
+                        if staged:
+                            self.assertIn(['volume', 'rm', '--force', 'volume-2'], commands)
+                        continue
+                    copies = [a for a in commands if '--network=none' in a]
+                    self.assertEqual(len(copies), int(staged))
+                    if staged:
+                        self.assertIn(['volume', 'rm', '--force', 'volume-2'], commands)
+                        self.assertIn('/native/volume-2:/native/volume-2:rw' + (',z' if selinux == 'true' else ''), copies[0])
+                        self.assertIn('/native/volume-1:/native/volume-1:rw' + (',z' if selinux == 'true' else ''), copies[0])
+                    runners = [a for a in commands if a[0] == 'run' and '--network=none' not in a]
+                    if failure == 'copy':
+                        self.assertFalse(runners)
+                    else:
+                        expected = '/native/volume-2' if staged else str(checkout.resolve())
+                        self.assertIn(f'{expected}:{expected}:rw', runners[0])
+                        self.assertIn('/native/volume-1:/native/volume-1:rw' + (',z' if selinux == 'true' else ''), runners[0])
+                        self.assertIn('/run/user/1000/podman.sock:/run/podman/podman.sock:rw', runners[0])
+                        self.assertEqual('label=disable' in runners[0], selinux == 'true')
+
     def test_build_runs_hull_build_under_maintenance(self):
         tree = self.base / 'fake-build-tree'
         tree.mkdir()

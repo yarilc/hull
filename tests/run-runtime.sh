@@ -83,27 +83,65 @@ fi
 volume=''
 copy_volume=''
 cleanup() {
-    [[ -z "$volume" ]] || podman volume rm --force "$volume" >/dev/null
-    [[ -z "$copy_volume" ]] || podman volume rm --force "$copy_volume" >/dev/null
+    local status=$? cleanup_failed=0
+    trap - EXIT
+    [[ -z "$volume" ]] || podman volume rm --force "$volume" >/dev/null || cleanup_failed=1
+    [[ -z "$copy_volume" ]] || podman volume rm --force "$copy_volume" >/dev/null || cleanup_failed=1
+    if ((status == 0 && cleanup_failed != 0)); then
+        status=1
+    fi
+    exit "$status"
 }
 trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+# Volume mountpoints are engine paths, which may not exist on this client.
+# Reject invalid or reserved destinations before binding them into the runner.
+check_native_mountpoint() {
+    case "$1" in
+        /|/var|/tmp|/tmp/*|/run|/run/*|/var/tmp|/var/tmp/*)
+            printf 'run-runtime: engine volume overlaps a reserved guest mount: %s\n' "$1" >&2
+            return 1 ;;
+        /*) ;;
+        *) printf 'run-runtime: invalid engine volume mountpoint: %s\n' "$1" >&2; return 1 ;;
+    esac
+}
 volume=$(podman volume create)
 native_state=$(podman volume inspect --format '{{.Mountpoint}}' "$volume")
-# A checkout that group or other can write, such as a Windows drive under WSL
-# (mode 777), fails the protected-path checks: run the tests on a copy of it in
-# a disposable native volume, without the local test state.
+check_native_mountpoint "$native_state"
+# The assembled tree can live under a reserved guest IPC mount, have unsafe
+# ancestors, or lack a shared SELinux context. Copy only test-owned files into
+# engine-native storage; never relabel the original checkout or socket.
 checkout=$project_root
-if (( 8#$(stat -c %a -- "$project_root") & 8#022 )); then
+shared_label=''
+[[ "$selinux" != true ]] || shared_label=',z'
+stage=$(python3 -I - "$project_root" <<'CHECKOUT'
+import os, stat, sys
+from pathlib import Path
+path = Path(sys.argv[1]).resolve(strict=True)
+reserved = (Path('/tmp'), Path('/run'), Path('/var/tmp'))
+unsafe = any(path == p or p in path.parents or path in p.parents for p in reserved)
+for parent in (path, *path.parents):
+    info = parent.stat()
+    unsafe |= info.st_uid not in (0, os.getuid()) or bool(stat.S_IMODE(info.st_mode) & 0o022)
+print('yes' if unsafe else 'no')
+CHECKOUT
+)
+if [[ "$selinux" == true || "$stage" == yes ]]; then
     copy_volume=$(podman volume create)
     checkout=$(podman volume inspect --format '{{.Mountpoint}}' "$copy_volume")
+    check_native_mountpoint "$checkout"
     tar -C "$project_root" --exclude=./.test-state -cf - . \
         | podman run --rm --interactive --network=none --userns=keep-id --user "$(id -u):$(id -g)" \
-            --volume "$checkout:$checkout:rw" --entrypoint tar "$image" -C "$checkout" -xf -
+            --volume "$checkout:$checkout:rw$shared_label" \
+            --volume "$native_state:$native_state:rw$shared_label" --entrypoint /bin/bash "$image" \
+            -e -c 'tar -C "$1" -xf - && chmod 700 "$1" "$2"' bash "$checkout" "$native_state"
 fi
 podman run --rm --interactive --userns=keep-id --user "$(id -u):$(id -g)" \
     "${runner_security[@]}" \
     --volume "$checkout:$checkout:rw" \
-    --volume "$native_state:$native_state:rw" \
+    --volume "$native_state:$native_state:rw$shared_label" \
     --volume "$socket:/run/podman/podman.sock:rw" \
     --mount type=tmpfs,destination=/hull-test-tmp,tmpfs-mode=0700,U=true,tmpfs-size=1g \
     --env HULL_TEST_TMPDIR=/hull-test-tmp \

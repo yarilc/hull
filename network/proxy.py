@@ -11,7 +11,7 @@ import sys
 import time
 from urllib.parse import urlsplit
 
-from mux import (Channel, CLOSE_TIMEOUT, IDLE_TIMEOUT as STREAM_IDLE, MAX_DATA, OPEN_OK, OPEN_ERR,
+from mux import (Channel, IDLE_TIMEOUT as STREAM_IDLE, MAX_DATA, OPEN_OK, OPEN_ERR,
                  StreamClosed, ProtocolError, bridge, bounded, bounded_at)
 import mirror
 from mirror_cache import (Cache, EPHEMERAL_CAPACITY, EPHEMERAL_ENTRIES, EPHEMERAL_OBJECT_LIMIT,
@@ -645,6 +645,8 @@ class Proxy:
     async def tunnel(self, stream, raw_authority):
         upstream_writer = None
         counted = None
+        admitted = False
+        close_reason = ''
         host, port, endpoint_id = '', 0, ''
         started = time.monotonic()
         try:
@@ -677,7 +679,7 @@ class Proxy:
             if stream.closed:
                 return
             stream.opened = True
-            await stream.channel.frame(OPEN_OK, stream.ident)
+            await stream.channel.frame(OPEN_OK, stream.ident, stream=stream)
             counted = Counted(upstream_reader, upstream_writer)
             upstream_reader = upstream_writer = counted
             self.audit.request('connect', ident=endpoint_id, method='CONNECT', host=host,
@@ -687,6 +689,7 @@ class Proxy:
             try:
                 parser = await self.inspect(stream, upstream_writer, expected)
                 await self.retry_gate(stream, upstream_reader, upstream_writer, parser)
+                admitted = True
             finally:
                 parser = None
                 self.inspection_storage -= STORAGE
@@ -702,18 +705,28 @@ class Proxy:
                     reason = b'denied'
                 else:
                     reason = b'unavailable'
-                await stream.channel.frame(OPEN_ERR, stream.ident, reason)
+                await stream.channel.frame(OPEN_ERR, stream.ident, reason, stream=stream)
         except (OSError, asyncio.TimeoutError):
-            self.audit.denied('connect', 'connection-failure', host, port)
-            if not stream.opened and not stream.closed:
-                await stream.channel.frame(OPEN_ERR, stream.ident, b'unavailable')
+            if admitted:
+                close_reason = 'connection-failure'
+                raise StreamClosed() from None
+            else:
+                self.audit.denied('connect', 'connection-failure', host, port)
+                if not stream.opened and not stream.closed:
+                    await stream.channel.frame(OPEN_ERR, stream.ident, b'unavailable', stream=stream)
         finally:
             if upstream_writer:
-                upstream_writer.close()
+                try:
+                    upstream_writer.close()
+                except (OSError, asyncio.TimeoutError):
+                    if admitted:
+                        close_reason = 'connection-failure'
             if counted is not None:
+                if close_reason:
+                    self.audit.record(close_reason, host, port)
                 self.audit.request('connect', ident=endpoint_id, method='CONNECT', host=host,
                                    port=port, path='', outcome='closed', status='closed', received=counted.sent,
-                                   sent=counted.received, started=started)
+                                   sent=counted.received, started=started, reason=close_reason)
 
     async def http_forward(self, stream, head):
         """Forward one plain-HTTP exchange to a declared local endpoint (design D7)."""
@@ -737,7 +750,7 @@ class Proxy:
         async def deny(reason, payload, with_host=True):
             self.audit.denied('http', reason, host if with_host else '', port if with_host else 0)
             if not stream.closed:
-                await stream.channel.frame(OPEN_ERR, stream.ident, payload)
+                await stream.channel.frame(OPEN_ERR, stream.ident, payload, stream=stream)
 
         async def write_upstream(data):
             nonlocal received
@@ -811,7 +824,7 @@ class Proxy:
                 record('failed', status, 'connection-failure')
                 return
             stream.opened = True
-            await stream.channel.frame(OPEN_OK, stream.ident)
+            await stream.channel.frame(OPEN_OK, stream.ident, stream=stream)
             body = BodyBuffer(stream)
             try:
                 done = False
@@ -920,10 +933,10 @@ class Proxy:
         except mirror.Rejected as error:
             host, port = mirror.acl_destination(target) if kind == 'acl' else ('', 0)
             self.audit.denied(kind, str(error), host, port)
-            await stream.channel.frame(OPEN_ERR, stream.ident, b'denied')
+            await stream.channel.frame(OPEN_ERR, stream.ident, b'denied', stream=stream)
             return
         stream.opened = True
-        await stream.channel.frame(OPEN_OK, stream.ident)
+        await stream.channel.frame(OPEN_OK, stream.ident, stream=stream)
         started = False
         status = ''
         sent = 0
@@ -953,8 +966,6 @@ class Proxy:
                            path=url.path, outcome=outcome, status=status, received=len(data), sent=sent,
                            started=began, reason=reason)
         await stream.eof()
-        # The relay acknowledges after draining the response to the HTTP client.
-        await bounded(stream.remote_done.wait(), CLOSE_TIMEOUT)
 
     async def handle(self, reader, writer):
         # The proxy is session-owned. Only the single bootstrap channel is used;
