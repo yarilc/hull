@@ -101,12 +101,17 @@ class JasperWrapperTests(unittest.TestCase):
     def test_yolo_omits_non_session_commands_shell_and_probe(self):
         for token in EXCLUDED:
             with self.subTest(token=token):
-                result = self.run_mode('unrestricted', token, HULL_JASPER_YOLO='1')
+                result = self.run_mode('unrestricted', token, '--opaque', 'value', HULL_JASPER_YOLO='1')
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertNotIn(BYPASS, self.create())
+                create = self.create()
+                self.assertNotIn(BYPASS, create)
+                self.assertEqual(create[-3:], [token, '--opaque', 'value'])
         result = self.run_mode('offline', '--hull-shell', '-c', 'echo ok', HULL_JASPER_YOLO='1')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn(BYPASS, self.create())
+        create = self.create()
+        self.assertNotIn(BYPASS, create)
+        self.assertEqual(create[create.index('--entrypoint') + 1], '/opt/hull-egress/guard')
+        self.assertEqual(create[-3:], ['/bin/bash', '-c', 'echo ok'])
         # The probe dispatch is exercised with a synthetic canonical input and remains a fixed helper.
         for name in ('qualification_probe.py', 'qualification_runtime.py'):
             shutil.copyfile(ROOT / 'network' / name, self.wrapper.parent / 'network' / name)
@@ -122,7 +127,9 @@ class JasperWrapperTests(unittest.TestCase):
                                XDG_CACHE_HOME='', XDG_STATE_HOME='', HULL_JASPER_STATE_DIR=str(phase / 'state'),
                                HULL_JASPER_QUALIFICATION_INPUT=str(input_file))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn(BYPASS, self.create())
+        create = self.create()
+        self.assertNotIn(BYPASS, create)
+        self.assertEqual(create[-4:], ['/usr/bin/python3', '-I', '/opt/hull-egress/qualification_probe.py', 'probe'])
 
     def test_disabled_yolo_forwards_native_flags_unchanged(self):
         for native in ('--auto-approve', '--yolo'):
@@ -133,24 +140,40 @@ class JasperWrapperTests(unittest.TestCase):
     def test_fixed_environment_and_provider_only_controls_across_network_modes(self):
         for mode in ('offline', 'mirror', 'audited', 'provider', 'unrestricted'):
             with self.subTest(mode=mode):
-                result = self.run_mode(mode, 'prompt')
+                result = self.run_mode(mode, 'prompt', DBUS_SESSION_BUS_ADDRESS='unix:path=/tmp/fake-bus')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 values = self.envs(self.create())
+                create = self.create()
                 for expected in FIXED:
                     self.assertIn(expected, values)
                 self.assertFalse(any(value.startswith('DBUS_SESSION_BUS_ADDRESS=') for value in values))
+                self.assertIn('--unsetenv', create)
+                self.assertIn('DBUS_SESSION_BUS_ADDRESS', create[create.index('--unsetenv') + 1:])
                 for expected in PROVIDER:
                     self.assertEqual(expected in values, mode == 'provider')
+                forwarded = self.run_mode(mode, 'prompt', DBUS_SESSION_BUS_ADDRESS='unix:path=/tmp/fake-bus',
+                                          HULL_JASPER_ENV_VARS='DBUS_SESSION_BUS_ADDRESS')
+                self.assertEqual(forwarded.returncode, 0, forwarded.stderr)
+                self.assertFalse(any(value == 'DBUS_SESSION_BUS_ADDRESS' or
+                                     value.startswith('DBUS_SESSION_BUS_ADDRESS=')
+                                     for value in self.envs(self.create())))
+                self.assertIn('skipping DBUS_SESSION_BUS_ADDRESS', forwarded.stderr)
 
     def test_reserved_vibe_variables_cannot_be_overridden(self):
         values = ' '.join(RESERVED)
-        result = self.run_mode('provider', 'prompt', HULL_JASPER_ENV_VARS=values,
-                               **{name: 'operator-value' for name in RESERVED})
-        self.assertEqual(result.returncode, 0, result.stderr)
-        launch_env = self.envs(self.create())
-        for name in RESERVED:
-            self.assertFalse(any(value.startswith(name + '=operator-value') for value in launch_env))
-            self.assertIn(name, result.stderr)
+        for mode in ('offline', 'mirror', 'audited', 'provider', 'unrestricted'):
+            with self.subTest(mode=mode):
+                result = self.run_mode(mode, 'prompt', HULL_JASPER_ENV_VARS=values,
+                                       **{name: 'operator-value' for name in RESERVED})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                create = self.create()
+                launch_env = self.envs(create)
+                for name in RESERVED:
+                    self.assertFalse(any(value == name or value == name + '=operator-value' for value in launch_env))
+                    for index, value in enumerate(create):
+                        if value == '--env':
+                            self.assertNotIn(create[index + 1], (name, name + '=operator-value'))
+                    self.assertIn(name, result.stderr)
 
     def test_mistral_api_key_scope(self):
         for mode, profile, explicit, expected in (

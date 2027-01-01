@@ -1,12 +1,14 @@
 """Credential-free Mistral provider policy checks, with opt-in guarded runtime traffic."""
 import json
 import os
+from collections import Counter
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'network'))
@@ -18,21 +20,24 @@ import qualification_records as records  # noqa: E402
 GUARD_FILES = ('network/bin/' + records.GUARD, 'network/bin/' + records.GUARD + '.sha256')
 DENIED = ('chat.mistral.ai', 'api.eu.mistral.ai', 'api.us.mistral.ai',
           'experiments.mistral.services', 'o4507101628137472.ingest.de.sentry.io', 'pypi.org')
+API_DENIED = DENIED + ('auth.mistral.ai', 'console.mistral.ai')
 
 
 def installation_files():
     """Return every qualified shared path plus the Jasper launch and policy inputs."""
     names = list(records.SHARED_CODE)
     names += ['hull-jasper.sh', 'agent/launcher.sh', 'agent/profile.json', 'agent/policies/default.json',
+              'setup/common.py', 'setup/local.py', 'setup/toolchains.py', 'setup/mirrors.py', 'setup/engine.py',
               'Containerfile', '.containerignore', 'launcher/core.sh', 'network/resolv.conf']
     names += ['network/' + path.name for path in (ROOT / 'network').glob('*.py')]
-    return tuple(dict.fromkeys(names))
+    return {name: ROOT / name for name in dict.fromkeys(names)}
 
 
 def install(root, guard_dir):
     """Copy the complete product install, including every qualified shared file."""
-    for relative in installation_files():
-        source = (Path(guard_dir) / Path(relative).name if relative in GUARD_FILES else ROOT / relative)
+    for relative, source in installation_files().items():
+        if relative in GUARD_FILES:
+            source = Path(guard_dir) / Path(relative).name
         target = root / relative
         target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         shutil.copyfile(source, target)
@@ -50,6 +55,11 @@ class NetworkPolicyRuntime(unittest.TestCase):
             install(scratch / 'installed', guard)
             missing = [name for name in records.SHARED_CODE if not (scratch / 'installed' / name).is_file()]
             self.assertEqual(missing, [])
+            network = scratch / 'installed' / 'network'
+            result = subprocess.run([sys.executable, '-I', '-B', '-c',
+                                     'import sys; sys.path.insert(0, sys.argv[1]); import qualify', str(network)],
+                                    capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_provider_profiles_and_denials_match_the_exact_inventory(self):
         profile = agent_profile.load(ROOT / 'agent/profile.json')
@@ -68,23 +78,43 @@ class NetworkRuntime(unittest.TestCase):
     """Run the production Jasper guard, relay and proxy with no credentials."""
     @classmethod
     def setUpClass(cls):
+        cls.podman_home = tempfile.TemporaryDirectory(prefix='jasper-network-home-')
+        cls.addClassCleanup(cls.podman_home.cleanup)
+        cls.podman_env = {'PATH': os.defpath, 'HOME': cls.podman_home.name,
+                          'CONTAINER_HOST': f'unix:///run/user/{os.getuid()}/podman/podman.sock'}
         info = subprocess.run(['podman', 'info', '--format', '{{.Host.Security.Rootless}} {{.Host.OS}}'],
-                              capture_output=True, text=True, timeout=20)
+                              env=cls.podman_env, capture_output=True, text=True, timeout=20)
         if info.returncode or info.stdout.strip() != 'true linux':
             raise AssertionError('Real Linux rootless Podman is required: ' + info.stdout + info.stderr)
         cls.guard = tempfile.TemporaryDirectory(prefix='jasper-network-guard-',
                                                 dir=os.environ.get('HULL_TEST_STATE_ROOT'))
         cls.addClassCleanup(cls.guard.cleanup)
         built = subprocess.run(['bash', str(ROOT / 'network/build-guard.sh'), cls.guard.name],
+                               env=cls.podman_env | {'HULL_JASPER_MAINTENANCE': '1'},
                                capture_output=True, text=True, timeout=90)
         if built.returncode:
             raise AssertionError(built.stdout + built.stderr)
         cls.image = os.environ.get('HULL_JASPER_IMAGE', 'localhost/hull-jasper:latest')
-        if subprocess.run(['podman', 'image', 'exists', cls.image], timeout=20).returncode:
+        if subprocess.run(['podman', 'image', 'exists', cls.image], env=cls.podman_env, timeout=20).returncode:
             raise AssertionError('Build the Jasper runtime image before opting into network checks: ' + cls.image)
-        cls.egress = os.environ.get('HULL_JASPER_EGRESS_IMAGE', '')
-        if not cls.egress:
-            raise AssertionError('HULL_JASPER_EGRESS_IMAGE must name the prepared production proxy image')
+        cls.egress_tag = os.environ.get('HULL_JASPER_EGRESS_IMAGE') or (
+            'localhost/hull-jasper-egress-test-' + uuid.uuid4().hex)
+        if os.environ.get('HULL_JASPER_EGRESS_IMAGE'):
+            cls.egress = cls.egress_tag
+        else:
+            built_proxy = subprocess.run(['podman', 'build', '--pull=never', '--tag', cls.egress_tag,
+                                          '--file', str(ROOT / 'network/Containerfile'),
+                                          str(ROOT / 'network')], env=cls.podman_env,
+                                         capture_output=True, text=True, timeout=180)
+            if built_proxy.returncode:
+                raise AssertionError(built_proxy.stdout + built_proxy.stderr)
+            cls.addClassCleanup(subprocess.run, ['podman', 'rmi', '--force', cls.egress_tag],
+                                env=cls.podman_env, capture_output=True, text=True, timeout=60)
+            image_id = subprocess.run(['podman', 'image', 'inspect', '--format', '{{.Id}}', cls.egress_tag],
+                                      env=cls.podman_env, capture_output=True, text=True, timeout=20)
+            if image_id.returncode:
+                raise AssertionError(image_id.stdout + image_id.stderr)
+            cls.egress = image_id.stdout.strip()
 
     def setUp(self):
         self.base = Path(tempfile.mkdtemp(prefix='jasper-network-', dir=os.environ.get('HULL_TEST_STATE_ROOT')))
@@ -101,7 +131,8 @@ class NetworkRuntime(unittest.TestCase):
         self.state = self.base / 'state'
         self.runtime = self.base / 'egress-runtime'
         self.runtime.mkdir(mode=0o700)
-        self.env = os.environ.copy() | {
+        self.env = {
+            'PATH': os.defpath, 'CONTAINER_HOST': f'unix:///run/user/{os.getuid()}/podman/podman.sock',
             'HOME': str(self.home), 'HULL_JASPER_IMAGE': self.image, 'HULL_JASPER_NETWORK': 'provider',
             'HULL_JASPER_NETWORK_PROFILE': 'mistral-account',
             'HULL_JASPER_NETWORK_POLICY': str(self.install_root / 'agent/policies/default.json'),
@@ -140,6 +171,7 @@ class NetworkRuntime(unittest.TestCase):
 [ "$VIBE_DISABLE_EXTERNAL_MONITORING" = 1 ]
 [ "$VIBE_ENABLE_TELEMETRY" = false ]
 [ -z "${DBUS_SESSION_BUS_ADDRESS+x}" ]
+[ -z "${MISTRAL_API_KEY+x}" ]
 python3 - <<'PY'
 import socket, ssl
 allowed, denied = %r, %r
@@ -149,7 +181,10 @@ for host in allowed:
     connection.sendall(('CONNECT ' + host + ':443 HTTP/1.1\\r\\n\\r\\n').encode())
     response = b''
     while not response.endswith(b'\\r\\n\\r\\n'):
-        response += connection.recv(1)
+        part = connection.recv(1)
+        if not part:
+            raise AssertionError((host, 'EOF before complete CONNECT response', response))
+        response += part
     assert response.startswith(b'HTTP/1.1 200'), (host, response)
     secure = ssl.create_default_context().wrap_socket(connection, server_hostname=host)
     secure.close()
@@ -171,17 +206,26 @@ PY
         account_script = script_template % (('auth.mistral.ai', 'api.mistral.ai', 'console.mistral.ai'), DENIED)
         account = self.shell('mistral-account', account_script)
         self.assertIn('all-excluded-hosts-denied', account.stdout)
-        self.assertIn('policy-denied', account.stderr)
-        for host in DENIED:
-            self.assertIn(host, account.stderr)
+        self.assert_denials(DENIED)
+        self.assertNotIn('MISTRAL_API_KEY', self.env)
         self.assertNotIn('MISTRAL_API_KEY', account.stderr)
-        api_script = script_template % (('api.mistral.ai',), DENIED)
+        api_script = script_template % (('api.mistral.ai',), API_DENIED)
         api = self.shell('mistral-api', api_script)
         self.assertIn('all-excluded-hosts-denied', api.stdout)
-        self.assertIn('policy-denied', api.stderr)
-        for host in DENIED:
-            self.assertIn(host, api.stderr)
+        self.assert_denials(API_DENIED)
+        self.assertNotIn('MISTRAL_API_KEY', self.env)
         self.assertNotIn('MISTRAL_API_KEY', api.stderr)
+
+    def assert_denials(self, expected_hosts):
+        logs = sorted(self.runtime.rglob('*.jsonl'), key=lambda path: path.stat().st_mtime_ns)
+        self.assertTrue(logs, 'the wrapper did not retain a traffic log')
+        rows = [json.loads(line) for line in logs[-1].read_text(encoding='utf-8').splitlines()]
+        denied = [row for row in rows if row.get('kind') == 'connect' and row.get('outcome') == 'denied']
+        actual = Counter((row.get('host'), row.get('port'), row.get('reason')) for row in denied)
+        expected = Counter((host, 443, 'policy-denied') for host in expected_hosts)
+        self.assertEqual(actual, expected)
+        for row in denied:
+            self.assertEqual(set(row), {'time', 'session', 'kind', 'outcome', 'host', 'port', 'reason'})
 
 
 if __name__ == '__main__':

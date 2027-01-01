@@ -17,11 +17,15 @@ ENABLED = os.environ.get('HULL_RUNTIME_TESTS') == '1'
 class JasperRuntimeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.podman_home = tempfile.TemporaryDirectory(prefix='jasper-runtime-home-')
+        cls.addClassCleanup(cls.podman_home.cleanup)
+        cls.podman_env = {'PATH': os.defpath, 'HOME': cls.podman_home.name,
+                          'CONTAINER_HOST': f'unix:///run/user/{os.getuid()}/podman/podman.sock'}
         info = subprocess.run(['podman', 'info', '--format', '{{.Host.Security.Rootless}} {{.Host.OS}}'],
-                              capture_output=True, text=True, timeout=20)
+                              env=cls.podman_env, capture_output=True, text=True, timeout=20)
         if info.returncode or info.stdout.strip() != 'true linux':
             raise AssertionError('Real Linux rootless Podman is required: ' + info.stdout + info.stderr)
-        if subprocess.run(['podman', 'image', 'exists', IMAGE], timeout=20).returncode:
+        if subprocess.run(['podman', 'image', 'exists', IMAGE], env=cls.podman_env, timeout=20).returncode:
             raise AssertionError('Build the runtime image before opting into tests: ' + IMAGE)
 
     def setUp(self):
@@ -33,10 +37,11 @@ class JasperRuntimeTests(unittest.TestCase):
         self.host_home.mkdir(mode=0o700)
         self.state = self.base / 'state'
         self.state.mkdir(mode=0o700)
-        self.env = os.environ.copy()
-        self.env.update(HOME=str(self.host_home), HULL_JASPER_IMAGE=IMAGE,
-                        HULL_JASPER_NETWORK='unrestricted', HULL_JASPER_STATE_DIR=str(self.state),
-                        HULL_JASPER_YOLO='0', HULL_JASPER_ENGINE='0')
+        self.env = {'PATH': os.defpath,
+                    'CONTAINER_HOST': f'unix:///run/user/{os.getuid()}/podman/podman.sock',
+                    'HOME': str(self.host_home), 'HULL_JASPER_IMAGE': IMAGE,
+                    'HULL_JASPER_NETWORK': 'unrestricted', 'HULL_JASPER_STATE_DIR': str(self.state),
+                    'HULL_JASPER_YOLO': '0', 'HULL_JASPER_ENGINE': '0'}
 
     def shell(self, script):
         return subprocess.run(['bash', str(WRAPPER), '--hull-shell'], cwd=self.project,
@@ -84,6 +89,7 @@ class JasperRuntimeTests(unittest.TestCase):
 [ "$VIBE_EXPERIMENTAL_SHARED_APP_SERVER" = 0 ]
 [ "$VIBE_ENABLE_UPDATE_CHECKS" = false ]
 [ -z "${DBUS_SESSION_BUS_ADDRESS+x}" ]
+[ -z "${MISTRAL_API_KEY+x}" ]
 findmnt -no OPTIONS /tmp | tr ',' '\\n' | grep -Fx noexec
 ''')
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)

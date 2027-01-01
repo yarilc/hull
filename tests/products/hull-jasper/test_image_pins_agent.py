@@ -55,6 +55,13 @@ def recipe_problems(text, policy):
         if f'$CPYTHON_URL_{arch}' not in curl or f'$CPYTHON_SHA256_{arch}' not in curl:
             problems.append(f'{arch} URL and digest are not used in the curl checksum step')
         digests.append(digest)
+    for labels, url_arg, digest_arg in (
+            (('x86_64', 'amd64'), 'CPYTHON_URL_AMD64', 'CPYTHON_SHA256_AMD64'),
+            (('aarch64', 'arm64'), 'CPYTHON_URL_ARM64', 'CPYTHON_SHA256_ARM64')):
+        branch = next((match.group(1) for label in labels if (match := re.search(
+            rf'(?:^|[;\s]){label}\)\s*(.*?);;', flat))), '')
+        if f'${url_arg}' not in branch or f'${digest_arg}' not in branch:
+            problems.append(f'{labels[0]} branch does not pair its URL and digest')
     if len(digests) != 2 or not all(digests) or digests[0] == digests[1]:
         problems.append('per-architecture SHA-256 digests must be distinct')
     if 'rm -rf /tmp/cpython' not in curl:
@@ -71,6 +78,8 @@ def recipe_problems(text, policy):
         problems.append('pip install does not receive temporary PIP_CERT')
     if '--only-binary=:all:' not in pip:
         problems.append('pip install is not binary-only')
+    if not re.search(r'\bmistral-vibe==\$\{MISTRAL_VIBE_VERSION\}', pip):
+        problems.append('pip install does not pin mistral-vibe to MISTRAL_VIBE_VERSION')
     install = re.search(r'\bpip\s+install\b', pip)
     removal = re.search(r'\brm\s+-f\s+/tmp/pip-ca\.pem\b', pip)
     if install is None or removal is None or removal.start() < install.end():
@@ -79,6 +88,10 @@ def recipe_problems(text, policy):
         problems.append('pip CA variable is persisted with ENV or ARG')
     if re.search(r'(?im)^(?:COPY|ADD)\b[^\n]*(?:build-ca|\.pem\b|\.crt\b|ca-?bundle|\bcerts?\b)', flat):
         problems.append('CA/build-ca material is copied into the image')
+    probe = next((line for line in runs if '/usr/local/bin/vibe --version' in line), '')
+    if ('/usr/local/bin/vibe --version' not in probe or
+            'grep -Fx "vibe ${MISTRAL_VIBE_VERSION}"' not in probe):
+        problems.append('build does not verify the installed Vibe version')
     return problems
 
 
@@ -110,6 +123,14 @@ class ImagePins(unittest.TestCase):
             'floating Vibe': (self.text.replace('ARG MISTRAL_VIBE_VERSION=' + vibe,
                                                  'ARG MISTRAL_VIBE_VERSION=latest', 1), self.policy),
             'URL version mismatch': (self.text.replace(encoded, wrong_encoded, 1), self.policy),
+            'unpinned Vibe install': (self.text.replace('mistral-vibe==${MISTRAL_VIBE_VERSION}',
+                                                        'mistral-vibe', 1), self.policy),
+            'missing Vibe version probe': (self.text.replace('/usr/local/bin/vibe --version | grep -Fx "vibe ${MISTRAL_VIBE_VERSION}"',
+                                                              'true', 1), self.policy),
+            'swapped x86_64 branch pairing': (self.text.replace('url="$CPYTHON_URL_AMD64"', 'url="$CPYTHON_URL_ARM64"', 1)
+                                              .replace('digest="$CPYTHON_SHA256_AMD64"', 'digest="$CPYTHON_SHA256_ARM64"', 1), self.policy),
+            'swapped aarch64 branch pairing': (self.text.replace('url="$CPYTHON_URL_ARM64"', 'url="$CPYTHON_URL_AMD64"', 1)
+                                               .replace('digest="$CPYTHON_SHA256_ARM64"', 'digest="$CPYTHON_SHA256_AMD64"', 1), self.policy),
             'missing digest': (self.text.replace('ARG CPYTHON_SHA256_AMD64=' + amd64_digest,
                                                   'ARG CPYTHON_SHA256_AMD64=', 1), self.policy),
             'wrong digest length': (self.text.replace(amd64_digest, amd64_digest[:-1], 1), self.policy),
@@ -117,6 +138,11 @@ class ImagePins(unittest.TestCase):
             'no checksum': (self.text.replace('sha256sum --check --strict -', 'true', 1), self.policy),
             'no binary wheels': (self.text.replace('--only-binary=:all:', '', 1), self.policy),
             'curl trust': (self.text.replace('--cacert /tmp/cpython/ca.pem', '--insecure', 1), self.policy),
+            'curl missing CA mount': (self.text.replace('RUN --mount=type=secret,id=build-ca,required=false \\\n    set -eu; mkdir', 'RUN set -eu; mkdir', 1), self.policy),
+            'curl unguarded CA append': (self.text.replace(
+                'if [ -s /run/secrets/build-ca ]; then cat /run/secrets/build-ca >> /tmp/cpython/ca.pem; fi',
+                'cat /run/secrets/build-ca >> /tmp/cpython/ca.pem', 1), self.policy),
+            'curl missing CA bundle removal': (self.text.replace('    rm -rf /tmp/cpython', '    true', 1), self.policy),
             'missing pip mount': (self.text.replace('RUN --mount=type=secret,id=build-ca,required=false \\\n    set -eu; cp', 'RUN set -eu; cp', 1), self.policy),
             'unguarded pip append': (self.text.replace(
                 'if [ -s /run/secrets/build-ca ]; then cat /run/secrets/build-ca >> /tmp/pip-ca.pem; fi',
