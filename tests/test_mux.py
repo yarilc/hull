@@ -69,6 +69,77 @@ class MuxTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await stream.read(), b'')
             await stream.close()
 
+    async def fast_response(self, stream, authority):
+        stream.opened = True
+        await stream.channel.frame(mux.OPEN_OK, stream.ident, stream=stream)
+        await stream.send(b'complete response')
+        await stream.eof()
+
+    async def response_waiting(self, stream):
+        async def until_eof():
+            async with stream.changed:
+                await stream.changed.wait_for(lambda: stream.remote_eof or stream.closed)
+        await asyncio.wait_for(until_eof(), 2)
+        self.assertTrue(stream.remote_eof)
+        self.assertFalse(stream.remote_done.is_set())
+        self.assertEqual(bytes(stream.buffer), b'complete response')
+
+    async def test_normal_half_close_waits_for_delayed_reader_credit(self):
+        self.peers[0].on_http = self.fast_response
+        stream = await self.client.open(b'fast', kind=mux.HTTP_OPEN)
+        await self.response_waiting(stream)
+        peer = self.peers[0].streams[stream.ident]
+        self.assertEqual(peer.credit, mux.WINDOW - len(b'complete response'))
+        self.assertEqual(await stream.read(), b'complete response')
+        self.assertEqual(await stream.read(), b'')
+        await asyncio.wait_for(stream.remote_done.wait(), 2)
+        self.assertEqual(self.client.queued, 0)
+        self.assertFalse(self.client.closed)
+
+    async def test_stalled_and_cancelled_graceful_drain_preserve_other_stream(self):
+        self.peers[0].on_http = self.fast_response
+        healthy = await self.client.open(b'allowed.test:443')
+        with patch.object(mux, 'IDLE_TIMEOUT', .1):
+            stalled = await self.client.open(b'fast', kind=mux.HTTP_OPEN)
+            await self.response_waiting(stalled)
+            await asyncio.wait_for(stalled.remote_done.wait(), 2)
+        self.assertEqual(self.client.queued, 0)
+        cancelled = await self.client.open(b'fast', kind=mux.HTTP_OPEN)
+        await self.response_waiting(cancelled)
+        await asyncio.wait_for(cancelled.close(), 2)
+        self.assertEqual(self.client.queued, 0)
+        await healthy.send(b'healthy')
+        self.assertEqual(await healthy.read(), b'healthy')
+        await healthy.close()
+        self.assertFalse(self.client.closed)
+        self.assertFalse(self.peers[0].closed)
+
+    async def test_remote_retirement_while_local_frame_waits_for_write_lock(self):
+        for kind in ('data', 'half-close'):
+            with self.subTest(kind=kind):
+                stream = await self.client.open(b'allowed.test:443')
+                remote = self.peers[0].streams[stream.ident]
+                await self.client.write_lock.acquire()
+                try:
+                    operation = asyncio.create_task(stream.send(b'late') if kind == 'data' else stream.eof())
+                    async def waiting():
+                        while stream.credit == mux.WINDOW and not stream.local_eof:
+                            await asyncio.sleep(0)
+                    await asyncio.wait_for(waiting(), 2)
+                    closing = asyncio.create_task(remote.close())
+                    await asyncio.wait_for(stream.remote_done.wait(), 2)
+                finally:
+                    self.client.write_lock.release()
+                with self.assertRaises(mux.StreamClosed):
+                    await operation
+                await asyncio.wait_for(closing, 2)
+                self.assertFalse(self.client.closed)
+                self.assertFalse(self.peers[0].closed)
+        healthy = await self.client.open(b'allowed.test:443')
+        await healthy.send(b'after crossing')
+        self.assertEqual(await healthy.read(), b'after crossing')
+        await healthy.close()
+
     async def test_mirror_streams_leave_capacity_for_connect(self):
         with patch.object(mux, 'MAX_MIRROR_STREAMS', 2):
             first = await self.client.open(b'first', kind=mux.MIRROR_OPEN)
@@ -114,8 +185,8 @@ class MuxTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_http_open_protocol_errors_and_magic_revision(self):
         self.assertEqual(mux.MAGIC, b'HULL-EGRESS\x00' + bytes((mux.MUX_PROTOCOL,)))
-        self.assertEqual(mux.MAGIC, b'HULL-EGRESS\x00\x03')
-        self.assertNotEqual(b'HULL-EGRESS\x00\x02', mux.MAGIC)
+        self.assertEqual(mux.MAGIC, b'HULL-EGRESS\x00\x04')
+        self.assertNotEqual(b'HULL-EGRESS\x00\x03', mux.MAGIC)
         for wire in (mux.MAGIC + mux.HEADER.pack(mux.HTTP_OPEN, 1, 0),
                      mux.MAGIC + mux.HEADER.pack(mux.HTTP_OPEN, 1, mux.MAX_OPEN + 1)):
             reader, writer = await asyncio.open_connection('127.0.0.1', self.server.sockets[0].getsockname()[1])
@@ -157,7 +228,7 @@ class MuxTests(unittest.IsolatedAsyncioTestCase):
         old_channel = mux.Channel(peer_reader, peer_writer)
         starting = asyncio.create_task(old_channel.start())
         self.assertEqual(await raw_reader.readexactly(len(mux.MAGIC)), mux.MAGIC)
-        raw_writer.write(b'HULL-EGRESS\x00\x02')
+        raw_writer.write(b'HULL-EGRESS\x00\x03')
         await raw_writer.drain()
         with self.assertRaises(mux.ProtocolError):
             await starting

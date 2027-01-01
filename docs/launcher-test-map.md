@@ -1176,7 +1176,7 @@ shared or reference case or to its product test file.
 | `test_concurrent_policies_and_signal_cleanup_are_owned` | CXAOP | reference: `test_concurrent_policies_and_signal_cleanup_are_owned` |
 | `test_documentation_mcp_host_only_with_account_and_api_docs` | X | `tests/products/hull-jade/test_network_runtime_agent.py`: the agent's real policy profiles and hosts |
 | `test_documented_toolchain_examples_in_an_offline_session` | C | obsolete since `remove-bundled-catalogs`: the bundled toolchain catalog it adds by name was removed |
-| `test_guarded_arguments_stdin_status_and_tty_both_state_modes` | CXAOP | stays: an agent-mode launch through the agent's entry program; the reference case of the same name covers shell mode |
+| `test_guarded_arguments_stdin_status_and_tty_both_state_modes` | CXAOP | the shared case explicitly selects guarded `--hull-shell` mode in every product; product-specific cases exercise the agent's native entry program |
 | `test_image_recipe_check_runs_without_network` | CXAOP | reference: `test_image_recipe_check_runs_without_network` |
 | `test_interrupted_and_failed_creation_recovers_both_roles` | CXAOP | reference: `test_interrupted_and_failed_creation_recovers_both_roles` |
 | `test_leftover_delegation_opt_in_and_other_values` | CXAOP | reference: the case of the same name covers offline mode; and `tests/products/<name>/test_network_runtime_agent.py` for C, A, O, P and X: the product copy runs the same refusal with the agent's own provider settings and approval variable; the refusal precedes every mode check (`test_leftover_delegation_opt_in_is_refused`) |

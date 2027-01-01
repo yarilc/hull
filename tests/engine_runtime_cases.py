@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sandbox_profile import REAL_PROFILE, REAL_ROOT, REAL_WRAPPER, real_env  # noqa: E402
 sys.path.insert(0, str(REAL_ROOT / 'network'))
 import agent_budgets  # noqa: E402
+from runtime_process import cleanup_process, wait_marker, qualify_then_start, shell_command, NO_ENGINE_PROGRAM  # noqa: E402
 
 # A small local image the library copies into its store (pinned, already in the engine).
 DEFAULT_SAMPLES = {
@@ -310,15 +311,11 @@ echo FIRST_IMAGE_OK
 
     def test_no_engine_when_disabled(self):
         # session-container-engine: Engine disabled for one launch.
-        session = subprocess.Popen(['bash', str(REAL_WRAPPER), '--hull-shell'], cwd=self.project,
+        session = subprocess.Popen(['bash', *shell_command(REAL_WRAPPER, NO_ENGINE_PROGRAM)], cwd=self.project,
                                    env=self.env | {real_env('ENGINE'): '0'}, stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        self.addCleanup(lambda: session.poll() is None and session.kill())
-        session.stdin.write('set -Eeuo pipefail\ntest -z "${CONTAINER_HOST+x}${DOCKER_HOST+x}"\n'
-                            'echo NO_ENGINE_READY\nread -r _\necho NO_ENGINE_OK\n')
-        session.stdin.flush()
-        self.assertEqual(session.stdout.readline().strip(), 'NO_ENGINE_READY',
-                         session.stderr.read() if session.poll() is not None else '')
+        self.addCleanup(cleanup_process, session)
+        wait_marker(self, session, 'NO_ENGINE_READY', 60)
         self.assertEqual(self.engines(), [])
         stdout, stderr = session.communicate('\n', timeout=180)
         self.assertEqual(session.returncode, 0, stdout + stderr)
@@ -511,7 +508,6 @@ echo DELEGATION_SESSION_OK
             real_env('EGRESS_IMAGE'): proxy_id,
         }
         wrapper = install / REAL_WRAPPER.name
-        command = ['bash', str(wrapper), '--hull-shell']
         script = r'''set -Eeuo pipefail
 test "$CONTAINER_HOST" = tcp://127.0.0.1:2375
 test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
@@ -529,17 +525,10 @@ EOF
 podman build --pull=never --network=host --tag localhost/hull-test-egress-build .build
 echo PROBE_DONE
 '''
-        session = subprocess.Popen(command, cwd=self.project, env=env, stdin=subprocess.PIPE,
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        def stop_session():
-            if session.poll() is None:
-                session.terminate()
-                try:
-                    session.wait(timeout=25)
-                except subprocess.TimeoutExpired:
-                    session.kill()
-            session.communicate()
-        self.addCleanup(stop_session)
+        for variable in (real_env('IMAGE'), real_env('ENGINE_IMAGE')):
+            env[variable] = subprocess.check_output(['podman', 'image', 'inspect', '--format', '{{.Id}}',
+                                                     env[variable]], env=self.env, text=True, timeout=60).strip()
+        session = qualify_then_start(self, wrapper, self.project, env)
         session.stdin.write(script)
         session.stdin.close()
         session.stdin = None

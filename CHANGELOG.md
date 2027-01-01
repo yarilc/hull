@@ -18,6 +18,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   separate account/API provider profiles, setup guidance, and product tests.
 
 
+### Fixed
+
+- Preserve complete responses through graceful multiplexed stream retirement,
+  including fast local HTTP and dependency reads. Record transport failures
+  after TLS admission on the CONNECT close row with the original endpoint or
+  grant ID, byte counters and sanitized reason. Shared runtime tests now stage
+  unsafe checkout paths in private native volumes and use qualification-safe
+  fault injection and explicit shell entry points. Rebuild runtime images and
+  refresh proxy images from the updated assembled trees (`MUX_PROTOCOL = 4`),
+  then rerun restricted setup and qualification before using them together.
+
+
 ## [1.3.0]
 
 ### Added

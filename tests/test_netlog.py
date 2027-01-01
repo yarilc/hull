@@ -449,6 +449,24 @@ class NetlogTests(unittest.TestCase):
         self.assertEqual((group['first'], group['last']), (1, 6))
         self.assertEqual(group['reasons'], ['tls-identity'])
 
+    def test_admitted_connect_transport_failure_is_a_close_with_reason(self):
+        opened = ALLOWED | {'kind': 'connect', 'method': 'CONNECT', 'path': '', 'status': 'open',
+                            'bytes_in': 0, 'bytes_out': 0}
+        closed = opened | {'outcome': 'closed', 'status': 'closed', 'bytes_in': 11, 'bytes_out': 22,
+                           'reason': 'connection-failure'}
+        session = self.session(records=(opened, closed))
+        self.launch('activate', session)
+        self.launch('retain', session)
+        output, error = self.show()
+        self.assertIn('connection-failure', output)
+        self.assertIn('retained log', error)
+        output, error = self.show('--summary', '--json')
+        [group] = [json.loads(line) for line in output.splitlines()]
+        self.assertEqual((group['allowed'], group['denied'], group['open']), (1, 0, 0))
+        self.assertEqual((group['bytes_in'], group['bytes_out']), (11, 22))
+        self.assertEqual(group['reasons'], ['connection-failure'])
+        self.assertEqual(group['ids'], [opened['id']])
+
     def test_summary_incomplete_last_line_and_complete_only(self):
         session = self.session(records=())
         log = session / 'logs' / 'traffic.jsonl'

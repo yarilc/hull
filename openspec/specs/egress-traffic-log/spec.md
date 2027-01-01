@@ -30,6 +30,10 @@ In mirror-enabled modes the trusted proxy SHALL append one JSON record per mirro
 - **WHEN** a session sends a plain-HTTP request to a declared `http://` endpoint and opens a tunnel to a declared `https://` endpoint
 - **THEN** the log holds an `http` record and `connect` records, each with its endpoint's ID and no path
 
+#### Scenario: Transport failure after TLS admission
+- **WHEN** a CONNECT tunnel passes TLS inspection and an upstream transport error occurs while relaying its bytes or shutting it down
+- **THEN** the trusted log records the tunnel close with its ID, byte counters and sanitized failure reason
+- **AND** policy refusals and TLS inspection rejections remain explicit sanitized denied records
 ### Requirement: Traffic record redaction
 Traffic records SHALL NOT contain headers, credentials, cookies, query strings, fragments, request or response bodies, TLS payloads or raw rejected input. Paths SHALL appear only in records of allowed mirror and ACL requests, after route normalization, bounded in length and free of control characters; denial records SHALL keep only destination, port, session identity and reason. CONNECT records SHALL contain only the normalized host and port.
 

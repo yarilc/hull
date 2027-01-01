@@ -217,6 +217,10 @@ Every admitted or refused local-endpoint request or tunnel SHALL be recorded. Pl
 - **WHEN** a plain-HTTP request to an undeclared host is refused
 - **THEN** its denial record holds only the kind, host, port, session and reason
 
+#### Scenario: Admitted HTTPS endpoint closes with a transport error
+- **WHEN** a tunnel to a declared HTTPS endpoint passes TLS inspection and later encounters a transport failure
+- **THEN** the tunnel close record retains the endpoint ID, host, port, byte counts and sanitized reason, with an empty path
+- **AND** a genuine pre-admission refusal or TLS rejection remains a denial with its reason
 ### Requirement: Denied summary for local endpoints
 `--hull-netlog --denied` SHALL state, for a denied `http` group and for a policy-denied `connect` group on a port other than 443, that only a declared local endpoint can admit it, and SHALL name `--hull-local add` without printing a complete command. A `local-address` group SHALL state that local endpoints admit only local addresses, and a `local-scheme` group that the endpoint is declared with the other scheme.
 

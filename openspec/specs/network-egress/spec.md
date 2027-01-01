@@ -222,6 +222,10 @@ Provider transport SHALL bound state retained for closing tunnels and validate l
 - **THEN** only explicitly permitted idempotent terminal frames for known retired identifiers are tolerated
 - **AND** identifiers are never reused and arbitrary late data is not silently accepted
 
+#### Scenario: Graceful completion with outstanding response bytes
+- **WHEN** an admitted stream ends successfully after sending response data and a half-close while the peer has yet to consume all data
+- **THEN** every sent byte reaches the peer in order before normal stream retirement, within the existing flow-control and lifecycle bounds
+- **AND** a cancelled or stalled stream releases its resources without disrupting healthy streams or admitting invalid late frames
 ### Requirement: Recoverable transport control pressure
 Provider transport SHALL handle temporary control-queue saturation within fixed queue and task bounds without treating saturation alone as a protocol violation. Required closure controls SHALL NOT be silently dropped. A shared write that cannot complete within its finite transport deadline SHALL fail the channel closed.
 

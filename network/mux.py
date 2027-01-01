@@ -137,7 +137,7 @@ class Stream:
                     return size
 
             size = await bounded(paced(view), IDLE_TIMEOUT)
-            await self.channel.frame(DATA, self.ident, bytes(view[:size]))
+            await self.channel.frame(DATA, self.ident, bytes(view[:size]), stream=self)
             view = view[size:]
 
     async def readable(self):
@@ -165,13 +165,21 @@ class Stream:
 
         data = await bounded(take(), IDLE_TIMEOUT)
         if data:
-            await self.channel.frame(WINDOW_UPDATE, self.ident, struct.pack('!I', len(data)))
+            await self.channel.frame(WINDOW_UPDATE, self.ident, struct.pack('!I', len(data)), stream=self)
         return data
 
     async def eof(self):
         if not self.closed and not self.local_eof:
             self.local_eof = True
-            await self.channel.frame(HALF_CLOSE, self.ident)
+            await self.channel.frame(HALF_CLOSE, self.ident, stream=self)
+
+    async def wait_drained(self):
+        """After a normal EOF, hold the stream until the peer consumes its data."""
+        async def drained():
+            async with self.changed:
+                await self.changed.wait_for(lambda: self.closed or self.credit == WINDOW)
+
+        await bounded(drained(), IDLE_TIMEOUT)
 
     async def close(self):
         if self.remote_closed or self.channel.closed:
@@ -242,7 +250,7 @@ class Channel:
             self.writer.close()
             raise
 
-    async def frame(self, kind, ident, payload=b'', *, deadline=None):
+    async def frame(self, kind, ident, payload=b'', *, deadline=None, stream=None):
         if self.closed:
             raise StreamClosed()
         if deadline is None:
@@ -251,6 +259,10 @@ class Channel:
         async def deliver():
             async with self.write_lock:
                 if self.closed:
+                    raise StreamClosed()
+                # No await between this check and the wire write: retirement
+                # may have happened while waiting for the shared write lock.
+                if stream is not None and (stream.closed or self.streams.get(ident) is not stream):
                     raise StreamClosed()
                 self.writer.write(HEADER.pack(kind, ident, len(payload)) + payload)
                 await self.writer.drain()
@@ -318,9 +330,11 @@ class Channel:
     async def serve(self, stream, authority, handler):
         async def run():
             if handler is None:
-                await self.frame(OPEN_ERR, stream.ident, b'denied')
+                await self.frame(OPEN_ERR, stream.ident, b'denied', stream=stream)
             else:
                 await handler(stream, authority)
+                if stream.local_eof and not stream.closed:
+                    await stream.wait_drained()
 
         try:
             await bounded(run(), 12 * 60 * 60)

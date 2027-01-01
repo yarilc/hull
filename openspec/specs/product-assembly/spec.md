@@ -251,6 +251,10 @@ Each product's `docs/setup.md` SHALL be rendered from `docs/templates/setup.md.t
 - **WHEN** `python3 -I tools/product-tests.py --product hull-amber --prepare <dir>` runs with an empty `<dir>`
 - **THEN** the tool writes `hull-amber`'s test tree there and runs nothing
 
+#### Scenario: Runner staging on a host with restricted mount paths or SELinux
+- **WHEN** a product runner mode is requested from a temporary or container-inaccessible checkout
+- **THEN** the runner uses a private disposable native test tree at a container-accessible path outside reserved IPC hierarchies
+- **AND** explicit test temporary storage is honored for assembly, disposable runner resources are removed, and operator paths and security policies are preserved
 ### Requirement: Validation records index
 `docs/validation/README.md` SHALL state the record policy and index the records: the release records `docs/validation/vX.Y.md` and the archived records under `docs/validation/archive/`. Every product SHALL link it wherever its documents link the validation record. The records are maintainer material of the monorepo, outside `products/` and every archive.
 

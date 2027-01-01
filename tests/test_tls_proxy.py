@@ -195,10 +195,56 @@ class TLSProxyTests(ProxyHarness):
                           'outcome': 'allowed', 'status': 'open', 'path': ''})
         self.assertEqual((closed['outcome'], closed['bytes_out'], closed['bytes_in']), ('closed', len(payload), len(payload)))
         self.assertGreaterEqual(closed['duration_ms'], 0)
+        self.assertEqual(closed['reason'], '')
         self.assertEqual(denied, {'time': denied['time'], 'session': 'synthetic-session', 'kind': 'connect',
                                   'outcome': 'denied', 'host': 'denied.test', 'port': 443, 'reason': 'policy-denied'})
         self.assertIn('policy-denied', self.instance.audit.denials.read_text())
         self.assertNotIn(b'tunnel-bytes', self.instance.audit.path.read_bytes())
+
+    async def test_admitted_transport_failure_retains_close_id_and_sanitized_reason(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.instance.audit = proxy.Traffic(directory.name, 'synthetic-session')
+        self.instance.grants[('allowed.test', 443)] = 'fixture-id'
+        payload = records(message())
+        for error in (ConnectionResetError('private upstream details'), asyncio.TimeoutError('private deadline')):
+            with self.subTest(error=type(error).__name__):
+                with patch('proxy.bridge', side_effect=error):
+                    stream = await self.channel.open(b'allowed.test:443')
+                    await stream.send(payload)
+                    await asyncio.wait_for(stream.remote_done.wait(), 2)
+                entries = [json.loads(line) for line in self.instance.audit.path.read_text().splitlines()]
+                opened, closed = entries[-2:]
+                self.assertEqual([entry['outcome'] for entry in entries], ['allowed', 'closed'] * (len(entries) // 2))
+                self.assertEqual(set(opened), set(closed))
+                self.assertEqual(set(closed), {'time', 'session', 'kind', 'id', 'method', 'host', 'port',
+                                              'path', 'outcome', 'status', 'bytes_out', 'bytes_in', 'duration_ms', 'reason'})
+                self.assertEqual((opened['id'], closed['id']), ('fixture-id', 'fixture-id'))
+                self.assertEqual((closed['reason'], closed['path'], closed['status']), ('connection-failure', '', 'closed'))
+                self.assertEqual(closed['bytes_out'], len(payload))
+                self.assertGreater(closed['bytes_in'], 0)
+                self.assertNotIn('private', self.instance.audit.path.read_text())
+                self.assertFalse(self.channel.closed)
+
+    async def test_pre_open_connection_failure_and_tls_rejection_remain_denials(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.instance.audit = proxy.Traffic(directory.name, 'synthetic-session')
+        self.instance.grants[('allowed.test', 443)] = 'fixture-id'
+        with patch.object(self.instance, 'connect', side_effect=OSError('private address')):
+            with self.assertRaises(mux.StreamClosed) as caught:
+                await self.channel.open(b'allowed.test:443')
+            self.assertEqual(caught.exception.reason, b'unavailable')
+        await self.rejected(records(message(sni(b'wrong.test'))))
+        entries = [json.loads(line) for line in self.instance.audit.path.read_text().splitlines()]
+        self.assertEqual([entry['outcome'] for entry in entries], ['denied', 'allowed', 'denied', 'closed'])
+        for entry in (entries[0], entries[2]):
+            self.assertEqual(set(entry), {'time', 'session', 'kind', 'outcome', 'host', 'port', 'reason'})
+        self.assertEqual((entries[0]['reason'], entries[2]['reason']), ('connection-failure', 'tls-identity'))
+        self.assertEqual(entries[-1]['id'], 'fixture-id')
+        self.assertEqual(entries[-1]['bytes_out'], 0)
+        self.assertNotIn('private', self.instance.audit.path.read_text())
+        self.assertNotIn('wrong.test', self.instance.audit.path.read_text())
 
     async def test_actual_connect_relay_progress_and_exact_forwarding(self):
         reader, writer = await asyncio.open_connection('127.0.0.1', self.relay.sockets[0].getsockname()[1])
@@ -983,6 +1029,122 @@ class AuditedProxyTests(_AuditedHarness):
                               'port': 443, 'path': ''})
         self.assertEqual((entries[1]['bytes_out'], entries[1]['bytes_in']), (len(payload), len(payload)))
         self.assertFalse(self.instance.audit.denials.exists())
+
+    async def test_denials_then_fast_tls_local_http_and_mirror_on_one_channel(self):
+        from mirror_policy import profile
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.instance.audit = proxy.Traffic(directory.name, 'synthetic-session')
+        endpoint = local_endpoints.entry('http://local.test:19001')
+        self.instance.local[('local.test', 19001)] = ('http', endpoint['id'])
+        self.instance.mirror_profiles['fixture'] = profile({
+            'schema': 1, 'name': 'fixture', 'revision': '1', 'default': False,
+            'upstreams': [{'id': 'rpm', 'ecosystem': 'rpm', 'base_url': 'https://repo.test/releases/'}],
+        })
+        mirror_response = b'HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nmirror'
+        local_response = b'HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nlocal'
+
+        class MirrorPeer:
+            async def transfer(self, request, destination, sink, cache):
+                await sink(mirror_response)
+
+        self.instance.mirror_client = MirrorPeer()
+        gateway = await asyncio.start_server(relay.Relay(self.channel).handle_mirror, '127.0.0.1', 0)
+        async def close_gateway():
+            gateway.close()
+            await gateway.wait_closed()
+        self.addAsyncCleanup(close_gateway)
+
+        async def exchange(server, request):
+            reader, writer = await asyncio.open_connection('127.0.0.1', server.sockets[0].getsockname()[1])
+            try:
+                writer.write(request)
+                await writer.drain()
+                writer.write_eof()
+                return await asyncio.wait_for(reader.read(), 2)
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        denial = b'HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'
+        self.assertEqual(await exchange(self.relay, b'CONNECT public.test:8443 HTTP/1.1\r\n\r\n'), denial)
+        self.assertEqual(await exchange(self.relay, b'GET http://unapproved.test/ HTTP/1.1\r\nHost: unapproved.test\r\n\r\n'), denial)
+        cert = certificate(Path(directory.name))
+        if cert is None:
+            self.skipTest('OpenSSL certificate fixture unavailable')
+        server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        server_context.load_cert_chain(cert, cert.parent / 'key.pem')
+        tls_response = b'HTTP/1.1 200 OK\r\nContent-Length: 14\r\nConnection: close\r\n\r\nfast-tls-bytes'
+
+        async def tls_peer(reader, writer):
+            try:
+                request = await reader.readuntil(b'\r\n\r\n')
+                self.assertEqual(request, b'GET / HTTP/1.1\r\nHost: allowed.test\r\nConnection: close\r\n\r\n')
+                writer.write(tls_response)
+                await writer.drain()
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        tls_server = await asyncio.start_server(tls_peer, '127.0.0.1', 0, ssl=server_context)
+        async def close_tls_server():
+            tls_server.close()
+            await tls_server.wait_closed()
+        self.addAsyncCleanup(close_tls_server)
+
+        async def connect_peer(addresses, host, port):
+            if host == 'allowed.test':
+                return await asyncio.open_connection('127.0.0.1', tls_server.sockets[0].getsockname()[1])
+            return await self.connect_addresses(addresses, host, port)
+
+        async def http_peer(reader, writer, data):
+            data.extend(await reader.readuntil(b'\r\n\r\n'))
+            writer.write(local_response)
+            await writer.drain()
+
+        self.scripts.append(http_peer)
+        def resolver(host, port, *_args, **_kwargs):
+            return dns_answers('10.0.0.5' if host == 'local.test' else '93.184.215.14', port=port)
+
+        def verified_tls_exchange():
+            context = ssl.create_default_context(cafile=cert)
+            with socket.socket() as raw:
+                raw.settimeout(5)
+                raw.connect(('127.0.0.1', self.relay.sockets[0].getsockname()[1]))
+                raw.sendall(b'CONNECT allowed.test:443 HTTP/1.1\r\n\r\n')
+                response = bytearray()
+                while not response.endswith(b'\r\n\r\n'):
+                    part = raw.recv(1)
+                    self.assertTrue(part)
+                    response.extend(part)
+                self.assertEqual(bytes(response), b'HTTP/1.1 200 Connection established\r\n\r\n')
+                with context.wrap_socket(raw, server_hostname='allowed.test') as secured:
+                    secured.sendall(b'GET / HTTP/1.1\r\nHost: allowed.test\r\nConnection: close\r\n\r\n')
+                    result = bytearray()
+                    while part := secured.recv(4096):
+                        result.extend(part)
+                    self.assertEqual(bytes(result), tls_response)
+                    secured.unwrap().close()
+
+        with patch('socket.getaddrinfo', side_effect=resolver), patch.object(self.instance, 'connect_addresses', connect_peer):
+            stream_id = self.channel.next_id
+            await asyncio.wait_for(asyncio.get_running_loop().run_in_executor(None, verified_tls_exchange), 10)
+            stream = self.channel.streams.get(stream_id)
+            if stream is not None:
+                await asyncio.wait_for(stream.remote_done.wait(), 2)
+            response = await exchange(self.relay, b'GET http://local.test:19001/ HTTP/1.1\r\nHost: local.test:19001\r\nConnection: close\r\n\r\n')
+            self.assertEqual(response.lower(), local_response.lower())
+            self.assertEqual(await exchange(gateway, b'GET /mirror/fixture/rpm/repodata/repomd.xml HTTP/1.1\r\nHost: 127.0.0.1:18081\r\n\r\n'),
+                             mirror_response)
+        self.assertFalse(self.channel.closed)
+        entries = [json.loads(line) for line in self.instance.audit.path.read_text().splitlines()]
+        self.assertEqual([(row['kind'], row['outcome']) for row in entries],
+                         [('connect', 'denied'), ('http', 'denied'), ('connect', 'allowed'),
+                          ('connect', 'closed'), ('http', 'allowed'), ('mirror', 'allowed')], entries)
+        self.assertEqual([row['reason'] for row in entries], ['policy-denied'] * 2 + [''] * 4)
+        self.assertEqual(entries[4]['id'], endpoint['id'])
+        self.assertEqual(entries[5]['id'], 'fixture/rpm')
+        self.assertNotIn('fast-tls-bytes', self.instance.audit.path.read_text())
 
     async def test_mismatched_initial_and_retried_sni_and_non_tls_forward_nothing(self):
         first = records(message(sni(b'public.test')))

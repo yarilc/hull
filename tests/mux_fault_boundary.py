@@ -7,7 +7,7 @@ import struct
 import threading
 import time
 
-MAGIC = b'HULL-EGRESS\x00\x03'
+MAGIC = b'HULL-EGRESS\x00\x04'
 HEADER = struct.Struct('!BII')
 
 
