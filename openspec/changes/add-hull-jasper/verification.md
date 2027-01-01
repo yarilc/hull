@@ -2,7 +2,7 @@
 
 ## Selection
 
-`python3 -I -B tools/select-tests.py main HEAD` selected 41 changed paths in the default tier. The map SHA-256 was `36210e2570aa010fa4a4ce46ad113a201f0f3af2f152b46abf5f1f36c652a862`. The selector included all unit modules, eight product suites, ShellCheck, Python 3.9 compilation, static checks, and the `hull-core` runner modes.
+`python3 -I -B tools/select-tests.py main HEAD` selected 43 changed paths in the default tier. The map SHA-256 was `36210e2570aa010fa4a4ce46ad113a201f0f3af2f152b46abf5f1f36c652a862`. The selector included all unit modules, eight product suites, ShellCheck, Python 3.9 compilation, static checks, and the `hull-core` runner modes.
 
 ## Static and repository checks
 
@@ -33,7 +33,7 @@ The Jasper test changes now cover a disposable allowlisted build context; produc
 
 ## Offline package dry run
 
-`python3 -I -B .github/scripts/package_release.py --product all --output-dir <scratch> --source-repository example/hull --source-revision <HEAD>` and `python3 -I -B .github/scripts/package_release.py --verify-archives <scratch>` passed after the final commit. The dry run produced 16 archives and 16 sorted `SHA256SUMS` entries; privacy, links, extracted self-checks, `--hull-version`, and `--hull-help` passed. The scratch output was removed.
+`python3 -I -B .github/scripts/package_release.py --product all --output-dir <scratch> --source-repository example/hull --source-revision 89106973484a8443eb5ecdbd841f2013b2c934b8` and `python3 -I -B .github/scripts/package_release.py --verify-archives <scratch>` passed after the final code commit. The dry run produced 16 archives and 16 sorted `SHA256SUMS` entries; privacy, links, extracted self-checks, `--hull-version`, and `--hull-help` passed. The scratch output was removed.
 
 ## Image-backed checks and follow-up
 
