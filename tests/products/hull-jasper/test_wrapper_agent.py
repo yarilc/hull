@@ -79,7 +79,7 @@ class JasperWrapperTests(unittest.TestCase):
         result = self.run_wrapper('--hull-help')
         self.assertEqual(result.returncode, 0, result.stderr)
         for value in ('HULL_JASPER_YOLO', 'MISTRAL_API_KEY', 'mistral-account',
-                      'mistral-api', 'auth.mistral.ai', 'api.mistral.ai', 'console.mistral.ai'):
+                      'mistral-api', 'auth.mistral.ai', 'api.mistral.ai', 'console.mistral.ai', 'chat.mistral.ai'):
             self.assertIn(value, result.stdout)
 
     def test_yolo_precedes_unchanged_arguments_in_both_session_types(self):

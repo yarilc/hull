@@ -31,7 +31,7 @@
     }
   },
   "auth": {
-    "account": {"description": "uses Mistral account device-code sign-in", "policy_profile": "mistral-account", "hosts": ["auth.mistral.ai", "api.mistral.ai", "console.mistral.ai"], "login_args": ["--setup"]},
+    "account": {"description": "uses Mistral account device-code sign-in", "policy_profile": "mistral-account", "hosts": ["auth.mistral.ai", "api.mistral.ai", "console.mistral.ai", "chat.mistral.ai"], "login_args": ["--setup"]},
     "api": {"description": "uses a Mistral API key supplied at launch", "policy_profile": "mistral-api", "hosts": ["api.mistral.ai"], "credential_env": "MISTRAL_API_KEY"}
   }
 }

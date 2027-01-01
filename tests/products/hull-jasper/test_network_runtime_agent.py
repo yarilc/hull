@@ -19,9 +19,9 @@ sys.path.insert(0, str(ROOT / 'tests'))
 import qualification_records as records  # noqa: E402
 
 GUARD_FILES = ('network/bin/' + records.GUARD, 'network/bin/' + records.GUARD + '.sha256')
-DENIED = ('chat.mistral.ai', 'api.eu.mistral.ai', 'api.us.mistral.ai',
+DENIED = ('api.eu.mistral.ai', 'api.us.mistral.ai',
           'experiments.mistral.services', 'o4507101628137472.ingest.de.sentry.io', 'pypi.org')
-API_DENIED = DENIED + ('auth.mistral.ai', 'console.mistral.ai')
+API_DENIED = DENIED + ('auth.mistral.ai', 'console.mistral.ai', 'chat.mistral.ai')
 
 
 def clean_environment(home, settings=None, *, ambient=None, tmpdir=None):
@@ -116,10 +116,12 @@ class NetworkPolicyRuntime(unittest.TestCase):
         value = policy.load(ROOT / 'agent/policies/default.json', profile.policy_rules())
         account = {(item['host'], item['port']) for item in value['profiles']['mistral-account']['destinations']}
         api = {(item['host'], item['port']) for item in value['profiles']['mistral-api']['destinations']}
-        self.assertEqual(account, {('auth.mistral.ai', 443), ('api.mistral.ai', 443), ('console.mistral.ai', 443)})
+        self.assertEqual(account, {('auth.mistral.ai', 443), ('api.mistral.ai', 443), ('console.mistral.ai', 443), ('chat.mistral.ai', 443)})
         self.assertEqual(api, {('api.mistral.ai', 443)})
         for host in DENIED:
             self.assertNotIn((host, 443), account)
+            self.assertNotIn((host, 443), api)
+        for host in ('auth.mistral.ai', 'console.mistral.ai', 'chat.mistral.ai'):
             self.assertNotIn((host, 443), api)
 
 
@@ -257,7 +259,7 @@ for host in denied:
 print('all-excluded-hosts-denied')
 PY
 """
-        account_script = script_template % (('auth.mistral.ai', 'api.mistral.ai', 'console.mistral.ai'), DENIED)
+        account_script = script_template % (('auth.mistral.ai', 'api.mistral.ai', 'console.mistral.ai', 'chat.mistral.ai'), DENIED)
         account = self.shell('mistral-account', account_script)
         self.assertIn('all-excluded-hosts-denied', account.stdout)
         self.assert_denials(DENIED)
