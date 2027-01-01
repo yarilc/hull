@@ -100,16 +100,25 @@ An assembled product tree SHALL be produced only from its own definition and the
 - **THEN** every other product's assembled tree stays byte-identical, with the same modes
 
 #### Scenario: Seven real products assembled
-- **WHEN** the seven products of the monorepo are assembled side by side
+- **WHEN** seven real products are assembled side by side
 - **THEN** no tree holds a file of another definition
 - **AND** another product's name, environment prefix or label namespace appears only in the family files, in `setup/family-paths.json` and in files rendered from the reference product's own notes
 
+#### Scenario: Eight real products assembled
+- **WHEN** the eight products of the monorepo are assembled side by side
+- **THEN** no tree holds a file of another definition
+- **AND** another product's name, environment prefix or label namespace appears only in the family files, in `setup/family-paths.json` and in files rendered from the reference product's own notes
 ### Requirement: Agent products are product definitions
-`products/` SHALL define the reference product `hull-core` and the agent products `hull-amber`, `hull-cobalt`, `hull-jade`, `hull-opal`, `hull-quartz` and `hull-slate`. An agent definition SHALL hold its fixed session settings in the profile's `native.environment`, and only the hooks the core calls and their private helpers in `agent/hooks.sh`. It SHALL declare `agent_build_args` only to pass a build argument.
+`products/` SHALL define the reference product `hull-core` and the agent products `hull-amber`, `hull-cobalt`, `hull-jade`, `hull-jasper`, `hull-opal`, `hull-quartz` and `hull-slate`. An agent definition SHALL hold its fixed session settings in the profile's `native.environment`, and only the hooks the core calls and their private helpers in `agent/hooks.sh`. It SHALL declare `agent_build_args` only to pass a build argument.
 
 #### Scenario: Seven products are listed
+- **WHEN** `python3 -I tools/assemble.py list` runs in a checkout holding the original seven product definitions
+- **THEN** it prints those seven product names, one per line
+- **AND** `python3 -I tools/assemble.py check` passes for every one of them
+
+#### Scenario: Eight products are listed
 - **WHEN** `python3 -I tools/assemble.py list` runs in the monorepo checkout `hull`
-- **THEN** it prints `hull-amber`, `hull-cobalt`, `hull-core`, `hull-jade`, `hull-opal`, `hull-quartz` and `hull-slate`, one per line
+- **THEN** it prints `hull-amber`, `hull-cobalt`, `hull-core`, `hull-jade`, `hull-jasper`, `hull-opal`, `hull-quartz` and `hull-slate`, one per line
 - **AND** `python3 -I tools/assemble.py check` passes for every one of them
 
 #### Scenario: Build hook only for a build argument
@@ -119,7 +128,6 @@ An assembled product tree SHALL be produced only from its own definition and the
 #### Scenario: Generated launcher part
 - **WHEN** an agent product is assembled
 - **THEN** its generated `agent/launcher.sh` holds the profile and policy data and the hooks of `agent/hooks.sh`, passes `bash -n`, and passes ShellCheck at warning level
-
 ### Requirement: Agent capability for each agent product
 Each product other than the reference SHALL have one capability `agent-<name>` with its agent's rules and its own names for the `persistent-state` requirements. `container-launcher` "Offline is the default runtime mode", `runtime-image` "The runtime image starts Bash" and `network-egress` "Destination-binding acceptance evidence" SHALL apply only to the reference product. An agent product SHALL follow its capability's entrypoint and evidence rules and the default mode of `network-egress`.
 
@@ -142,10 +150,13 @@ Each product other than the reference SHALL have one capability `agent-<name>` w
 - **WHEN** `hull-cobalt` requires `gzip`, `libc6`, `libgcc-s1`, `libstdc++6` and `openssl`, which the base step installs or keeps
 - **THEN** its fragment checks them offline with `dpkg-query` and runs no package installation
 
-#### Scenario: Composed recipes keep the base text
-- **WHEN** the seven products are assembled
-- **THEN** each composed `Containerfile` holds the unchanged text of `Containerfile.base`, and no fragment holds `FROM`, a parser directive or a write to `/etc/nanorc`
+#### Scenario: Runtime dependency that one product needs
+- **WHEN** `hull-jasper` requires standalone CPython 3.14 for `mistral-vibe`
+- **THEN** its fragment downloads and verifies standalone CPython 3.14 in its own step, and `Containerfile.base` and every other product image stay unchanged
 
+#### Scenario: Composed recipes keep the base text
+- **WHEN** the eight products are assembled
+- **THEN** each composed `Containerfile` holds the unchanged text of `Containerfile.base`, and no fragment holds `FROM`, a parser directive or a write to `/etc/nanorc`
 ### Requirement: Repository root holds no product copy
 The monorepo root SHALL hold no product: no entry script, `agent/`, `help/`, `Containerfile`, `.containerignore` or rendered guide such as `docs/setup.md`. A product SHALL exist only as its definition and the shared files, assembled on demand. `tools/assemble.py check` SHALL validate and assemble every definition in memory, and SHALL fail naming any root product path that appears.
 
@@ -162,7 +173,7 @@ The monorepo root SHALL hold no product: no entry script, `agent/`, `help/`, `Co
 - **THEN** the assembler names the command as unknown and exits nonzero
 
 ### Requirement: Monorepo landing page
-The root `README.md` SHALL introduce Hull as seven products (`hull-core` plus the six agent products) and list every product that `tools/assemble.py list` prints, with its display name, its harness and its two archive names. It SHALL tell the operator to download only the archives of the products they use, link the eleven toolchain kits, and give the contributor commands that list, check and assemble products. A test SHALL fail when the page misses a product or a kit.
+The root `README.md` SHALL introduce Hull as eight products (`hull-core` plus the seven agent products) and list every product that `tools/assemble.py list` prints, with its display name, its harness and its two archive names. It SHALL tell the operator to download only the archives of the products they use, link the eleven toolchain kits, and give the contributor commands that list, check and assemble products. A test SHALL fail when the page misses a product or a kit.
 
 #### Scenario: Operator chooses a product
 - **WHEN** an operator reads the landing page to install the Codex product
@@ -179,7 +190,6 @@ The root `README.md` SHALL introduce Hull as seven products (`hull-core` plus th
 #### Scenario: Landing page links to product guides resolve cleanly
 - **WHEN** the root `README.md` links to `products/<name>/docs/<guide>.md`
 - **THEN** each linked guide exists in the monorepo and every local link inside it resolves cleanly in the monorepo checkout
-
 ### Requirement: Templates render without unresolved placeholders
 Rendering SHALL fail, before writing any file, on an unknown or unresolved `{{...}}` placeholder in a template, naming the placeholder and the template. Raw templates SHALL hold no agent identifier.
 

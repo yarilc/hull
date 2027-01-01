@@ -8,7 +8,7 @@ Defines the family-wide contract for the shared digest-pinned `docker.io/library
 
 ### Requirement: Hull products share one digest-pinned runtime base
 
-`Containerfile.base` in the monorepo `hull` SHALL pin its `FROM` line to a registry digest of `docker.io/library/node:24-bookworm-slim`. The image of every product (`hull-core`, `hull-amber`, `hull-cobalt`, `hull-jade`, `hull-opal`, `hull-quartz` and `hull-slate`) SHALL start from that line through assembly. Floating tags without a `@sha256:` digest SHALL NOT be used.
+`Containerfile.base` in the monorepo `hull` SHALL pin its `FROM` line to a registry digest of `docker.io/library/node:24-bookworm-slim`. The image of every product (`hull-core`, `hull-amber`, `hull-cobalt`, `hull-jade`, `hull-jasper`, `hull-opal`, `hull-quartz` and `hull-slate`) SHALL start from that line through assembly. Floating tags without a `@sha256:` digest SHALL NOT be used.
 
 #### Scenario: Family-wide base digest alignment
 
@@ -20,7 +20,6 @@ Defines the family-wide contract for the shared digest-pinned `docker.io/library
 
 - **WHEN** `Containerfile.base` references `docker.io/library/node:24-bookworm-slim` without a `@sha256:` digest
 - **THEN** the monorepo's image-pin unit tests fail
-
 ### Requirement: Pinned base digest resolves to a multi-architecture manifest index
 
 The pinned `docker.io/library/node:24-bookworm-slim` digest SHALL reference an OCI image index or Docker manifest list that provides both `linux/amd64` and `linux/arm64` platform manifests, so builds succeed on both x86_64 and Apple Silicon / ARM64 hosts.

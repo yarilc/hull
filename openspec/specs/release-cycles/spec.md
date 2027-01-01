@@ -83,7 +83,7 @@ At each update check, the admitted pins of a repository SHALL move on one branch
 - **THEN** they move on one monorepo branch, under the same admission table
 
 ### Requirement: Product releases start on the user's request
-A product release SHALL start only when the user asks for it. It SHALL begin with a family update check, and the pins that check admits SHALL land in the continuous cycle before the candidate is chosen. The seven Hull products SHALL release together, under the version that the user chooses.
+A product release SHALL start only when the user asks for it. It SHALL begin with a family update check, and the pins that check admits SHALL land in the continuous cycle before the candidate is chosen. The eight Hull products SHALL release together, under the version that the user chooses.
 
 #### Scenario: The user asks for a release
 - **WHEN** the user asks for release `1.3.0`
@@ -92,7 +92,6 @@ A product release SHALL start only when the user asks for it. It SHALL begin wit
 #### Scenario: Input held at the release check
 - **WHEN** the release check holds an input whose candidate is too young
 - **THEN** the release proceeds with the current pin, and the record names the held input
-
 ### Requirement: Release gate
 A `vX.Y.Z` tag SHALL be pushed only for a candidate that passes the `verify` job on the pushed `main`, and whose `release-smoke.json` holds, for every product on both `x86_64` and `aarch64`, a passing run of the product's current functional digest. Host runner modes SHALL NOT gate the tag.
 
