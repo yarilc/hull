@@ -26,15 +26,15 @@ Run a family release's host verification on WSL and the macOS Podman Machine aft
 - **THEN** the runner exits nonzero, naming the `vX.Y.Z` form it needs, and runs nothing
 
 ### Requirement: Images built from the tag
-Before any entry, the runner SHALL build from the checkout: every product's runtime image, from its assembled tree with `--hull-build` under maintenance; the guard toolchain image from `network/guard-build.Containerfile`; and the engine image from the checklist's preparation command. It SHALL record each image's ID. The guard and engine builds SHALL NOT pull; a product build SHALL pull only an absent exact base. A failed product build SHALL skip only that product's modes.
+Before any entry, the runner SHALL prepare every product's runtime, engine and guard toolchain from the tag through `product-tests.py --build` and record their IDs and logs. Preparation SHALL acquire only absent exact pinned bases, then build with `--pull=never`. A failed reference preparation SHALL run no entry. A failed agent product preparation SHALL skip that product's modes, continue other entries and make the run fail.
 
 #### Scenario: Guard base image missing
-- **WHEN** the pinned base image of `network/guard-build.Containerfile` is absent and the guard toolchain build fails
-- **THEN** the summary names the failed build and its log, no entry runs, and the runner exits nonzero
+- **WHEN** the reference product's pinned guard base is absent and acquiring it fails
+- **THEN** the summary names the failed preparation and its log, no entry runs, and the runner exits nonzero
 
 #### Scenario: Images built
 - **WHEN** every build succeeds
-- **THEN** the summary records the ID of each image before the first entry runs
+- **THEN** the summary records the IDs of all three images for every product before the first entry runs
 
 #### Scenario: One product image fails
 - **WHEN** the build of `hull-cobalt`'s image fails
@@ -42,7 +42,15 @@ Before any entry, the runner SHALL build from the checkout: every product's runt
 
 #### Scenario: Product base image missing
 - **WHEN** the digest-pinned base of `Containerfile.base` is absent from the host's image store
-- **THEN** the first product build pulls that exact base by digest before it builds, and the guard toolchain and engine builds still run with `--pull=never`
+- **THEN** the first product preparation pulls that exact base by digest before building, and auxiliary preparation acquires only its absent exact pinned bases before `--pull=never` builds
+
+#### Scenario: Agent auxiliary image preparation fails
+- **WHEN** preparing the engine or toolchain for `hull-jade` fails
+- **THEN** its preparation log identifies the failed role, its modes are listed as not run, other products' entries run and the release run exits nonzero
+
+#### Scenario: Every product reaches its prerequisites
+- **WHEN** the full release checklist runs with every preparation successful
+- **THEN** every product's runtime, network and qualification preflight finds its resolved runtime, engine and guard toolchain images without manual tagging
 
 ### Requirement: Preflight before the builds
 Before the builds, the runner SHALL record the checkout's commit and tag, the kernel, the Podman version, the cgroup manager and controllers, the OCI runtime and the free space of the home and temporary directories. When less than 1 GiB is free in either, it SHALL build nothing, run nothing, and still write the summary and the archive.
