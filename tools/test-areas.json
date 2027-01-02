@@ -44,6 +44,9 @@
       ],
       "--network": [
         "toolchain"
+      ],
+      "": [
+        "toolchain"
       ]
     },
     "tags": {

@@ -11,8 +11,8 @@ Without --mode the host suites run with tools/parallel_tests.py: the generic
 test_wrapper, test_setup_wrapper and test_image_pins modules plus the product's
 own test_*_agent.py modules. With --mode the product's assembled tree runs
 tests/run-runtime.sh for that runner mode against the product image; when the
-image is missing, the product's --hull-build command is printed instead.
---build builds the product image from its test tree under maintenance, and
+required image is missing, its product preparation command is printed instead.
+--build prepares runtime, engine and guard toolchain images, and
 --prepare writes the test tree into an empty directory and runs nothing. Every
 product definition, including the reference product, runs in its own tree.
 """
@@ -22,6 +22,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -30,6 +31,11 @@ ROOT = Path(__file__).resolve().parents[1]
 GENERIC_HOST_MODULES = ('test_wrapper', 'test_setup_wrapper', 'test_image_pins')
 RUNNER_MODES = ('runtime', 'wrapper', 'setup', 'setup-runtime', 'qualification',
                 'network-feasibility', 'network', 'network-policy', 'mux', 'guard', 'guard-idle')
+MODE_ROLES = {mode: ('agent',) for mode in RUNNER_MODES}
+for _mode in ('runtime', 'network', 'qualification'):
+    MODE_ROLES[_mode] = ('agent', 'engine', 'toolchain')
+for _mode in ('guard', 'guard-idle'):
+    MODE_ROLES[_mode] = ('agent', 'toolchain')
 _ASSEMBLERS = {}
 
 
@@ -149,9 +155,18 @@ def runner_mode_argument(mode):
     return ['--' + normalized]
 
 
+def product_images(profile, env):
+    prefix = profile['env_prefix']
+    images = profile['images']
+    return {
+        'agent': env.get(prefix + '_IMAGE') or images['agent'] + ':latest',
+        'engine': env.get(prefix + '_ENGINE_IMAGE') or (images.get('engine') or images['agent'] + '-engine') + ':latest',
+        'toolchain': env.get('HULL_GUARD_TOOLCHAIN') or images['toolchain'] + ':development',
+    }
+
+
 def product_image(profile, env):
-    image = env.get(profile['env_prefix'] + '_IMAGE')
-    return image or profile['images']['agent'] + ':latest'
+    return product_images(profile, env)['agent']
 
 
 def image_exists(image, env):
@@ -163,13 +178,40 @@ def image_exists(image, env):
     return result.returncode == 0
 
 
-def build_command(profile, image=None):
-    prefix = profile['env_prefix']
-    default = profile['images']['agent'] + ':latest'
-    assignments = [prefix + '_NETWORK=unrestricted', prefix + '_MAINTENANCE=1']
-    if image and image != default:
-        assignments.append(prefix + '_IMAGE=' + image)
-    return ' '.join(assignments + ['./' + profile['wrapper'], '--hull-build'])
+def build_command(profile, env=None):
+    env = {} if env is None else env
+    defaults = product_images(profile, {})
+    images = product_images(profile, env)
+    variables = {'agent': profile['env_prefix'] + '_IMAGE',
+                 'engine': profile['env_prefix'] + '_ENGINE_IMAGE', 'toolchain': 'HULL_GUARD_TOOLCHAIN'}
+    assignments = [variables[role] + '=' + images[role] for role in variables if images[role] != defaults[role]]
+    return shlex.join(['env', *assignments, 'python3', '-I', 'tools/product-tests.py',
+                       '--product', profile['name'], '--build'])
+
+
+AUXILIARY_BUILD = """
+import importlib.util, os, sys
+from pathlib import Path
+root, recipe, tag = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+spec = importlib.util.spec_from_file_location('product_setup', root / 'setup/setup.py')
+setup = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(setup)
+env = dict(os.environ)
+try:
+    ca = ''
+    if recipe == 'network/guard-build.Containerfile':
+        trust = env.get(setup.PROFILE.env('TRUST_HOST_CA'), '')
+        if trust not in ('', '0', '1'):
+            raise setup.SetupError('Host CA trust must be 0 or 1.')
+        if trust == '1':
+            ca = env.get(setup.PROFILE.env('CA_BUNDLE')) or setup.system_ca_bundle()
+            if not Path(ca).is_file() or not os.access(ca, os.R_OK):
+                raise setup.SetupError('The selected CA bundle must be a readable regular file: ' + ca)
+    setup.build_image(root, recipe, tag, env, ca, selinux=setup.selinux_enabled(env) if ca else False)
+except setup.SetupError as error:
+    print(str(error), file=sys.stderr)
+    sys.exit(1)
+"""
 
 
 def work_directory():
@@ -203,8 +245,23 @@ def run_build(tree, profile, env):
     prefix = profile['env_prefix']
     env[prefix + '_NETWORK'] = 'unrestricted'
     env[prefix + '_MAINTENANCE'] = '1'
-    print(f'==> {profile["name"]}: build image', flush=True)
-    return subprocess.run(['./' + profile['wrapper'], '--hull-build'], cwd=str(tree), env=env).returncode
+    images = product_images(profile, env)
+    commands = {
+        'agent': ['./' + profile['wrapper'], '--hull-build'],
+        'engine': [sys.executable, '-I', '-c', AUXILIARY_BUILD, str(tree), 'launcher/engine/Containerfile', images['engine']],
+        'toolchain': [sys.executable, '-I', '-c', AUXILIARY_BUILD, str(tree), 'network/guard-build.Containerfile', images['toolchain']],
+    }
+    for role, command in commands.items():
+        print(f'==> {profile["name"]}: build {role} {images[role]}', flush=True)
+        try:
+            code = subprocess.run(command, cwd=str(tree), env=env).returncode
+        except OSError as error:
+            print(f'product-tests: {profile["name"]} {role}: {error}', file=sys.stderr)
+            return 1
+        if code or not image_exists(images[role], env):
+            print(f'product-tests: {profile["name"]} {role} preparation failed: {images[role]}', file=sys.stderr)
+            return code or 1
+    return 0
 
 
 def run_mode(root, name, tree, mode, pattern=None, env=None):
@@ -221,7 +278,7 @@ def main(argv=None, root=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--product', default='all', help='product name or all (default: all products)')
     parser.add_argument('--mode', help='runner mode to execute in the product image')
-    parser.add_argument('--build', action='store_true', help='build the product image from its test tree')
+    parser.add_argument('--build', action='store_true', help='prepare runtime, engine and guard toolchain images')
     parser.add_argument('--prepare', metavar='DIR', help='write the test tree into an empty directory and stop')
     parser.add_argument('-k', dest='pattern', default=None, help='select tests matching this pattern')
     args = parser.parse_args(argv)
@@ -249,16 +306,18 @@ def main(argv=None, root=None):
         if args.mode:
             runner_mode_argument(args.mode)
             missing = []
+            mode = args.mode.removeprefix('--')
             for name in selected:
                 profile = product_definition(root, name)
-                image = product_image(profile, env)
-                if not image_exists(image, env):
-                    missing.append((profile, image))
+                images = product_images(profile, env)
+                absent = [(role, images[role]) for role in MODE_ROLES[mode] if not image_exists(images[role], env)]
+                if absent:
+                    missing.append((profile, absent))
             if missing:
-                for profile, image in missing:
-                    print(f'product-tests: {profile["name"]} image {image} is missing; '
-                          'build it from the assembled tree:', file=sys.stderr)
-                    print('  ' + build_command(profile, image), file=sys.stderr)
+                for profile, absent in missing:
+                    for role, image in absent:
+                        print(f'product-tests: {profile["name"]} {role} image {image} is missing', file=sys.stderr)
+                    print('  From the monorepo root: ' + build_command(profile, env), file=sys.stderr)
                 return 1
         base, temporary = work_directory()
         try:

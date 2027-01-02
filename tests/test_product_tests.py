@@ -1,6 +1,8 @@
 """Checks for tools/product-tests.py: product trees, selection and runner modes."""
 import importlib.util
 import json
+import shlex
+from unittest.mock import patch
 import os
 from pathlib import Path
 import shutil
@@ -190,6 +192,66 @@ elif args[0] == 'run':
                         self.assertIn('/run/user/1000/podman.sock:/run/podman/podman.sock:rw', runners[0])
                         self.assertEqual('label=disable' in runners[0], selinux == 'true')
 
+    def test_runner_forwards_product_images_and_guard_flags(self):
+        tree = self.base / 'runner-tree'
+        (tree / 'agent').mkdir(parents=True)
+        (tree / 'tests').mkdir()
+        shutil.copyfile(ROOT / 'products/hull-jasper/agent/profile.json', tree / 'agent/profile.json')
+        shutil.copyfile(ROOT / 'tests/run-runtime.sh', tree / 'tests/run-runtime.sh')
+        bin_dir = self.base / 'runner-bin'
+        bin_dir.mkdir()
+        log = self.base / 'runner-args'
+        stub = bin_dir / 'podman'
+        stub.write_text('#!' + sys.executable + '\n' + r'''import json,sys,os
+args=sys.argv[1:]
+with open(os.environ['RUNNER_LOG'],'a') as f: f.write(json.dumps(args)+'\n')
+if args[0]=='info': print('false' if 'SELinux' in args[-1] else ('true' if 'Rootless' in args[-1] else '/run/podman.sock'))
+elif args[:2]==['volume','create']: print('owned')
+elif args[:2]==['volume','inspect']: print('/native/owned')
+elif args[:2]==['image','inspect']: print('sha256:immutable')
+elif args[0]=='run' and '--network=none' in args: sys.stdin.buffer.read()
+''')
+        stub.chmod(0o700)
+        for mode in ('runtime', 'network', 'qualification', 'guard', 'guard-idle'):
+            for engine in ('custom engine', ''):
+                log.unlink(missing_ok=True)
+                env = os.environ | {'PATH': str(bin_dir) + ':' + os.environ['PATH'], 'RUNNER_LOG': str(log),
+                                    'HULL_JASPER_ENGINE_IMAGE': engine, 'HULL_GUARD_TOOLCHAIN': 'custom toolchain'}
+                env.pop('CONTAINER_HOST', None)
+                result = subprocess.run(['bash', str(tree / 'tests/run-runtime.sh'), *([] if mode == 'runtime' else ['--'+mode])],
+                                        env=env, capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                commands = [json.loads(line) for line in log.read_text().splitlines()]
+                runner = next(args for args in commands if args[0]=='run' and '--network=none' not in args)
+                values = [runner[index+1] for index, value in enumerate(runner[:-1]) if value=='--env']
+                self.assertEqual([v for v in values if v.startswith('HULL_JASPER_ENGINE_IMAGE=')],
+                                 ['HULL_JASPER_ENGINE_IMAGE='+engine] if engine else [])
+                self.assertEqual([v for v in values if v.startswith('HULL_GUARD_TOOLCHAIN=')],
+                                 ['HULL_GUARD_TOOLCHAIN='+('sha256:immutable' if mode.startswith('guard') else 'custom toolchain')])
+                self.assertEqual('HULL_GUARD_TESTS=1' in values, mode.startswith('guard'))
+                self.assertEqual('HULL_IDLE_TESTS=1' in values, mode=='guard-idle')
+        for caller in ('direct', 'run_mode'):
+            for engine in ('custom engine', ''):
+                with self.subTest(caller=caller, engine=engine):
+                    log.unlink(missing_ok=True)
+                    env = os.environ | {'PATH': str(bin_dir) + ':' + os.environ['PATH'], 'RUNNER_LOG': str(log),
+                                        'HULL_JASPER_ENGINE_IMAGE': engine, 'HULL_GUARD_TOOLCHAIN': 'custom toolchain'}
+                    env.pop('CONTAINER_HOST', None)
+                    if caller == 'direct':
+                        result = subprocess.run(['bash', str(tree / 'tests/run-runtime.sh'), '-k', 'example'],
+                                                env=env, capture_output=True, text=True, timeout=30)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                    else:
+                        self.assertEqual(self.tool.run_mode(ROOT, 'hull-jasper', tree, 'runtime', 'example', env=env), 0)
+                    commands = [json.loads(line) for line in log.read_text().splitlines()]
+                    runner = next(args for args in commands if args[0] == 'run' and '--network=none' not in args)
+                    values = [runner[index + 1] for index, value in enumerate(runner[:-1]) if value == '--env']
+                    self.assertEqual([v for v in values if v.startswith('HULL_JASPER_ENGINE_IMAGE=')],
+                                     ['HULL_JASPER_ENGINE_IMAGE=' + engine] if engine else [])
+                    self.assertEqual([v for v in values if v.startswith('HULL_GUARD_TOOLCHAIN=')],
+                                     ['HULL_GUARD_TOOLCHAIN=custom toolchain'])
+                    self.assertEqual(runner[-5:], ['-p', 'test_runtime*.py', '-v', '-k', 'example'])
+
     def test_build_runs_hull_build_under_maintenance(self):
         tree = self.base / 'fake-build-tree'
         tree.mkdir()
@@ -199,11 +261,17 @@ elif args[0] == 'run':
                            'printf "%s|%s|%s|%s\\n" "$HULL_CORE_NETWORK" "$HULL_CORE_MAINTENANCE" "$PWD" "$*" > "$BUILD_LOG"\n')
         wrapper.chmod(0o755)
         env = {'PATH': os.environ['PATH'], 'BUILD_LOG': str(log)}
-        profile = {'name': 'hull-core', 'wrapper': 'hull-core.sh', 'env_prefix': 'HULL_CORE'}
-        code = self.tool.run_build(tree, profile, env)
+        profile = self.tool.product_definition(ROOT, 'hull-core')
+        real_run = subprocess.run
+        def run(command, **kwargs):
+            if command[0].startswith('./'):
+                return real_run(command, **kwargs)
+            return subprocess.CompletedProcess(command, 0)
+        with patch.object(self.tool.subprocess, 'run', side_effect=run), patch.object(self.tool, 'image_exists', return_value=True):
+            code = self.tool.run_build(tree, profile, env)
         self.assertEqual(code, 0)
         self.assertEqual(log.read_text(encoding='utf-8').strip(),
-                         f'unrestricted|1|{tree}|--hull-build')
+                         f'unrestricted|1|{tree.resolve()}|--hull-build')
 
     def test_runner_mode_without_an_image_prints_the_build_command(self):
         bin_dir = self.base / 'bin'
@@ -220,10 +288,188 @@ elif args[0] == 'run':
         self.assertNotEqual(result.returncode, 0)
         output = result.stdout + result.stderr
         self.assertIn('localhost/hull-amber:latest', output)
-        self.assertIn('HULL_AMBER_NETWORK=unrestricted HULL_AMBER_MAINTENANCE=1 '
-                      './hull-amber.sh --hull-build', output)
-        self.assertEqual(log.read_text(encoding='utf-8').strip(), 'image exists localhost/hull-amber:latest')
+        self.assertIn('python3 -I tools/product-tests.py --product hull-amber --build', output)
+        self.assertEqual(log.read_text(encoding='utf-8').splitlines(),
+                         ['image exists localhost/hull-amber:latest', 'image exists localhost/hull-amber-engine:latest',
+                          'image exists localhost/hull-amber-guard-toolchain:development'])
         self.assertFalse((self.hull_tmp / 'product-tests').exists())
+
+    def test_image_resolution_and_shell_safe_preparation(self):
+        profile = self.tool.product_definition(ROOT, 'hull-jasper')
+        defaults = self.tool.product_images(profile, {})
+        self.assertEqual(defaults, {'agent': 'localhost/hull-jasper:latest', 'engine': 'localhost/hull-jasper-engine:latest',
+                                    'toolchain': 'localhost/hull-jasper-guard-toolchain:development'})
+        env = {'HULL_JASPER_IMAGE': 'custom runtime; echo bad', 'HULL_JASPER_ENGINE_IMAGE': 'custom engine',
+               'HULL_GUARD_TOOLCHAIN': 'tool$(touch bad)'}
+        command = shlex.split(self.tool.build_command(profile, env))
+        self.assertEqual(command[1:4], [key + '=' + value for key, value in env.items()])
+        self.assertEqual(self.tool.product_images(profile, dict.fromkeys(env, '')), defaults)
+
+    def test_every_mode_checks_all_prerequisites_before_assembly(self):
+        profile = self.tool.product_definition(ROOT, 'hull-core')
+        images = self.tool.product_images(profile, {})
+        for mode in self.tool.RUNNER_MODES:
+            roles = ('agent', 'engine', 'toolchain') if mode in ('runtime', 'network', 'qualification') else (
+                ('agent', 'toolchain') if mode in ('guard', 'guard-idle') else ('agent',))
+            self.assertEqual(self.tool.MODE_ROLES[mode], roles)
+            for missing in roles:
+                with self.subTest(mode=mode, missing=missing), patch.dict(os.environ, {}, clear=True), \
+                        patch.object(self.tool, 'image_exists', side_effect=lambda image, env: image != images[missing]), \
+                        patch.object(self.tool, 'work_directory') as work:
+                    self.assertEqual(self.tool.main(['--product', 'hull-core', '--mode', mode, '-k', 'one'], ROOT), 1)
+                    work.assert_not_called()
+
+    def test_all_products_missing_prerequisites_are_reported_together(self):
+        import contextlib
+        import io
+        error = io.StringIO()
+        with patch.object(self.tool, 'image_exists', return_value=False), \
+                patch.object(self.tool, 'work_directory') as work, contextlib.redirect_stderr(error):
+            self.assertEqual(self.tool.main(['--product', 'all', '--mode', 'network', '-k', 'one'], ROOT), 1)
+        work.assert_not_called()
+        for name in self.tool.select_products(ROOT, 'all'):
+            profile = self.tool.product_definition(ROOT, name)
+            for role, image in self.tool.product_images(profile, os.environ).items():
+                self.assertIn(f'{name} {role} image {image} is missing', error.getvalue())
+            self.assertEqual(error.getvalue().count('--product '+name+' --build'), 1)
+
+    def test_build_roles_stop_at_failed_role_and_verify_availability(self):
+        profile = self.tool.product_definition(ROOT, 'hull-core')
+        for failed in (None, 'agent', 'engine', 'toolchain'):
+            calls = []
+            def run(command, **kwargs):
+                role = 'agent' if command[0].startswith('./') else ('engine' if command[-2].startswith('launcher') else 'toolchain')
+                calls.append((role, command, kwargs))
+                return subprocess.CompletedProcess(command, 17 if failed == role else 0)
+            with self.subTest(failed=failed), patch.object(self.tool.subprocess, 'run', side_effect=run), \
+                    patch.object(self.tool, 'image_exists', return_value=True):
+                code = self.tool.run_build(self.base, profile, {'PATH': os.environ['PATH']})
+            self.assertEqual(code, 17 if failed else 0)
+            expected = ['agent', 'engine', 'toolchain']
+            if failed: expected = expected[:expected.index(failed) + 1]
+            self.assertEqual([role for role, _, _ in calls], expected)
+            self.assertTrue(all(call[2]['env']['HULL_CORE_MAINTENANCE'] == '1' for call in calls))
+            if not failed:
+                self.assertEqual(calls[1][1][-2], 'launcher/engine/Containerfile')
+                self.assertEqual(calls[2][1][-2], 'network/guard-build.Containerfile')
+
+    def test_auxiliary_helper_ca_selection_and_isolated_product_imports(self):
+        for product in ('hull-core', 'hull-jasper'):
+            tree = self.base / product
+            (tree / 'setup').mkdir(parents=True)
+            log = tree / 'calls.json'
+            bundle = tree / 'ca.pem'
+            bundle.write_text('fixture CA')
+            prefix = product.replace('-', '_').upper()
+            (tree / 'setup/setup.py').write_text(
+                'import json,os\nfrom pathlib import Path\n'
+                'class SetupError(Exception): pass\n'
+                f'class Profile:\n def env(self, name): return {prefix!r}+"_"+name\n'
+                'PROFILE=Profile()\n'
+                f'def system_ca_bundle(): return {str(bundle)!r}\n'
+                'def selinux_enabled(env): return True\n'
+                f'def build_image(root, recipe, tag, env, ca, *, selinux):\n Path({str(log)!r}).write_text(json.dumps([str(root),recipe,tag,ca,selinux]))\n')
+            for recipe in ('launcher/engine/Containerfile', 'network/guard-build.Containerfile'):
+                for trust in ('', '0', '1', 'invalid'):
+                    env = os.environ | {prefix + '_TRUST_HOST_CA': trust}
+                    result = subprocess.run([sys.executable, '-I', '-c', self.tool.AUXILIARY_BUILD, str(tree), recipe, 'custom-tag'],
+                                            env=env, capture_output=True, text=True, timeout=10)
+                    invalid = trust == 'invalid' and recipe.startswith('network')
+                    self.assertEqual(result.returncode, int(invalid), result.stderr)
+                    if not invalid:
+                        opted_in = trust == '1' and recipe.startswith('network')
+                        self.assertEqual(json.loads(log.read_text()), [str(tree), recipe, 'custom-tag',
+                                                                      str(bundle) if opted_in else '', opted_in])
+            env = os.environ | {prefix + '_TRUST_HOST_CA': '1', prefix + '_CA_BUNDLE': str(tree / 'missing')}
+            result = subprocess.run([sys.executable, '-I', '-c', self.tool.AUXILIARY_BUILD, str(tree),
+                                     'network/guard-build.Containerfile', 'tag'], env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn('readable regular file', result.stderr)
+
+    def test_auxiliary_real_helper_builds_pinned_context_and_cleans_ca(self):
+        tree = self.tool.prepare_tree(ROOT, 'hull-core', self.base / 'auxiliary-tree')
+        stub = self.base / 'aux-bin'
+        stub.mkdir()
+        log = self.base / 'aux.jsonl'
+        podman = stub / 'podman'
+        podman.write_text('#!' + sys.executable + '\n' + r'''import json,os,sys
+from pathlib import Path
+args=sys.argv[1:]
+with open(os.environ['AUX_LOG'],'a') as f: f.write(json.dumps(args)+'\n')
+if args[:2]==['image','exists']:
+    if os.environ.get('AUX_COLD')=='1' and '@sha256:' in args[-1] and not Path(os.environ['AUX_LOG']+'.pulled').exists(): sys.exit(1)
+elif args[:2]==['image','inspect']:
+    template=args[args.index('--format')+1]
+    if template=='{{.Id}}':
+        print('sha256:'+'1'*64)
+    elif 'Architecture' in template:
+        import platform
+        print('linux '+('unsupported' if os.environ.get('AUX_NATIVE')=='bad' else ('arm64' if platform.machine()=='aarch64' else 'amd64')))
+    else: print('linux')
+elif args[0]=='pull':
+    if os.environ.get('AUX_PULL_FAIL')=='1': sys.exit(17)
+    Path(os.environ['AUX_LOG']+'.pulled').write_text(args[-1])
+elif args[0]=='info': print('false')
+elif args[0]=='build':
+    if '--secret' in args:
+        secret=Path(args[args.index('--secret')+1].split('src=',1)[1])
+        assert secret.read_text()=='fixture CA'
+        assert secret.stat().st_mode & 0o777==0o400
+    sys.exit(int(os.environ.get('AUX_FAIL','0')))
+''')
+        podman.chmod(0o700)
+        bundle = self.base / 'bundle.pem'
+        bundle.write_text('fixture CA')
+        env = os.environ | {'PATH': str(stub) + ':' + os.environ['PATH'], 'AUX_LOG': str(log),
+                            'HULL_CORE_TRUST_HOST_CA': '1', 'HULL_CORE_CA_BUNDLE': str(bundle), 'TMPDIR': str(self.base)}
+        for failure in ('0', '17'):
+            log.unlink(missing_ok=True)
+            result = subprocess.run([sys.executable, '-I', '-c', self.tool.AUXILIARY_BUILD, str(tree),
+                                     'network/guard-build.Containerfile', 'fixture:tag'], env=env | {'AUX_FAIL': failure},
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0 if failure == '0' else 1, result.stderr)
+            commands = [json.loads(line) for line in log.read_text().splitlines()]
+            builds = [args for args in commands if args[0] == 'build']
+            self.assertEqual(len(builds), 1)
+            command = builds[0]
+            self.assertIn('--pull=never', command)
+            self.assertNotIn('--no-cache', command)
+            self.assertIn('io.hull.product=hull-core', command)
+            self.assertEqual(command[-1], str(tree / 'network'))
+            secret = Path(command[command.index('--secret')+1].split('src=',1)[1])
+            self.assertFalse(secret.exists())
+            self.assertEqual(bundle.read_text(), 'fixture CA')
+        for controls, success in (({'AUX_COLD': '1'}, True), ({'AUX_COLD': '1', 'AUX_PULL_FAIL': '1'}, False),
+                                  ({'AUX_NATIVE': 'bad'}, False)):
+            log.unlink(missing_ok=True)
+            Path(str(log)+'.pulled').unlink(missing_ok=True)
+            result = subprocess.run([sys.executable, '-I', '-c', self.tool.AUXILIARY_BUILD, str(tree),
+                                     'launcher/engine/Containerfile', 'engine-tag'], env=env | controls,
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode == 0, success, result.stderr)
+            commands = [json.loads(line) for line in log.read_text().splitlines()]
+            pulls = [args for args in commands if args[0]=='pull']
+            if controls.get('AUX_COLD'):
+                self.assertEqual(len(pulls), 1)
+                self.assertIn('@sha256:', pulls[0][1])
+            if not success:
+                self.assertFalse(any(args[0]=='build' for args in commands))
+            self.assertFalse(any('--secret' in args for args in commands))
+
+    def test_all_product_build_failure_continues_and_cleans_temporary_storage(self):
+        holder = tempfile.TemporaryDirectory(dir=self.base)
+        location = Path(holder.name)
+        products = self.tool.select_products(ROOT, 'all')
+        calls = []
+        def build(tree, profile, env):
+            calls.append(profile['name'])
+            return 17 if profile['name'] == products[0] else 0
+        with patch.object(self.tool, 'work_directory', return_value=(location, holder)), \
+                patch.object(self.tool, 'prepare_tree', side_effect=lambda root, name, dest: dest), \
+                patch.object(self.tool, 'run_build', side_effect=build):
+            self.assertEqual(self.tool.main(['--product', 'all', '--build'], ROOT), 1)
+        self.assertEqual(calls, products)
+        self.assertFalse(location.exists())
 
     def test_failing_product_case_returns_nonzero(self):
         checkout = test_products.copy_checkout(ROOT, self.base / 'checkout')

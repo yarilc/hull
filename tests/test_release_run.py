@@ -65,48 +65,83 @@ import os
 import pathlib
 import sys
 
-args = sys.argv[1:]
-log = os.environ['STUB_LOG']
-with open(log, 'a') as handle:
-    handle.write('product-tests ' + ' '.join(args) + '\n')
-if '--prepare' in args:
-    destination = pathlib.Path(args[args.index('--prepare') + 1])
-    selected = args[args.index('--product') + 1] if '--product' in args else 'all'
-    names = sorted(path.parents[1].name for path in pathlib.Path('products').glob('*/agent/profile.json'))
-    if selected != 'all':
-        names = [selected]
-    destination.mkdir(parents=True, exist_ok=True)
-    for name in names:
-        profile = json.loads((pathlib.Path('products') / name / 'agent/profile.json').read_text())
-        prefix = profile['env_prefix']
-        tree = destination / name
-        tree.mkdir(parents=True, exist_ok=True)
-        wrapper = tree / (name + '.sh')
-        wrapper.write_text(
-            '#!/usr/bin/env bash\n'
-            f"printf 'product-build {name} dir=%s args=%s network=%s maintenance=%s\\n' "
-            f'"$(basename "$PWD")" "$*" "${{{prefix}_NETWORK:-}}" "${{{prefix}_MAINTENANCE:-}}" >> "$STUB_LOG"\n'
-            f'if [[ "${{STUB_RUNTIME_FAIL:-}}" == "{name}" ]]; then\n'
-            f'    echo "build of {name} failed" >&2\n'
-            '    exit 17\n'
-            'fi\n'
-            'exit 0\n'
-        )
-        wrapper.chmod(0o755)
-    print('prepared ' + ' '.join(names))
-    sys.exit(0)
-if '--mode' in args:
-    product = args[args.index('--product') + 1]
-    mode = args[args.index('--mode') + 1]
-    print('test_x (tests.m.C.test_x) ... ok')
-    print("test_y (tests.m.C.test_y) ... skipped 'opt-in check'")
-    if os.environ.get('STUB_FAIL') == mode:
-        print('\nFAILED (failures=1)')
-        sys.exit(1)
-    print('\nOK (skipped=1)')
-    sys.exit(0)
-print('unexpected product-tests arguments: ' + ' '.join(args), file=sys.stderr)
-sys.exit(2)
+def load_assembler(root):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('assembler', root / 'tools/assemble.py')
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    return module
+
+def select_products(root, selection):
+    return load_assembler(root).list_products(root)
+
+def product_definition(root, name):
+    return json.loads((root / 'products' / name / 'agent/profile.json').read_text())
+
+def product_images(profile, env):
+    name, prefix = profile['name'], profile['env_prefix']
+    return {'agent': env.get(prefix + '_IMAGE') or 'localhost/' + name + ':latest',
+            'engine': env.get(prefix + '_ENGINE_IMAGE') or 'localhost/' + name + '-engine:latest',
+            'toolchain': env.get('HULL_GUARD_TOOLCHAIN') or 'localhost/' + name + '-guard-toolchain:development'}
+
+def main():
+    args = sys.argv[1:]
+    log = os.environ['STUB_LOG']
+    with open(log, 'a') as handle:
+        handle.write('product-tests ' + ' '.join(args) + '\n')
+    if '--build' in args:
+        name = args[args.index('--product') + 1]
+        if os.environ.get('STUB_RUNTIME_FAIL') == name or (name == 'hull-core' and os.environ.get('STUB_GUARD_FAIL') == '1'):
+            print('build of ' + name + ' failed: Error: base image not known')
+            sys.exit(17)
+        images = product_images(product_definition(pathlib.Path.cwd(), name), os.environ)
+        store = pathlib.Path(os.environ['STUB_LOG'] + '.images')
+        with store.open('a') as handle:
+            for image in images.values(): handle.write(image + '\n')
+        sys.exit(0)
+    if '--prepare' in args:
+        destination = pathlib.Path(args[args.index('--prepare') + 1])
+        selected = args[args.index('--product') + 1] if '--product' in args else 'all'
+        names = sorted(path.parents[1].name for path in pathlib.Path('products').glob('*/agent/profile.json'))
+        if selected != 'all':
+            names = [selected]
+        destination.mkdir(parents=True, exist_ok=True)
+        for name in names:
+            profile = json.loads((pathlib.Path('products') / name / 'agent/profile.json').read_text())
+            prefix = profile['env_prefix']
+            tree = destination / name
+            tree.mkdir(parents=True, exist_ok=True)
+            wrapper = tree / (name + '.sh')
+            wrapper.write_text(
+                '#!/usr/bin/env bash\n'
+                f"printf 'product-build {name} dir=%s args=%s network=%s maintenance=%s\\n' "
+                f'"$(basename "$PWD")" "$*" "${{{prefix}_NETWORK:-}}" "${{{prefix}_MAINTENANCE:-}}" >> "$STUB_LOG"\n'
+                f'if [[ "${{STUB_RUNTIME_FAIL:-}}" == "{name}" ]]; then\n'
+                f'    echo "build of {name} failed" >&2\n'
+                '    exit 17\n'
+                'fi\n'
+                'exit 0\n'
+            )
+            wrapper.chmod(0o755)
+        print('prepared ' + ' '.join(names))
+        sys.exit(0)
+    if '--mode' in args:
+        product = args[args.index('--product') + 1]
+        images = product_images(product_definition(pathlib.Path.cwd(), product), os.environ)
+        prepared = pathlib.Path(os.environ['STUB_LOG'] + '.images').read_text().splitlines()
+        assert all(image in prepared for image in images.values())
+        mode = args[args.index('--mode') + 1]
+        print('test_x (tests.m.C.test_x) ... ok')
+        print("test_y (tests.m.C.test_y) ... skipped 'opt-in check'")
+        if os.environ.get('STUB_FAIL') == mode:
+            print('\nFAILED (failures=1)')
+            sys.exit(1)
+        print('\nOK (skipped=1)')
+        sys.exit(0)
+    print('unexpected product-tests arguments: ' + ' '.join(args), file=sys.stderr)
+    sys.exit(2)
+
+if __name__ == '__main__':
+    main()
 '''
 LINT = r"""#!/usr/bin/env bash
 printf 'shellcheck %s\n' "$*" >> "$STUB_LOG"
@@ -285,9 +320,7 @@ class ReleaseRun(unittest.TestCase):
         self.assertNotIn('hull-core', logs.name)
         self.assertTrue(Path(str(logs) + '.tar.gz').is_file())
         self.assertEqual((logs / 'checklist.txt').read_text(), CHECKLIST)
-        names = ['env.txt', 'images-before.txt', 'images-after.txt', 'prepare.log', 'build-runtime.log',
-                 'build-toolchain.log', 'build-engine.log', 'unit.log', 'shellcheck.log', 'diff.log',
-                 *[f'build-{p}.log' for p in AGENT_PRODUCTS],
+        names = ['env.txt', 'images-before.txt', 'images-after.txt', *[f'prepare-{p}.log' for p in PRODUCTS], 'unit.log', 'shellcheck.log', 'diff.log',
                  *[f'{m}.log' for m in REFERENCE_MODES],
                  *[f'{p}-{m}.log' for p in AGENT_PRODUCTS for m in AGENT_MODES]]
         for name in names:
@@ -301,13 +334,13 @@ class ReleaseRun(unittest.TestCase):
         self.assertIn('tag: v1.3.0', env)
         self.assertIn(f'commit: {self.head()}', env)
         summary = self.summary(logs)
-        expected = [
-            'build runtime exit=0', 'image runtime: sha256:id-localhost/hull-core:latest',
-            'build toolchain exit=0', 'image toolchain: sha256:id-localhost/hull-core-guard-toolchain:development',
-            *[line for p in AGENT_PRODUCTS for line in (f'build {p} exit=0', f'image {p}: sha256:id-localhost/{p}:latest')],
-            'build engine exit=0', 'image engine: sha256:id-localhost/hull-core-engine:latest',
-            'unit exit=0 OK (skipped=1) (host Python 3.12.3)',
-        ]
+        expected = []
+        for p in ('hull-core', *sorted(AGENT_PRODUCTS)):
+            expected.append(f'prepare {p} exit=0')
+            for role, image in (('agent', f'localhost/{p}:latest'), ('engine', f'localhost/{p}-engine:latest'),
+                                ('toolchain', f'localhost/{p}-guard-toolchain:development')):
+                expected.append(f'image {p} {role}: sha256:id-{image}')
+        expected.append('unit exit=0 OK (skipped=1) (host Python 3.12.3)')
         lines = summary.splitlines()
         self.assertEqual(lines[:len(expected)], expected)
         for line in ('  skipped: test_a.T.test_skip: opt-in check',
@@ -325,21 +358,11 @@ class ReleaseRun(unittest.TestCase):
             self.assertIn(line, lines)
         calls = self.calls()
         self.assertEqual(calls[0], 'select-tests --full --checklist')
-        builds = [call for call in calls if call.startswith(('product-build ', 'podman build'))]
-        expected_builds = []
-        for p in PRODUCTS:
-            prefix = self.prefix(p)
-            expected_builds.append(
-                f'product-build {p} dir={p} args=--hull-build network=unrestricted maintenance=1')
-        self.assertEqual([call for call in builds if call.startswith('product-build')], expected_builds)
-        podman_builds = [call for call in builds if call.startswith('podman build')]
-        self.assertEqual(podman_builds, [
-            'podman build --pull=never --tag localhost/hull-core-guard-toolchain:development '
-            '--file network/guard-build.Containerfile network',
-            'podman build --pull=never --tag localhost/hull-core-engine:latest launcher/engine'])
-        entries = [call for call in calls
-                   if call.startswith(('python ', 'shellcheck ', 'product-tests --product'))
-                   and ' --prepare ' not in call]
+        builds = [call for call in calls if call.startswith('product-tests ') and ' --build' in call]
+        self.assertEqual(builds, [f'product-tests --product {p} --build' for p in ('hull-core', *sorted(AGENT_PRODUCTS))])
+        self.assertFalse(any(call.startswith('podman build') for call in calls))
+        entries = [call for call in calls if call.startswith(('python ', 'shellcheck ', 'product-tests --product'))
+                   and ' --prepare ' not in call and ' --build' not in call]
         expected_entries = ['python -B tools/parallel_tests.py', 'shellcheck .']
         expected_entries += [f'product-tests --product hull-core --mode {m}' for m in REFERENCE_MODES]
         expected_entries += [f'product-tests --product {p} --mode {m}' for p in AGENT_PRODUCTS for m in AGENT_MODES]
@@ -358,32 +381,43 @@ class ReleaseRun(unittest.TestCase):
         (logs,) = self.runs()
         self.assertTrue(Path(str(logs) + '.tar.gz').is_file())
         summary = self.summary(logs)
-        self.assertIn('build toolchain exit=125, see build-toolchain.log\n', summary)
-        self.assertIn('Error: base image not known', (logs / 'build-toolchain.log').read_text())
-        self.assertIn('builds failed: no entry run\n', summary)
+        self.assertIn('prepare hull-core failed, see prepare-hull-core.log\n', summary)
+        self.assertIn('Error: base image not known', (logs / 'prepare-hull-core.log').read_text())
+        self.assertIn('reference preparation failed: no entry run\n', summary)
         self.assertIn('result: failed\n', summary)
         self.assertNotIn('image toolchain:', summary)
         self.assertFalse([call for call in self.calls()
                           if call.startswith(('python ', 'shellcheck ', 'product-tests --product'))
-                          and ' --prepare ' not in call])
+                          and ' --prepare ' not in call and ' --build' not in call])
 
     def test_one_product_build_failure_skips_only_its_modes(self):
         result = self.run_tool(STUB_RUNTIME_FAIL='hull-cobalt')
         self.assertEqual(result.returncode, 1)
         (logs,) = self.runs()
         summary = self.summary(logs)
-        self.assertIn('build hull-cobalt exit=17, see build-hull-cobalt.log\n', summary)
-        self.assertIn('build of hull-cobalt failed', (logs / 'build-hull-cobalt.log').read_text())
+        self.assertIn('prepare hull-cobalt failed, see prepare-hull-cobalt.log\n', summary)
+        self.assertIn('build of hull-cobalt failed', (logs / 'prepare-hull-cobalt.log').read_text())
         self.assertIn('hull-cobalt-runtime: not run (product image build failed)', summary)
         self.assertIn('hull-cobalt-network: not run (product image build failed)', summary)
         self.assertIn('hull-amber-runtime exit=0 OK (skipped=1)', summary)
         self.assertIn('result: failed\n', summary)
         mode_calls = [call for call in self.calls() if call.startswith('product-tests --product')
-                      and ' --prepare ' not in call]
+                      and ' --prepare ' not in call and ' --build' not in call]
         self.assertFalse([call for call in mode_calls if ' --product hull-cobalt ' in call])
         self.assertIn('product-tests --product hull-amber --mode runtime', mode_calls)
         self.assertFalse((logs / 'hull-cobalt-runtime.log').exists())
         self.assertTrue((logs / 'hull-amber-runtime.log').is_file())
+
+    def test_custom_image_identities_and_reference_failure(self):
+        result = self.run_tool('--only', 'unit', HULL_CORE_IMAGE='custom:runtime',
+                               HULL_CORE_ENGINE_IMAGE='custom:engine', HULL_GUARD_TOOLCHAIN='custom:toolchain')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        summary = self.summary()
+        for role, image in (('agent', 'custom:runtime'), ('engine', 'custom:engine'), ('toolchain', 'custom:toolchain')):
+            self.assertIn(f'image hull-core {role}: sha256:id-{image}', summary)
+        result = self.run_tool(STUB_RUNTIME_FAIL='hull-core')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('reference preparation failed: no entry run', result.stdout)
 
     def test_low_free_space_builds_nothing(self):
         result = self.run_tool(HULL_RELEASE_MIN_FREE_KIB=str(10 ** 15))
@@ -440,16 +474,14 @@ class ReleaseRun(unittest.TestCase):
         result = self.run_tool('--only', 'hull-jade-runtime')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         (logs,) = self.runs()
-        expected_logs = sorted(['prepare.log', 'build-runtime.log', 'build-toolchain.log', 'build-engine.log',
-                                *[f'build-{p}.log' for p in AGENT_PRODUCTS],
-                                'hull-jade-runtime.log'])
+        expected_logs = sorted([*[f'prepare-{p}.log' for p in PRODUCTS], 'hull-jade-runtime.log'])
         logs_on_disk = sorted(path.name for path in logs.iterdir() if path.is_file() and path.suffix == '.log')
         self.assertEqual(logs_on_disk, expected_logs)
         calls = self.calls()
         self.assertEqual([call for call in calls if call.startswith('product-tests --product')
-                          and ' --prepare ' not in call],
+                          and ' --prepare ' not in call and ' --build' not in call],
                          ['product-tests --product hull-jade --mode runtime'])
-        self.assertEqual(len([call for call in calls if call.startswith('product-build ')]), len(PRODUCTS))
+        self.assertEqual(len([call for call in calls if call.startswith('product-tests ') and ' --build' in call]), len(PRODUCTS))
         self.assertIn('only: hull-jade-runtime', (logs / 'env.txt').read_text())
         self.log.unlink()
         result = self.run_tool('--only', 'hull-jade-runtime,bogus')

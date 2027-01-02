@@ -180,7 +180,10 @@ def entries(selection, amap=None, images=None, profiles=None):
             if product_images.get('agent'):
                 lines.append(('Images', 'image', product,
                               f"{product_images['agent']}:{amap['images']['tags']['agent']}"))
-    for name in selection['prepare']:
+    preparations = list(selection['prepare'])
+    if 'engine' in amap['prepare'] and any(mode in ('', '--network', '--qualification') for mode in modes) and 'engine' not in preparations:
+        preparations.append('engine')
+    for name in preparations:
         lines.append(('Prepare', 'prepare', name, amap['prepare'][name].format(**images)))
     unit = 'python3 -B tools/parallel_tests.py'
     if selection['whole_discovery']:

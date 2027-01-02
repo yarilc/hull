@@ -14,14 +14,10 @@
 # - preflight: the commit and tag, versions, cgroups, OCI runtime and free
 #   space; less than 1 GiB free in the home or temporary directory builds and
 #   runs nothing;
-# - trees: each product's assembled test tree with product-tests.py --prepare
-#   under a private temporary directory;
-# - builds: every product's runtime image from its assembled tree with
-#   --hull-build under maintenance, the guard toolchain image from
-#   network/guard-build.Containerfile and the engine image from the checklist's
-#   preparation command, without pulling base images, each with its log and
-#   image ID; a failed product build skips only that product's modes, while a
-#   failed guard or engine build runs no entry;
+# - builds: product-tests.py --build prepares every product's runtime, engine
+#   and guard toolchain, acquiring only absent exact pinned bases before
+#   --pull=never builds. Each product has a preparation log and three image IDs.
+#   Reference failure stops entries; agent failure skips that product's modes.
 # - entries: the unit tests (on the host's Python 3.11 or later, else in the
 #   runtime image just built), lint, checks and runner modes, each with its
 #   full log, even after an earlier failure; manual steps and workspace checks
@@ -107,22 +103,6 @@ run_command() {
     (cd -- "$checkout" && bash -c "$2") > "$3" 2>&1
 }
 
-# build <directory> <name> <image> <command...>: one build with its log and
-# image ID; returns the build status.
-build() {
-    local directory=$1 name=$2 image=$3 status
-    shift 3
-    (cd -- "$directory" && "$@") > "$logs/build-$name.log" 2>&1
-    status=$?
-    if (( status == 0 )); then
-        note "build $name exit=0"
-        note "image $name: $(podman image inspect --format '{{.Id}}' "$image" 2>&1)"
-    else
-        note "build $name exit=$status, see build-$name.log"
-    fi
-    return "$status"
-}
-
 # Preflight.
 if ! run_preflight "$checkout" "tag: $tag; only: ${only:-all}"; then
     note 'preflight failed: nothing built or run'
@@ -132,81 +112,59 @@ fi
 # Private temporary directory with each product's prepared test tree.
 run_tmp=$(mktemp -d "$HOME/.hull-release-XXXXXX") || { note 'cannot create private temporary directory'; finish failed; }
 mkdir -p -- "$run_tmp/product-tests"
-trees="$run_tmp/trees"
-if ! (cd -- "$checkout" && python3 -I -B tools/product-tests.py --product all --prepare "$trees") \
-        > "$logs/prepare.log" 2>&1; then
-    note 'prepare failed, see prepare.log'
-    finish failed
-fi
-
-product_table=$(cd -- "$checkout" && python3 -I -B - <<'PY'
+export HULL_TEST_TMPDIR="$run_tmp/product-tests"
+product_table=$(cd -- "$checkout" && python3 -I -B - <<'PYTHON'
 import importlib.util
-import json
-import pathlib
-
-root = pathlib.Path.cwd()
-spec = importlib.util.spec_from_file_location('release_assemble', root / 'tools/assemble.py')
+import os
+from pathlib import Path
+root = Path.cwd()
+spec = importlib.util.spec_from_file_location('product_tests', root / 'tools/product-tests.py')
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
-reference = module.REFERENCE_PRODUCT
-for name in module.list_products(root):
-    profile = json.loads((root / 'products' / name / 'agent/profile.json').read_text(encoding='utf-8'))
-    image_name = 'runtime' if name == reference else name
-    print('\t'.join((name, profile['env_prefix'], image_name)))
-PY
+reference = module.load_assembler(root).REFERENCE_PRODUCT
+names = module.select_products(root, 'all')
+for name in [reference, *[n for n in names if n != reference]]:
+    images = module.product_images(module.product_definition(root, name), os.environ)
+    print('\t'.join((name, images['agent'], images['engine'], images['toolchain'])))
+PYTHON
 ) || { note 'cannot read product definitions'; finish failed; }
-
-# Builds, in checklist order: the images then the preparation entries.
-core_builds=passed
 failed_products=()
-for i in "${!kinds[@]}"; do
-    [[ "${kinds[$i]}" == image ]] || continue
-    build_name=${names[$i]}
-    image=${commands[$i]}
-    if [[ "$build_name" == toolchain ]]; then
-        if ! build "$checkout" toolchain "$image" podman build --pull=never --tag "$image" \
-                --file network/guard-build.Containerfile network; then
-            core_builds=failed
-        fi
-        continue
+while IFS=$'\t' read -r pname agent engine guard; do
+    [[ -n "$pname" ]] || continue
+    if [[ "$pname" == hull-core ]]; then
+        for i in "${!kinds[@]}"; do
+            [[ "${kinds[$i]}" != image || "${names[$i]}" != runtime ]] || commands[$i]=$agent
+        done
     fi
-    matched=0
-    while IFS=$'\t' read -r pname pprefix pimage; do
-        [[ -n "$pname" && "$pimage" == "$build_name" ]] || continue
-        matched=1
-        if [[ ! -d "$trees/$pname" ]]; then
-            note "build $build_name exit=1, see build-$build_name.log"
+    if (cd -- "$checkout" && python3 -I -B tools/product-tests.py --product "$pname" --build) \
+            > "$logs/prepare-$pname.log" 2>&1; then
+        note "prepare $pname exit=0"
+        identity_failed=0
+        for role in agent engine toolchain; do
+            case "$role" in
+                agent) image=$agent ;;
+                engine) image=$engine ;;
+                toolchain) image=$guard ;;
+            esac
+            if identity=$(podman image inspect --format '{{.Id}}' "$image" 2>&1); then
+                note "image $pname $role: $identity"
+            else
+                note "image $pname $role unavailable: $identity"
+                identity_failed=1
+            fi
+        done
+        if ((identity_failed != 0)); then
             failed_products+=("$pname")
-            continue
         fi
-        if ! build "$trees/$pname" "$build_name" "$image" \
-                env "${pprefix}_NETWORK=unrestricted" "${pprefix}_MAINTENANCE=1" "./$pname.sh" --hull-build; then
-            failed_products+=("$pname")
-        fi
-    done <<< "$product_table"
-    if [[ "$matched" == 0 ]]; then
-        note "build $build_name exit=1, no product definition matches it"
-        core_builds=failed
+    else
+        note "prepare $pname failed, see prepare-$pname.log"
+        failed_products+=("$pname")
     fi
-done
-for i in "${!kinds[@]}"; do
-    [[ "${kinds[$i]}" == prepare ]] || continue
-    prepare_name=${names[$i]}
-    image=''
-    [[ ! "${commands[$i]}" =~ --tag\ ([^ ]+) ]] || image=${BASH_REMATCH[1]}
-    if [[ -z "$image" ]]; then
-        note "build $prepare_name exit=1, no image tag in preparation command"
-        core_builds=failed
-        continue
+    if [[ "$pname" == hull-core && ${#failed_products[@]} -gt 0 ]]; then
+        note 'reference preparation failed: no entry run'
+        finish failed
     fi
-    if ! build "$checkout" "$prepare_name" "$image" bash -c "${commands[$i]}"; then
-        core_builds=failed
-    fi
-done
-if [[ "$core_builds" != passed ]]; then
-    note 'builds failed: no entry run'
-    finish failed
-fi
+done <<< "$product_table"
 
 # A failed product build skips only that product's modes.
 run_skip_entries=()

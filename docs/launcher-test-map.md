@@ -1395,3 +1395,22 @@ duplicate either shared class. `hull-core` keeps only the three `image` cases in
   `HULL_RUNTIME_TESTS=1`, launches credential-free account/API sessions through the
   production guard, relay, and proxy to check allowed and denied destinations and
   fixed environment controls.
+
+## Product runner image prerequisites
+
+`product-tests.py --build` prepares runtime, engine and guard toolchain per
+selected product. Every runner mode requires runtime. Runtime, network and
+qualification additionally require engine and toolchain. Guard and guard-idle
+require toolchain. Wrapper, setup, setup-runtime, network-feasibility,
+network-policy and mux require runtime only. Preflight checks complete modes
+with `-k` and reports every missing image before assembly. Setup-runtime may
+reuse optional auxiliary images and otherwise exercises setup preparation.
+Disposable proxy/provider/sample fixture builds remain suite-owned.
+
+The runner forwards nonempty product engine overrides and the resolved
+`HULL_GUARD_TOOLCHAIN` for runtime, network and qualification. Guard modes
+forward the inspected immutable toolchain identity and retain their opt-in
+flags. `test_product_tests` covers resolution, preparation failures, shell-safe
+commands, every mode prerequisite and runner forwarding. `test_release_run`
+covers preparation before entries, three identities per product and failure
+isolation. `test_areas` checks checklist compatibility.

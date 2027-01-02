@@ -41,34 +41,47 @@ sample_environment=()
 for name in HULL_TEST_ENGINE_SAMPLE HULL_TEST_SYSTEMD_SAMPLE; do
     [[ -z "${!name:-}" ]] || sample_environment+=(--env "$name=${!name}")
 done
+image_environment=()
+engine_var=${env_prefix}_ENGINE_IMAGE
+[[ -z "${!engine_var:-}" ]] || image_environment+=(--env "$engine_var=${!engine_var}")
+mode=runtime
 pattern='test_runtime*.py'
 guard_environment=()
 if [[ "${1:-}" == --wrapper ]]; then
     # The shared launcher tests and the product's own wrapper tests.
+    mode=wrapper
     pattern='test_[lw][ar][au]*.py'
     shift
 elif [[ "${1:-}" == --setup ]]; then
+    mode=setup
     pattern=test_setup.py
     shift
 elif [[ "${1:-}" == --setup-runtime ]]; then
+    mode=setup-runtime
     pattern='test_setup_runtime*.py'
     shift
 elif [[ "${1:-}" == --qualification ]]; then
+    mode=qualification
     pattern=test_qualification.py
     shift
 elif [[ "${1:-}" == --network-feasibility ]]; then
+    mode=network-feasibility
     pattern=test_network_feasibility.py
     shift
 elif [[ "${1:-}" == --network ]]; then
+    mode=network
     pattern='test_network_runtime*.py'
     shift
 elif [[ "${1:-}" == --network-policy ]]; then
+    mode=network-policy
     pattern=test_network_policy.py
     shift
 elif [[ "${1:-}" == --mux ]]; then
+    mode=mux
     pattern=test_mux.py
     shift
 elif [[ "${1:-}" == --guard || "${1:-}" == --guard-idle ]]; then
+    mode=${1#--}
     pattern=test_guard.py
     guard_toolchain=$(podman image inspect --format '{{.Id}}' "${HULL_GUARD_TOOLCHAIN:-$guard_toolchain_default}")
     guard_environment=(--env HULL_GUARD_TESTS=1 --env "HULL_GUARD_TOOLCHAIN=$guard_toolchain")
@@ -78,6 +91,10 @@ elif [[ "${1:-}" == --guard || "${1:-}" == --guard-idle ]]; then
     fi
     shift
 fi
+case "$mode" in
+    runtime|qualification|network)
+        image_environment+=(--env "HULL_GUARD_TOOLCHAIN=${HULL_GUARD_TOOLCHAIN:-$guard_toolchain_default}") ;;
+esac
 # Wrapper fixtures need private, executable temporary storage: the image's
 # /tmp is world-writable, and the toolchain library refuses such ancestors.
 volume=''
@@ -150,6 +167,6 @@ podman run --rm --interactive --userns=keep-id --user "$(id -u):$(id -g)" \
     --env HULL_RUNTIME_TESTS=1 \
     --env "${image_var}=$image" \
     --env "HULL_TEST_STATE_ROOT=$native_state" \
-    "${guard_environment[@]}" "${sample_environment[@]}" \
+    "${guard_environment[@]}" "${sample_environment[@]}" "${image_environment[@]}" \
     --entrypoint python3 "$image" \
     -m unittest discover -s tests -p "$pattern" -v "$@"
