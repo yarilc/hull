@@ -1,0 +1,15 @@
+# Tasks
+
+## 1. Disable default Podman client proxy forwarding in `Containerfile.base`
+
+- [x] 1.1 Update `Containerfile.base` inside the existing base `RUN` step (right after the `/etc/profile` login-shell check loop, before `apt-get clean`) to create `/etc/containers`, write `[containers]\nhttp_proxy = false\n` to `/etc/containers/containers.conf`, set mode `0644`, and run the grouped inline build-time check verifying `stat -c %a /etc/containers/containers.conf` equals `644` and `env -u CONTAINER_HOST -u DOCKER_HOST -u CONTAINERS_CONF HOME=/tmp podman run --help` prints `--http-proxy` without `(default true)` (exiting `1` on failure), plus update the base `RUN` comment; verify `python3 -I tools/assemble.py check` passes across all eight products without adding any new build-context file or `.containerignore` entry.
+- [x] 1.2 Add `client_http_proxy_violations(recipe)` and mutation tests (`test_shipped_recipe_disables_podman_client_http_proxy`, `test_client_http_proxy_recipes_are_rejected`) in `tests/test_image_pins.py`, wire `client_http_proxy_violations` and a `containers_conf_problems(name, fragment)` guard plus mutation test into `tests/test_products.py`, and verify `python3 -B tools/parallel_tests.py test_image_pins test_products` passes.
+
+## 2. Extend egress engine runtime test coverage and update documentation
+
+- [x] 2.1 Extend `test_egress_session_engine_proxy_environment_readiness_nested_and_build` in `tests/engine_runtime_cases.py` to also assert explicit opt-in via `podman run --rm --network=none --http-proxy=true` (receives `HTTPS_PROXY=http://127.0.0.1:18080`), an empty default `BUILD_PROXY_ENV=` line on `podman build --pull=never --network=host`, and `HTTPS_PROXY=http://127.0.0.1:18080` on `podman build --no-cache --pull=never --network=host --build-arg HTTPS_PROXY=http://127.0.0.1:18080`; verify `python3 -B -m py_compile tests/engine_runtime_cases.py` and `python3 -B tools/parallel_tests.py test_runtime test_engine` pass.
+- [x] 2.2 Update `docs/templates/toolchains.md.tmpl`, `docs/network-contract.md`, and `CHANGELOG.md` (`[Unreleased]` -> `### Fixed`, no product prefix, noting that `Containerfile.base` changed so all eight product runtime images read stale once and require rebuild and restricted-mode requalification via `--hull-setup` or `tools/product-tests.py --build`); verify `python3 -I tools/render_docs.py --check` and `python3 -B tools/parallel_tests.py test_render_docs test_alignment` pass.
+
+## 3. Cross-cutting verification
+
+- [x] 3.1 Run `python3 -I tools/select-tests.py`, execute every selected unit suite, `git diff --check`, `python3 -I tools/assemble.py check`, `python3 -I tools/render_docs.py --check`, `python3 -I tools/product-tests.py --product hull-core` (and all other products if selected), and `openspec validate disable-client-http-proxy-in-base --strict`; record commands, exact results, and any host-only real-image build/`--mode runtime` checks deferred to a capable host in `openspec/changes/disable-client-http-proxy-in-base/verification.md`.

@@ -516,6 +516,9 @@ while [ ! -e .continue ]; do sleep .2; done
 proxies=$(podman run --rm --network=none localhost/hull-test-sample:1 sh -c 'env | grep -i proxy || true')
 test -z "$proxies" || { echo "nested-proxies:$proxies"; exit 1; }
 echo NESTED_NO_PROXY
+optin_proxies=$(podman run --rm --network=none --http-proxy=true localhost/hull-test-sample:1 sh -c 'env | sort | grep -i _proxy || true')
+printf '%s\n' "$optin_proxies" | grep -Fx 'HTTPS_PROXY=http://127.0.0.1:18080' >/dev/null
+echo NESTED_OPTIN_PROXY
 mkdir .build
 cat > .build/Containerfile <<'EOF'
 FROM localhost/hull-test-sample:1
@@ -523,6 +526,12 @@ RUN echo "BUILD_PROXY_ENV=$(env | sort | grep -i _proxy | tr '\n' ';')"; \
     if nc -w 3 127.0.0.1 18080 </dev/null >/dev/null 2>&1; then echo BUILD_REACHED_18080=yes; else echo BUILD_REACHED_18080=no; fi
 EOF
 podman build --pull=never --network=host --tag localhost/hull-test-egress-build .build
+mkdir .build-optin
+cat > .build-optin/Containerfile <<'EOF'
+FROM localhost/hull-test-sample:1
+RUN echo "BUILD_OPTIN_PROXY_ENV=$(env | sort | grep -i _proxy | tr '\n' ';')"
+EOF
+podman build --no-cache --pull=never --network=host --build-arg HTTPS_PROXY=http://127.0.0.1:18080 --tag localhost/hull-test-egress-build-optin .build-optin
 echo PROBE_DONE
 '''
         for variable in (real_env('IMAGE'), real_env('ENGINE_IMAGE')):
@@ -578,11 +587,15 @@ echo PROBE_DONE
         stdout, stderr = session.communicate(timeout=180)
         self.assertEqual(session.returncode, 0, stdout + stderr)
         self.assertIn('NESTED_NO_PROXY', stdout)
+        self.assertIn('NESTED_OPTIN_PROXY', stdout)
         self.assertIn('PROBE_DONE', stdout)
         self.assertIn('BUILD_REACHED_18080=yes', stdout)
-        build_line = next((line for line in stdout.splitlines() if line.startswith('BUILD_PROXY_ENV=')), '')
-        self.assertNotIn('caller.invalid', build_line)
-        print('egress build RUN observed: ' + build_line, flush=True)
+        build_line = next((line for line in stdout.splitlines() if line.startswith('BUILD_PROXY_ENV=')), None)
+        self.assertEqual(build_line, 'BUILD_PROXY_ENV=', stdout)
+        optin_build_line = next(
+            (line for line in stdout.splitlines() if line.startswith('BUILD_OPTIN_PROXY_ENV=')), None)
+        self.assertEqual(optin_build_line, 'BUILD_OPTIN_PROXY_ENV=HTTPS_PROXY=http://127.0.0.1:18080;', stdout)
+        print('egress build RUN observed: ' + build_line + ' / ' + optin_build_line, flush=True)
         self.assertEqual(self.engines(), [])
 
     def test_live_image_and_isolated_concurrent_sessions(self):

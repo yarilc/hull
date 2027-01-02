@@ -18,9 +18,9 @@ sys.path.insert(0, str(TESTS))
 from sandbox_profile import test_setting  # noqa: E402
 import test_image_pins as pin_checks  # noqa: E402
 from test_image_pins import (  # noqa: E402
-    DEBIAN_PROFILE, build_context_violations, copied_python_import_violations,
-    fragment_violations, login_path_violations, transport_violations,
-    violations, workdir_violations,
+    DEBIAN_PROFILE, build_context_violations, client_http_proxy_violations,
+    copied_python_import_violations, fragment_violations, login_path_violations,
+    transport_violations, violations, workdir_violations,
 )
 import test_alignment  # noqa: E402
 import sandbox_profile  # noqa: E402
@@ -385,6 +385,20 @@ def nanorc_problems(name, fragment):
     return problems
 
 
+def containers_conf_problems(name, fragment):
+    """Problems of a fragment overwriting Podman's client containers.conf."""
+    problems = []
+    for number, line in enumerate(fragment.splitlines(), 1):
+        if line.lstrip().startswith('#'):
+            continue
+        if '/etc/containers/containers.conf' in line:
+            problems.append(
+                f'{name}: fragment /etc/containers/containers.conf: '
+                f'fragment references /etc/containers/containers.conf at line {number}'
+            )
+    return problems
+
+
 def readme_length_problems(name, tree):
     text = tree['README.md'][1].decode('utf-8')
     lines = len(text.splitlines())
@@ -569,9 +583,13 @@ def recipe_problems(root, name, tree):
         problems.append(f'{name}: composed recipe: {violation}')
     for violation in nanorc_problems(name, fragment):
         problems.append(violation)
+    for violation in containers_conf_problems(name, fragment):
+        problems.append(violation)
     for violation in transport_violations(recipe):
         problems.append(f'{name}: composed recipe: {violation}')
     for violation in login_path_violations(recipe):
+        problems.append(f'{name}: composed recipe: {violation}')
+    for violation in client_http_proxy_violations(recipe):
         problems.append(f'{name}: composed recipe: {violation}')
     for violation in workdir_violations(recipe):
         problems.append(f'{name}: composed recipe: {violation}')
@@ -627,6 +645,7 @@ class ProductRecipeTests(unittest.TestCase):
         self.assertEqual(violations(self.base), [])
         self.assertEqual(transport_violations(self.base), [])
         self.assertEqual(login_path_violations(self.base), [])
+        self.assertEqual(client_http_proxy_violations(self.base), [])
         self.assertEqual(len(re.findall(r'(?m)^FROM ', self.base)), 1)
         self.assertIn(self.base, self.recipe)
         self.assertEqual(len(re.findall(r'(?m)^FROM ', self.recipe)), 1)
@@ -635,7 +654,9 @@ class ProductRecipeTests(unittest.TestCase):
         self.assertTrue(fragments)
         for path in fragments:
             with self.subTest(fragment=str(path.relative_to(ROOT))):
-                self.assertEqual(fragment_violations(path.read_bytes().decode('utf-8')), [])
+                text = path.read_bytes().decode('utf-8')
+                self.assertEqual(fragment_violations(text), [])
+                self.assertEqual(containers_conf_problems(path.parent.name, text), [])
 
     def test_crlf_fragment_file_is_not_masked_by_universal_newlines(self):
         with tempfile.TemporaryDirectory(prefix='fragment-crlf-') as directory:
@@ -1056,6 +1077,14 @@ class ProductMutationTests(unittest.TestCase):
         fragment_path.write_text(fragment, encoding='utf-8')
         problems = nanorc_problems('hull-quartz', fragment)
         self.assert_named(problems, 'hull-quartz', 'fragment /etc/nanorc')
+
+    def test_fragment_write_to_containers_conf_mutation_fails_and_names_product_and_rule(self):
+        fragment_path = self.checkout / 'products/hull-quartz/Containerfile.agent'
+        fragment = fragment_path.read_text(encoding='utf-8')
+        fragment += "RUN printf '[containers]\\nhttp_proxy = true\\n' > /etc/containers/containers.conf\n"
+        fragment_path.write_text(fragment, encoding='utf-8')
+        problems = containers_conf_problems('hull-quartz', fragment)
+        self.assert_named(problems, 'hull-quartz', 'fragment /etc/containers/containers.conf')
 
     def test_readme_over_160_lines_mutation_fails_and_names_product_and_rule(self):
         notes = self.checkout / 'products/hull-quartz/agent/readme-notes.md'

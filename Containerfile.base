@@ -14,7 +14,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # host CA trust enabled, the selected bundle arrives as the optional build-ca
 # secret (never stored in a layer) and is appended for TLS-intercepting networks.
 # The temporary bundle stays readable by apt's _apt user and is removed in this step.
-# The step also guards Debian's /etc/profile so login shells keep an absolute PATH.
+# The step also guards Debian's /etc/profile so login shells keep an absolute PATH
+# and configures Podman's client default so nested runs keep no session proxy.
 RUN --mount=type=secret,id=build-ca,required=false \
     node -e 'process.stdout.write(require("tls").rootCertificates.join("\n") + "\n")' \
         > /tmp/apt-bootstrap-ca.pem \
@@ -57,6 +58,16 @@ RUN --mount=type=secret,id=build-ca,required=false \
             && [ "$(env PATH=/usr/bin:/bin:. "$login_shell" -lc 'printf %s "$PATH"')" = /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ] \
             || { echo "$login_shell login shells do not keep the session PATH; review the base image's /etc/profile" >&2; exit 1; }; \
     done \
+    && mkdir -p /etc/containers \
+    && printf '[containers]\nhttp_proxy = false\n' > /etc/containers/containers.conf \
+    && chmod 0644 /etc/containers/containers.conf \
+    && { \
+        [ "$(stat -c %a /etc/containers/containers.conf)" = 644 ] \
+            && podman_help=$(env -u CONTAINER_HOST -u DOCKER_HOST -u CONTAINERS_CONF HOME=/tmp podman run --help) \
+            && printf '%s\n' "$podman_help" | grep -Eq '^[[:space:]]+--http-proxy([[:space:]]|$)' \
+            && ! printf '%s\n' "$podman_help" | grep -Eq '^[[:space:]]+--http-proxy([[:space:]]|$).*\(default true\)' \
+            || { echo 'podman client still defaults --http-proxy to true; review /etc/containers/containers.conf' >&2; exit 1; }; \
+    } \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /hull-home /workspace \
