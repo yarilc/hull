@@ -30,6 +30,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Configure `/etc/containers/containers.conf` (`http_proxy = false`, mode
+  `0644`) in `Containerfile.base` with an inline build-time check so the remote
+  `podman` client inside every product runtime image does not forward session
+  proxy variables into nested containers by default (callers can still opt in
+  with `--http-proxy=true`, `-e`, or `--build-arg`). Changing
+  `Containerfile.base` updates `build-inputs-hash`, so all eight product
+  runtime images read stale once and require a rebuild and restricted-mode
+  requalification via `--hull-setup` or `tools/product-tests.py --build`.
 - Preserve complete responses through graceful multiplexed stream retirement,
   including fast local HTTP and dependency reads. Record transport failures
   after TLS admission on the CONNECT close row with the original endpoint or

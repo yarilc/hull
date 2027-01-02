@@ -455,13 +455,15 @@ boundary:
   `no_proxy` set to `localhost,127.0.0.1,::1`) and keeps `--http-proxy=false`,
   so `podman pull` uses the trusted proxy under the active mode's policy and
   each registry or redirect tunnel is recorded. Offline and unrestricted engines
-  receive no proxy variable. Nested containers do not inherit the engine's proxy
-  variables by default (`http_proxy = false` in the engine `containers.conf`).
+  receive no proxy variable. Nested containers inherit neither the engine's nor
+  the session's proxy variables by default (`http_proxy = false` in both the
+  session engine's and the runtime image's `/etc/containers/containers.conf`);
+  pass `--http-proxy=true` or `-e` to nested `podman run` to opt in explicitly.
   A `--network=host` build `RUN` step joins the engine's network namespace and
   can reach `127.0.0.1:18080` and the mirror at `127.0.0.1:18081`; pass
   `--build-arg HTTPS_PROXY=http://127.0.0.1:18080` (or `--http-proxy=true`)
-  explicitly, since the engine's proxy variables are not guaranteed to reach
-  into `RUN` steps, and private registry CAs use `TRUST_HOST_CA`. A `RUN` step
+  explicitly, since neither engine nor session proxy variables are forwarded
+  into `RUN` steps by default, and private registry CAs use `TRUST_HOST_CA`. A `RUN` step
   without host networking cannot reach the loopback relay. Offline pulls still
   fail; library and session-storage images remain available.
 - **Guard:** nested containers do not run under the in-process guard. Their reach

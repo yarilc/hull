@@ -241,6 +241,78 @@ def login_path_violations(recipe):
     return found
 
 
+CONTAINERS_CONF_PATH = '/etc/containers/containers.conf'
+CONTAINERS_CONF_WRITE = re.compile(
+    r"printf\s+'\[containers\]\\nhttp_proxy\s*=\s*false\\n'\s*>\s*" + re.escape(CONTAINERS_CONF_PATH)
+)
+CONTAINERS_CONF_CHMOD = re.compile(
+    r'\bchmod\s+(\S+)\s+' + re.escape(CONTAINERS_CONF_PATH) + r'(?:\s|$)'
+)
+CONTAINERS_CONF_CHECK = re.compile(
+    r'\{\s*\[\s*"\$\(stat -c %a ' + re.escape(CONTAINERS_CONF_PATH) + r'\)"\s*=\s*644\s*\](?:[^}]|\{[^}]*\})*\}',
+    re.DOTALL,
+)
+
+
+def client_http_proxy_violations(recipe):
+    """Return violations of the Podman client http_proxy = false rule and its build-time check."""
+    text = recipe.replace('\\\n', ' ')
+    found = []
+    steps = list(re.finditer(r'(?m)^RUN\b.*$', text))
+    package = next((step for step in steps if 'apt-get' in step.group() and 'install' in step.group()), None)
+
+    def in_package(match):
+        return package is not None and package.start() <= match.start() < package.end()
+
+    writes = list(CONTAINERS_CONF_WRITE.finditer(text))
+    write_position = None
+    if not writes:
+        if CONTAINERS_CONF_PATH not in text:
+            found.append('no /etc/containers/containers.conf write')
+        else:
+            found.append('missing [containers] http_proxy = false in /etc/containers/containers.conf')
+    else:
+        inside = [match for match in writes if in_package(match)]
+        write = (inside or writes)[0]
+        write_position = write.start()
+        if not inside:
+            found.append('the /etc/containers/containers.conf write is outside the package step')
+
+    chmods = list(CONTAINERS_CONF_CHMOD.finditer(text))
+    if not chmods:
+        found.append('no chmod on /etc/containers/containers.conf')
+    else:
+        inside = [match for match in chmods if in_package(match)]
+        chmod = (inside or chmods)[0]
+        if not inside:
+            found.append('the /etc/containers/containers.conf chmod is outside the package step')
+        if chmod.group(1) not in ('644', '0644'):
+            found.append('/etc/containers/containers.conf mode is not 0644: ' + chmod.group(1))
+        if write_position is not None and chmod.start() < write_position:
+            found.append('the /etc/containers/containers.conf chmod runs before writing the file')
+
+    checks = list(CONTAINERS_CONF_CHECK.finditer(text))
+    if not checks:
+        found.append('no podman client http_proxy build-time check')
+    else:
+        inside = [match for match in checks if in_package(match)]
+        check = (inside or checks)[0]
+        body = check.group(0)
+        if not inside:
+            found.append('the podman client http_proxy check is outside the package step')
+        if write_position is not None and check.start() < write_position:
+            found.append('the podman client http_proxy check runs before writing the file')
+        if 'env -u CONTAINER_HOST -u DOCKER_HOST -u CONTAINERS_CONF HOME=/tmp podman run --help' not in body:
+            found.append('the podman client http_proxy check lacks the isolated podman run --help probe')
+        if '--http-proxy' not in body:
+            found.append('the podman client http_proxy check lacks --http-proxy')
+        if r'\(default true\)' not in body:
+            found.append('the podman client http_proxy check lacks the (default true) guard')
+        if 'exit 1' not in body:
+            found.append('the podman client http_proxy check lacks the failing exit 1')
+    return found
+
+
 def fragment_violations(recipe):
     """Return violation messages for a product Containerfile.agent fragment."""
     found = []
@@ -344,6 +416,54 @@ class ImagePinTests(unittest.TestCase):
                 self.assertNotEqual(mutated, recipe)
                 violations = login_path_violations(mutated)
                 self.assertTrue(any(message in item for item in violations), (message, violations))
+
+    def test_shipped_recipe_disables_podman_client_http_proxy(self):
+        self.assertEqual(client_http_proxy_violations(self.recipe), [])
+
+    def test_client_http_proxy_recipes_are_rejected(self):
+        recipe = self.recipe
+        write_line = "    && printf '[containers]\\nhttp_proxy = false\\n' > /etc/containers/containers.conf \\\n"
+        chmod_line = '    && chmod 0644 /etc/containers/containers.conf \\\n'
+        check_start = recipe.index('    && { \\\n        [ "$(stat -c %a /etc/containers/containers.conf)" = 644 ]')
+        check_end = recipe.index('    } \\\n', check_start) + len('    } \\\n')
+        check_block = recipe[check_start:check_end]
+        default_true_line = next(line for line in check_block.splitlines(keepends=True) if r'\(default true\)' in line)
+        cases = {
+            'config write removed': (
+                recipe.replace(write_line, ''),
+                'missing [containers] http_proxy = false',
+            ),
+            'http_proxy set to true': (
+                recipe.replace('http_proxy = false', 'http_proxy = true', 1),
+                'missing [containers] http_proxy = false',
+            ),
+            'chmod removed': (
+                recipe.replace(chmod_line, ''),
+                'no chmod on /etc/containers/containers.conf',
+            ),
+            'chmod non-0644': (
+                recipe.replace('chmod 0644 /etc/containers/containers.conf',
+                               'chmod 0600 /etc/containers/containers.conf', 1),
+                'mode is not 0644',
+            ),
+            'build check removed': (
+                recipe.replace(check_block, ''),
+                'no podman client http_proxy build-time check',
+            ),
+            'default true guard dropped': (
+                recipe.replace(check_block, check_block.replace(default_true_line, ''), 1),
+                'lacks the (default true) guard',
+            ),
+            'exit 1 replaced by true': (
+                recipe.replace(check_block, check_block.replace('exit 1;', 'true;'), 1),
+                'lacks the failing exit 1',
+            ),
+        }
+        for name, (mutated, message) in cases.items():
+            with self.subTest(name=name):
+                self.assertNotEqual(mutated, recipe)
+                found = client_http_proxy_violations(mutated)
+                self.assertTrue(any(message in item for item in found), (message, found))
 
     def test_debian_profile_is_bookworm_profile(self):
         self.assertEqual(hashlib.sha256(DEBIAN_PROFILE.encode()).hexdigest(),
