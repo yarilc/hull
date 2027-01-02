@@ -14,7 +14,7 @@ Host tests used private executable storage at workspace
 `.scratch/prepare-product-test-images/tmp`. PATH omitted `/usr/local/bin` to
 avoid the existing npm fixture stall on the session relay port.
 
-Independent checks ran through prepared scripts on Luna/Terra subagents.
+Independent checks ran through prepared scripts on parallel check agents.
 Their reports were checked against individual logs. The full host and Docgen
 checks shared the rootless engine, with private fixtures/storage per process.
 No image contention failure was observed. All scratch logs, scripts, bundles
@@ -52,6 +52,19 @@ forwarding test and one aggregate continuation/cleanup test. All eight product
 profiles use a fresh isolated setup subprocess; helpers reuse setup's native
 image validation, exact pinned-base acquisition, recipe-parent contexts,
 product labels and private CA secret lifetime.
+
+Follow-up verification after fixing filtered runtime forwarding in
+`tests/run-runtime.sh` and extending `test_runner_forwards_product_images_and_guard_flags`
+with direct and `run_mode` `-k example` cases ran through parallel check
+agents (`test_product_tests test_release_run test_areas`: **80 tests**, 0
+failures/errors/skips, 46.993s; `test_render_docs test_products test_alignment`:
+**95 tests**, 0 failures/errors/skips, 46.375s; combined `python3 -B
+tools/parallel_tests.py test_product_tests test_release_run test_areas
+test_render_docs test_products test_alignment`: **175 tests**, 0
+failures/errors/skips, 59.816s) alongside `bash -n`, `shellcheck.sh .`, Python
+3.9.25 compilation of the 5 changed `.py` files, `assemble.py check`,
+`render_docs.py --check`, `legacy-names.py`, `openspec validate
+prepare-product-test-images --strict` and `git diff --check`.
 
 ## Structural checks
 

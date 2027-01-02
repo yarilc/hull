@@ -230,6 +230,27 @@ elif args[0]=='run' and '--network=none' in args: sys.stdin.buffer.read()
                                  ['HULL_GUARD_TOOLCHAIN='+('sha256:immutable' if mode.startswith('guard') else 'custom toolchain')])
                 self.assertEqual('HULL_GUARD_TESTS=1' in values, mode.startswith('guard'))
                 self.assertEqual('HULL_IDLE_TESTS=1' in values, mode=='guard-idle')
+        for caller in ('direct', 'run_mode'):
+            for engine in ('custom engine', ''):
+                with self.subTest(caller=caller, engine=engine):
+                    log.unlink(missing_ok=True)
+                    env = os.environ | {'PATH': str(bin_dir) + ':' + os.environ['PATH'], 'RUNNER_LOG': str(log),
+                                        'HULL_JASPER_ENGINE_IMAGE': engine, 'HULL_GUARD_TOOLCHAIN': 'custom toolchain'}
+                    env.pop('CONTAINER_HOST', None)
+                    if caller == 'direct':
+                        result = subprocess.run(['bash', str(tree / 'tests/run-runtime.sh'), '-k', 'example'],
+                                                env=env, capture_output=True, text=True, timeout=30)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                    else:
+                        self.assertEqual(self.tool.run_mode(ROOT, 'hull-jasper', tree, 'runtime', 'example', env=env), 0)
+                    commands = [json.loads(line) for line in log.read_text().splitlines()]
+                    runner = next(args for args in commands if args[0] == 'run' and '--network=none' not in args)
+                    values = [runner[index + 1] for index, value in enumerate(runner[:-1]) if value == '--env']
+                    self.assertEqual([v for v in values if v.startswith('HULL_JASPER_ENGINE_IMAGE=')],
+                                     ['HULL_JASPER_ENGINE_IMAGE=' + engine] if engine else [])
+                    self.assertEqual([v for v in values if v.startswith('HULL_GUARD_TOOLCHAIN=')],
+                                     ['HULL_GUARD_TOOLCHAIN=custom toolchain'])
+                    self.assertEqual(runner[-5:], ['-p', 'test_runtime*.py', '-v', '-k', 'example'])
 
     def test_build_runs_hull_build_under_maintenance(self):
         tree = self.base / 'fake-build-tree'
