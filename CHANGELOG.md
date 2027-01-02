@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Product test preparation now builds each selected product's runtime, session
+  engine and guard toolchain with one `product-tests.py --build` command.
+  Mode preflight reports all missing prerequisites before assembly and preserves
+  image overrides in its preparation command. Release verification uses this
+  shared preparation, records all three image identities per product and
+  isolates agent preparation failures. Explicit preparation acquires absent
+  exact pinned bases and preserves normal build caching and opted-in CA secrets.
+
 ### Added
 
 - **hull-jasper**: Mistral account policy `mistral-2027-01-01-v2` adds

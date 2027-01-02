@@ -818,6 +818,17 @@ toolchain kit repositories' `aarch64` recipes and mirror profiles) using
 
 ### ARM64 nested systemd check
 
+From the monorepo root, prepare all test prerequisites for one product with
+`python3 -I tools/product-tests.py --product {{NAME}} --build`, or
+select `--product all`. This builds the runtime (`localhost/{{NAME}}:latest`),
+session engine (`localhost/{{NAME}}-engine:latest`) and guard toolchain
+(`localhost/{{NAME}}-guard-toolchain:development`). Nonempty product
+`_IMAGE` and `_ENGINE_IMAGE` overrides and `HULL_GUARD_TOOLCHAIN` select custom
+names. Explicit preparation acquires absent exact pinned bases, validates native
+images and builds with `--pull=never`, preserving cached layers. Opted-in host CA
+trust uses the selected readable CA bundle for runtime and toolchain package
+fetches through private build secrets. The engine needs no CA secret.
+
 From the guest, prepare the disposable upstream Rocky Linux 9 init image and
 verify that Podman selected Linux ARM64. Its default command is `/sbin/init`.
 The guest's launch engine must delegate a cgroup v2 subtree with the systemd

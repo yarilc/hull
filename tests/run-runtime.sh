@@ -41,6 +41,13 @@ sample_environment=()
 for name in HULL_TEST_ENGINE_SAMPLE HULL_TEST_SYSTEMD_SAMPLE; do
     [[ -z "${!name:-}" ]] || sample_environment+=(--env "$name=${!name}")
 done
+image_environment=()
+engine_var=${env_prefix}_ENGINE_IMAGE
+[[ -z "${!engine_var:-}" ]] || image_environment+=(--env "$engine_var=${!engine_var}")
+case "${1:-}" in
+    ''|--qualification|--network)
+        image_environment+=(--env "HULL_GUARD_TOOLCHAIN=${HULL_GUARD_TOOLCHAIN:-$guard_toolchain_default}") ;;
+esac
 pattern='test_runtime*.py'
 guard_environment=()
 if [[ "${1:-}" == --wrapper ]]; then
@@ -150,6 +157,6 @@ podman run --rm --interactive --userns=keep-id --user "$(id -u):$(id -g)" \
     --env HULL_RUNTIME_TESTS=1 \
     --env "${image_var}=$image" \
     --env "HULL_TEST_STATE_ROOT=$native_state" \
-    "${guard_environment[@]}" "${sample_environment[@]}" \
+    "${guard_environment[@]}" "${sample_environment[@]}" "${image_environment[@]}" \
     --entrypoint python3 "$image" \
     -m unittest discover -s tests -p "$pattern" -v "$@"

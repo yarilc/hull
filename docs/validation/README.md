@@ -25,3 +25,15 @@ belong to the monorepo, outside `products/` and every release archive.
 - [archive/hull-opal.md](archive/hull-opal.md)
 - [archive/hull-quartz.md](archive/hull-quartz.md)
 - [archive/hull-slate.md](archive/hull-slate.md)
+
+### Product test image preparation
+
+The release runner delegates preparation to
+`python3 -I tools/product-tests.py --product <name> --build` for every product,
+including filtered `--only` runs. Each `prepare-<name>.log` records runtime,
+engine and guard toolchain preparation. All three resolved image identities are
+reported before entries start. Nonempty product image overrides and
+`HULL_GUARD_TOOLCHAIN` apply to preparation and mode preflight. Absent exact
+pinned bases are acquired before native validation and `--pull=never` builds.
+Layer caches are reused. Reference preparation failure stops entries; an agent
+preparation failure skips its modes, permits other entries and fails the run.

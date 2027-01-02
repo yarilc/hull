@@ -88,6 +88,10 @@ class Library(unittest.TestCase):
     def select(self, changed, **options):
         return areas.select(self.amap, self.root, self.files, changed, **options)
 
+    def test_product_modes_requiring_toolchain_have_image_hints(self):
+        for mode in ('', '--network', '--qualification', '--guard'):
+            self.assertIn('toolchain', MAP['images']['modes'][mode])
+
     def test_patterns(self):
         self.assertTrue(areas.matches('core/', 'core/deep/file.py'))
         self.assertFalse(areas.matches('core/', 'corex/file.py'))
